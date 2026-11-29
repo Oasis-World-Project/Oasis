@@ -36,6 +36,8 @@ export interface Host {
   readonly agent: AgentConnection;
   readonly keyId: string;
   readonly relay: Relay;
+  /** 提前备好时开工脚本的结果：还没告诉 AI，第一句话时带上 */
+  setup?: string;
 }
 
 /** 歇着的沙箱（里面的 dsh 还留着）最多留多久：过了就收掉，下一轮重起 dsh、接上原会话 */
@@ -46,6 +48,8 @@ const digest = (content: string | Buffer) => createHash('sha256').update(content
 export function createHosts(deps: RunDeps) {
   const { repo } = deps;
   const idle = new Map<string, { host: Host; timer: NodeJS.Timeout; asleep?: Promise<void> }>();
+  /** 正在提前备的（prepare.ts）：一份会话同时只备一个 */
+  const preparing = new Map<string, Promise<void>>();
 
   /**
    * 起 dsh 时定死的东西：环境变量（除了 Key）、平台说明（带这个 AI 的人设）和技能、oasis-tool 这些命令和
@@ -86,12 +90,18 @@ export function createHosts(deps: RunDeps) {
       },
       ...(deps.sandboxFiles ? await deps.sandboxFiles() : []),
     ];
+    // 用户定的思考档位：这个型号会思考才带给 dsh（不会思考的型号带了会被 dsh 拒绝）
+    const effort = catalog.models.find((model) => model.id === row.model)?.reasoning
+      ? request.thinking
+      : undefined;
     return {
       env,
       files,
+      effort,
       signature: digest(
         JSON.stringify([
           request.workplace,
+          effort ?? '',
           env(''),
           files.map((group) => [group.dir, group.files.map((f) => [f.path, digest(f.content)])]),
         ]),
@@ -160,6 +170,8 @@ export function createHosts(deps: RunDeps) {
   async function greet(input: {
     row: Run;
     host: Host;
+    /** 用户定的思考档位（fixture 算好的） */
+    effort?: string | undefined;
     recovering: boolean;
     stopped: () => void;
     stderr: () => string;
@@ -168,7 +180,11 @@ export function createHosts(deps: RunDeps) {
     const setup = await setupNote(host.sandbox, SANDBOX_PATHS.workdir, deps.setupSeconds ?? 300);
     try {
       // 用户电脑上工作目录是用户选的项目文件夹
-      await host.agent.initialize(row.model, row.workplace?.folder ?? SANDBOX_PATHS.workdir);
+      await host.agent.initialize(
+        row.model,
+        row.workplace?.folder ?? SANDBOX_PATHS.workdir,
+        input.effort,
+      );
     } catch (err) {
       input.stopped();
       throw new Error(`dsh 启动失败：${String(err)}；stderr：${input.stderr()}`, { cause: err });
@@ -249,6 +265,10 @@ export function createHosts(deps: RunDeps) {
           );
         if (awake && host.agent.alive()) return host;
       }
+      deps.logger.info(
+        { workspaceId, settingsChanged: host.signature !== signature, alive: host.agent.alive() },
+        '空着留用的那个地方不能接着用（设置变了，或 dsh 不在了），收掉重起',
+      );
       await close(host);
       return undefined;
     },
@@ -287,8 +307,26 @@ export function createHosts(deps: RunDeps) {
       if (host) await close(host);
     },
 
-    /** 空着留用的是哪些会话（清理遗留沙箱时别动它们） */
-    parked: () => [...idle.keys()],
+    /** 这份会话有没有备好的或正在备的 */
+    has: (workspaceId: string) => idle.has(workspaceId) || preparing.has(workspaceId),
+
+    /** 提前备一个（work 里起好、park 进来）；这份会话已经在备就等那一个 */
+    prepare(workspaceId: string, work: () => Promise<void>): Promise<void> {
+      const going =
+        preparing.get(workspaceId) ??
+        work().finally(() => {
+          preparing.delete(workspaceId);
+        });
+      preparing.set(workspaceId, going);
+      return going;
+    },
+
+    /** 正在提前备的等它备完（成不成都往下走）；没有在备的马上返回 */
+    settled: (workspaceId: string): Promise<void> =>
+      preparing.get(workspaceId)?.catch(() => undefined) ?? Promise.resolve(),
+
+    /** 空着留用的和正在备的是哪些会话（清理遗留沙箱时别动它们） */
+    parked: () => [...idle.keys(), ...preparing.keys()],
 
     /** 服务关闭：空着的都收掉 */
     async closeAll(): Promise<void> {

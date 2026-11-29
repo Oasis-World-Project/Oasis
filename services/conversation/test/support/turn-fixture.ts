@@ -27,6 +27,10 @@ export const event = (seq: number, kind: RunEventBody['kind'], data: Record<stri
 export const harness = Fastify();
 export const fake = {
   starts: [] as Record<string, unknown>[],
+  /** 提前备好干活的地方的请求 */
+  prepares: [] as Record<string, unknown>[],
+  /** 开一轮的请求 harness 收下了，但答复没送到（回 502） */
+  startLost: false,
   startError: undefined as { status: number; code: string; message: string } | undefined,
   /** 第一次开一轮时接不上原会话 */
   sessionGone: false,
@@ -75,7 +79,12 @@ harness.post('/internal/runs', async (request, reply) => {
       .send(fail(fake.startError.status, fake.startError.code, fake.startError.message));
   const id = String(body.runId);
   fake.runs.set(id, run(id, { conversationId: String(body.conversationId) }));
+  if (fake.startLost) return reply.code(502).send('bad gateway');
   return reply.code(202).send(fake.runs.get(id));
+});
+harness.post('/internal/sessions/prepare', async (request, reply) => {
+  fake.prepares.push(request.body as Record<string, unknown>);
+  return reply.code(204).send();
 });
 harness.get('/internal/runs/:id', async (request, reply) => {
   const found = fake.runs.get((request.params as { id: string }).id);
@@ -358,6 +367,8 @@ export const restartTurns = () => {
 beforeEach(async () => {
   Object.assign(fake, {
     starts: [],
+    prepares: [],
+    startLost: false,
     startError: undefined,
     sessionGone: false,
     runs: new Map(),

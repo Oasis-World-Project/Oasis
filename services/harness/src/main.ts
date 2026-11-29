@@ -127,6 +127,8 @@ await startService({
     registerRoutes(app, runs);
     // 接管上次进程遗留的运行；Docker 暂时不可用也不阻止启动（/ready 会显示 sandboxes 失败）
     await runs.recover().catch((err: unknown) => logger.warn({ err }, '清理遗留运行失败'));
+    // 沙箱里装了什么：服务起来就探测好（E2B 要开一个沙箱看），不留到第一轮的时候
+    void executor.environment?.().catch((err: unknown) => logger.warn({ err }, '探测执行环境失败'));
     recoveryTimer = setInterval(() => {
       void runs
         ?.recover()

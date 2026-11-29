@@ -25,6 +25,22 @@ export function dropWorkspace(sessionId) {
   }
 }
 
+/** 现在开着的沙箱容器（给了 sessionId 只要这份会话的） */
+export const sandboxes = (sessionId) =>
+  spawnSync(
+    'docker',
+    [
+      'ps',
+      '-q',
+      '--no-trunc',
+      '--filter',
+      sessionId ? `label=oasis.session-id=${sessionId}` : 'label=oasis.component=harness-sandbox',
+    ],
+    { encoding: 'utf8' },
+  )
+    .stdout.split('\n')
+    .filter(Boolean);
+
 /** 这个会话的持久工作目录还在不在 */
 export const workspaceExists = (sessionId) =>
   spawnSync('docker', ['volume', 'inspect', `oasis-workspace-${sessionId}`], { stdio: 'ignore' })

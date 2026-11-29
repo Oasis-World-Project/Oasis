@@ -1,6 +1,7 @@
 // 和 AI 的私聊在网页上和群是同一页：读消息、连推送用群的那一套接口。真实数据库。
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createConversationRepo } from '../src/repo/conversation-repo.ts';
 import { humanGroups, nameOf } from './support/group-fixture.ts';
 import { scratchSchema } from './support/schema.ts';
 
@@ -80,5 +81,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('和 AI 的私聊当成一个房
     await expect(groups.send(owner, dm, '走群的接口发话', randomUUID(), [])).rejects.toMatchObject({
       statusCode: 404,
     });
+  });
+
+  it('下一轮的运行 ID：打开时定下来，再问还是它；开一轮时取走，取了就没了', async () => {
+    const store = createConversationRepo(pool);
+    const first = randomUUID();
+    expect(await store.nextRunId(dm, first)).toBe(first);
+    expect(await store.nextRunId(dm, randomUUID())).toBe(first);
+    expect(await store.takeRunId(dm)).toBe(first);
+    expect(await store.takeRunId(dm)).toBeUndefined();
+    expect((await store.find(dm))?.options).not.toHaveProperty('nextRunId');
   });
 });

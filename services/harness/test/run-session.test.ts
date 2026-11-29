@@ -1,13 +1,16 @@
 // 会话记录存一版在我们这边：每轮结束存下 dsh 的会话记录（不带别的文件），一份会话只留最近几版；
 // 撤回最近的一轮后，下一轮新起 dsh 之前先把上一版放回去。
 import { describe, expect, it } from 'vitest';
+import { handshakes } from './support/fake-dsh.ts';
 import { SANDBOX_PATHS } from '../src/adapter/dsh.ts';
 import { VERSIONS_KEPT } from '../src/repo/runs-repo.ts';
 import {
   base,
+  fake,
   finished,
   methods,
   puts,
+  rebound,
   rows,
   service,
   started,
@@ -22,6 +25,64 @@ async function turn(prompt: string, continueFrom?: string) {
   await finished(run.id);
   return run.id;
 }
+
+describe('提前备好干活的地方', () => {
+  it('打开对话时就起沙箱、起 dsh；第一句话直接用它，Key 改归这一轮；重复备只起一个', async () => {
+    useService({ idleMs: { cloud: 60_000, device: 0 } });
+    const { prompt: _prompt, ...opening } = { ...base, prompt: '' };
+    const runId = '5e5e5e5e-5e5e-4e5e-8e5e-5e5e5e5e5e5e';
+    await Promise.all([
+      service.prepare({ ...opening, runId }),
+      service.prepare({ ...opening, runId }),
+    ]);
+    expect(started.map((spec) => spec.workspaceId)).toEqual([runId]);
+    expect(methods).toContain('initialize');
+    expect(methods).not.toContain('session/prompt');
+    expect(rows.size).toBe(0);
+
+    const run = await service.start({ ...base, runId, prompt: '第一句' });
+    await finished(run.id);
+    expect(started).toHaveLength(1);
+    expect(rebound).toHaveLength(1);
+    expect(methods.filter((method) => method === 'initialize')).toHaveLength(1);
+
+    // 这份会话做完后空着留用的那个还在：再备一次什么都不用起
+    await service.prepare({
+      ...opening,
+      runId: '5f5f5f5f-5f5f-4f5f-8f5f-5f5f5f5f5f5f',
+      continueFrom: run.id,
+    });
+    expect(started).toHaveLength(1);
+  });
+
+  it('沙箱起不来：备的时候就报出来；之后发话照常自己起', async () => {
+    const { prompt: _prompt, ...opening } = { ...base, prompt: '' };
+    const runId = '5a5a5a5a-5a5a-4a5a-8a5a-5a5a5a5a5a5a';
+    fake.startError = new Error('沙箱服务连不上');
+    await expect(service.prepare({ ...opening, runId })).rejects.toThrow('沙箱服务连不上');
+    fake.startError = undefined;
+    const run = await service.start({ ...base, runId, prompt: '第一句' });
+    expect((await finished(run.id)).status).toBe('succeeded');
+  });
+});
+
+describe('思考档位', () => {
+  it('用户定了档位：握手时带给 dsh；没定就不带（由 Oasis 插件取最高一档）；换了档位重起 dsh', async () => {
+    useService({ idleMs: { cloud: 60_000, device: 0 } });
+    handshakes.length = 0;
+    const first = await turn('第一句');
+    expect(handshakes.at(-1)).not.toHaveProperty('reasoningEffort');
+    const run = await service.start({
+      ...base,
+      prompt: '第二句',
+      continueFrom: first,
+      thinking: 'low',
+    });
+    await finished(run.id);
+    expect(handshakes).toHaveLength(2);
+    expect(handshakes.at(-1)).toMatchObject({ reasoningEffort: 'low' });
+  });
+});
 
 describe('会话记录', () => {
   it('每轮结束存一版：只有会话记录那一个文件；一份会话只留最近几版', async () => {

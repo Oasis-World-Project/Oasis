@@ -354,6 +354,11 @@ export function createDmService(deps: {
     },
 
     /** 停下正在进行的一轮：已经做出来的存下，下一轮接着做 */
+    /** 打开私聊：把 AI 干活的地方提前备好，备好了才返回（见 turn-prepare）；备不成抛错 */
+    async prepare(ownerId: string, conversationId: string, requestId: string) {
+      await turns.prepare(repo, await owned(conversationId, ownerId), requestId);
+    },
+
     async stop(ownerId: string, conversationId: string) {
       const conversation = await owned(conversationId, ownerId);
       if (conversation.turn) await turns.stop(conversation.turn);

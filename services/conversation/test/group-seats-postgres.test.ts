@@ -141,6 +141,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的 AI：席位和 @', ()
     });
   };
 
+  it('打开群就备好干活的地方：我和每个 AI 的家各备一个；之后 @ 它开的那一轮，设置和运行 ID 跟备的一字不差', async () => {
+    const group = await setup();
+    await groups.prepare(owner, group.id, 'r');
+    expect(fake.prepares).toHaveLength(2);
+    expect(fake.prepares.every((body) => body.scene === 'group' && body.payerId === group.id)).toBe(
+      true,
+    );
+    await say(owner, group.id, '预算按 60 人算', 'glm');
+    const { prompt: _prompt, materials: _materials, ...settings } = fake.starts[0]!;
+    expect(fake.prepares).toContainEqual(settings);
+  });
+
   it('@ 一个 AI：它开一轮，交给它的是群里它没听过的话；它说的话写进群里；没被 @ 的不动', async () => {
     const group = await setup();
     expect(group).toMatchObject({ light: 'mint', aiCount: 2 });

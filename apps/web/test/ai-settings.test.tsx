@@ -47,13 +47,16 @@ describe('AI 的设置页', () => {
     fireEvent.change(screen.getByRole('textbox', { name: '人格描述' }), {
       target: { value: '说话简短。爱用比喻' },
     });
-    expect(screen.getByRole('status').textContent).toBe('改了 3 处，还没保存');
+    // 思考档位：点「低」；再点一下就回到不选（用最高一档）
+    const thinking = within(screen.getByRole('radiogroup', { name: '思考' }));
+    fireEvent.click(thinking.getByRole('radio', { name: '低' }));
+    expect(screen.getByRole('status').textContent).toBe('改了 4 处，还没保存');
     expect(screen.getByLabelText('它现在的样子').textContent).toContain('我是阿光。说话简短。');
 
     fireEvent.click(screen.getByRole('button', { name: '保存设定' }));
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('所有设定都已保存'));
     expect(api.bodies.filter((b) => b.path === PATH).map((b) => b.body)).toEqual([
-      { tier: 'strong', profile: { name: '阿光', persona: '说话简短。爱用比喻' } },
+      { tier: 'strong', profile: { name: '阿光', thinking: 'low', persona: '说话简短。爱用比喻' } },
     ]);
     expect(checked()).toEqual([expect.stringContaining('Claude Opus 5.5')]);
     // 没开放的先放着

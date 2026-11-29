@@ -40,6 +40,8 @@ export const gatewayEnv = {
     ),
   /** 会话校验结果在 gateway 里缓存多久 */
   SESSION_CACHE_TTL_MS: z.coerce.number().int().min(0).default(30_000),
+  /** 开着的推送连接隔多久重验一次登录（退出登录后最多这么久断开） */
+  STREAM_RECHECK_MS: z.coerce.number().int().positive().default(60_000),
 } satisfies Record<(typeof PUBLIC_SERVICES)[keyof typeof PUBLIC_SERVICES], z.ZodType> &
   Record<string, z.ZodType>;
 

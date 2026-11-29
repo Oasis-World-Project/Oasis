@@ -7,13 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { ModelRoute } from '@oasis/contracts/agent';
 import { ArtifactLookupResult, type ArtifactBody } from '@oasis/contracts/canvas';
 import type { TaskFile } from '@oasis/contracts/conversation';
-import {
-  defaultPermissions,
-  RunBody,
-  RunEventList,
-  type StartRunBody,
-  type Workplace,
-} from '@oasis/contracts/harness';
+import { RunBody, RunEventList, type StartRunBody } from '@oasis/contracts/harness';
 import { GENERATION_TOOLS } from '@oasis/contracts/model-gateway';
 import { HttpError, type Logger, type ServiceClient } from '@oasis/service-kit';
 import {
@@ -30,8 +24,10 @@ import { gather, handOver, withNote } from './hand-over.ts';
 import type { SeatBrief } from './group-hearing.ts';
 import { createTaskCards } from './task-cards.ts';
 import { taskTitle } from './task-title.ts';
+import { createPrepare, runSettings, SESSION_GONE } from './turn-prepare.ts';
 import {
   contentOf,
+  definite,
   failure,
   refused,
   mainOf,
@@ -66,10 +62,8 @@ type SeatIdle = (store: ConversationRepo, seat: Conversation, turn: Turn) => Pro
 
 /** 一次拉多少条运行事件 */
 const EVENT_PAGE = 500;
-/** 开一轮是先记下这一轮、再交给 harness：交接的这一会儿（请求最多等 10 秒）harness 里还没有它 */
+/** 开一轮是先记下这一轮、再交给 harness：交接的这一会儿（或交接的请求没收到答复时）harness 里可能还没有它 */
 const HANDOVER_MS = 60_000;
-/** 接不上原会话（工作目录不在了、会话已有更新的一轮）：这一轮开新会话 */
-const SESSION_GONE = new Set(['continue_unavailable', 'session_advanced', 'workspace_unavailable']);
 /** 起任务名时往回看多少条消息 */
 const TITLE_HISTORY = 40;
 
@@ -274,7 +268,8 @@ export function createTurns(deps: TurnDeps) {
     requestId: string,
     brief?: SeatBrief,
   ): Promise<Message[]> {
-    const runId = randomUUID();
+    // 打开对话时备好的地方记在这个 ID 名下（见 turn-prepare）；没备过就新起一个
+    const runId = (await store.takeRunId(conversation.id)) ?? randomUUID();
     const room = roomOf(conversation);
     const gathered = gather(userMessages);
     const { attachments, revisingIds } = gathered;
@@ -352,22 +347,11 @@ export function createTurns(deps: TurnDeps) {
       await store.deleteMessage(segment.id);
       throw new HttpError(409, 'turn_active', '这个对话还有一轮在进行');
     }
-    const workplace: Workplace = conversation.workplace ?? { kind: 'cloud' };
     const body: StartRunBody = {
       runId,
-      payerId: accountOf(conversation),
-      // 花金库的钱：记在叫它的那个人头上（没人叫、它自己接的话不记在谁头上）
-      ...(brief?.callers[0] ? { actorId: brief.callers[0] } : {}),
-      conversationId: conversation.id,
-      model: route.providerModel,
-      persona: brief ? `${route.systemPrompt}\n\n${brief.persona}`.trim() : route.systemPrompt,
-      ...(brief ? { scene: 'group' as const } : {}),
-      domesticOnly: route.domesticOnly,
+      ...runSettings(conversation, route, brief),
       prompt: withNote(text, handed.note),
       materials: handed.materials,
-      workplace,
-      permissions: conversation.permissions ?? defaultPermissions(workplace),
-      ...(conversation.lastRunId ? { continueFrom: conversation.lastRunId } : {}),
     };
     try {
       try {
@@ -396,9 +380,17 @@ export function createTurns(deps: TurnDeps) {
         });
       }
     } catch (err) {
-      logger.warn({ err, conversationId: conversation.id, runId }, '这一轮没能开始');
-      await store.endTurn(conversation.id, runId, conversation.lastRunId);
-      return [await finishRefused(store, conversation, segment, err)];
+      // harness 明确说了不行才是没开成。没收到明确答复（超时、连不上、5xx）时它可能已经收下了：
+      // 这一轮留着，跟的时候按这个 ID 去看——有就接着跟，过了交接的时间还没有才算没开成
+      if (definite(err)) {
+        logger.warn({ err, conversationId: conversation.id, runId }, '这一轮没能开始');
+        await store.endTurn(conversation.id, runId, conversation.lastRunId);
+        return [await finishRefused(store, conversation, segment, err)];
+      }
+      logger.warn(
+        { err, conversationId: conversation.id, runId },
+        '开这一轮没收到答复，按 ID 跟进',
+      );
     }
     await store.touchConversation(room);
     follow(conversation.id);
@@ -442,6 +434,8 @@ export function createTurns(deps: TurnDeps) {
 
   return {
     begin,
+    /** 打开对话时把这份会话干活的地方提前备好（turn-prepare.ts） */
+    prepare: createPrepare(deps),
     follow,
     interject,
     /** 群里的席位做完一轮后要做的事（接着开下一轮），由群那边登记 */

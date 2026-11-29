@@ -125,14 +125,14 @@ export function RoomComposer({
   useEffect(() => {
     if (mentions.length || refs.length) inputRef.current?.focus();
   }, [mentions, refs, inputRef]);
-  const { group, online, sending } = room;
+  const { group, sending } = room;
   const scene = group.kind;
   const ai = scene === 'dm' ? group.ais[0] : undefined;
   const turnActive = Boolean(ai?.runId);
   const [draft, setDraft] = useState('');
   const [task, setTask] = useState(false);
   const [open, setOpen] = useState<'mention' | 'plus' | null>(null);
-  const locked = !online || sending;
+  const locked = sending;
   // 弹层贴着输入框的上沿：上面有「谁在忙」那一行时盖住它，没有时就在输入框上面
   const anchor =
     scene === 'group' && group.ais.some(working)

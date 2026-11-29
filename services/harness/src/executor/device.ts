@@ -169,11 +169,15 @@ export function createDeviceHub(deps: {
       if (!reply.ok && reply.error) throw new HttpError(502, 'device_failed', reply.error);
       return reply.ok;
     };
+    const admit = () => {
+      const { problem } = connected();
+      if (problem) throw new HttpError(409, 'device_unready', problem);
+    };
     return {
       async check() {
-        const { problem } = connected();
-        if (problem) throw new HttpError(409, 'device_unready', problem);
+        admit();
       },
+      admit,
       async start(spec) {
         const connection = connected();
         const run: DeviceRun = {

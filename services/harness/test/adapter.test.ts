@@ -314,7 +314,7 @@ describe('dsh 事件翻译', () => {
         maxTokens: 131072,
         contextWindow: 1000000,
         input: ['text', 'image'],
-        reasoningEfforts: { off: null, high: 'high' },
+        reasoningEfforts: { off: null, low: 'low', medium: 'medium', high: 'high' },
       }),
     ]);
     expect(env.OASIS_MODELS).toBeUndefined();

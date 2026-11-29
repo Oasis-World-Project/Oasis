@@ -273,6 +273,13 @@ export const removeMessage = (conversationId: string, messageId: string) =>
   });
 
 /** 停下正在进行的一轮：已经做出来的存下，下一轮接着做 */
+/** 打开和 AI 的私聊、打开群：让 AI 把干活的地方（沙盒）现在就备好，备好了才返回 */
+export const prepareWorkplace = (kind: 'dm' | 'group', id: string) =>
+  apiVoid(`${kind === 'dm' ? conversationPath(id) : groupPath(id)}/prepare`, {
+    method: 'POST',
+    body: {},
+  });
+
 export const stopTurn = (conversationId: string) =>
   apiVoid(`${conversationPath(conversationId)}/stop`, { method: 'POST', body: {} });
 

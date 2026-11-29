@@ -108,6 +108,8 @@ export const StartRunBody = z.object({
   scene: z.enum(['dm', 'group']).default('dm'),
   /** 用户打开了「只用国内模型」：国外厂商的型号不能开这一轮，这一轮的工具也只给国内厂商的型号 */
   domesticOnly: z.boolean().default(false),
+  /** 思考档位（用户在「AI 们」里给这个 AI 定的）：不给就用这个型号最高的一档；不会思考的型号不管它 */
+  thinking: z.enum(['off', 'low', 'medium', 'high']).optional(),
   /** 用户这一轮说的话 */
   prompt: z.string().min(1).max(200_000),
   /**
@@ -128,6 +130,18 @@ export const StartRunBody = z.object({
   permissions: Permissions.optional(),
 });
 export type StartRunBody = z.input<typeof StartRunBody>;
+
+/**
+ * 把一份会话干活的地方提前备好（POST /internal/sessions/prepare）：用户打开对话时就起沙箱、起 dsh、
+ * 接上原会话，不等第一句话。字段和开一轮时一样，只是没有话和文件。新会话给 runId（第一轮会用的那个
+ * ID，也就是这份会话的 ID），接着原会话给 continueFrom。已经备好、正在备、这份会话正有一轮在做都直接
+ * 返回 204；备不成返回错误（沙箱起不来、用户的电脑没连上）。
+ */
+export const PrepareSessionBody = StartRunBody.omit({ prompt: true, materials: true }).refine(
+  (body) => Boolean(body.runId ?? body.continueFrom),
+  'runId 和 continueFrom 至少给一个',
+);
+export type PrepareSessionBody = z.input<typeof PrepareSessionBody>;
 
 /** 这一轮要在用户电脑上跑，但那台电脑的桌面版现在没连上 Oasis */
 export const DEVICE_OFFLINE = 'device_offline';

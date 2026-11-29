@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { IntrospectResult, SESSION_COOKIE } from '@oasis/contracts/identity';
 import { HttpError, readCookie, type ServiceApp, type ServiceClient } from '@oasis/service-kit';
+import type { FastifyRequest } from 'fastify';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -22,17 +23,26 @@ export const RUN_PREFIX = '/api/run/v1';
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const CACHE_LIMIT = 10_000;
 
+/** 一条还开着的推送连接：登录是不是还有效（不看缓存，每次都问 identity） */
+export type StillSignedIn = (
+  request: Pick<FastifyRequest, 'id' | 'oasisUserId' | 'headers'>,
+) => Promise<boolean>;
+
 export function registerAuth(
   app: ServiceApp,
   options: { identity: ServiceClient; allowedOrigins: Set<string>; cacheTtlMs: number },
-): void {
+): StillSignedIn {
   // 键是令牌的哈希，内存里不留明文令牌
   const cache = new Map<string, { userId: string; expiresAt: number }>();
 
-  async function resolveUser(token: string, requestId: string): Promise<string | null> {
+  async function resolveUser(
+    token: string,
+    requestId: string,
+    fresh = false,
+  ): Promise<string | null> {
     const key = createHash('sha256').update(token).digest('hex');
     const hit = cache.get(key);
-    if (hit && hit.expiresAt > Date.now()) return hit.userId;
+    if (!fresh && hit && hit.expiresAt > Date.now()) return hit.userId;
     try {
       const { userId } = await options.identity.json('POST', '/internal/sessions/introspect', {
         body: { token },
@@ -74,4 +84,15 @@ export function registerAuth(
       throw new HttpError(401, 'unauthenticated', '请先登录');
     }
   });
+
+  // identity 一时问不到不算退出：只有明确说这个会话无效了才断
+  return async (request) => {
+    const token = readCookie(request.headers.cookie, SESSION_COOKIE);
+    if (!token) return false;
+    try {
+      return (await resolveUser(token, request.id, true)) === request.oasisUserId;
+    } catch {
+      return true;
+    }
+  };
 }

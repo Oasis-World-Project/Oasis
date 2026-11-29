@@ -3,14 +3,21 @@
 // 文件、dsh 握手、接着原会话 → 交用户的话 → 记录事件 → 等这一轮做完（期间可插话）→ 给 Word/PPT 配 PDF、
 // 记下 out/ 的清单 → 结算算力 → 写结局。做完的地方留着等下一轮；停下、出错的收掉（销毁沙箱、作废 Key）。
 // 依赖暂时不可用时保存原会话，等接管（control.ts）。
-import { asksBefore } from '@oasis/contracts/harness';
 import { ExecutionModels, RunKeyCreated } from '@oasis/contracts/model-gateway';
 import { HttpError, packStreams } from '@oasis/service-kit';
 import { SANDBOX_PATHS, type AgentConnection } from '../../adapter/dsh.ts';
 import type { RunOutcome } from '../../repo/runs-repo.ts';
 import { startRunLease } from '../run-lease.ts';
 import type { Host, Hosts, Relay } from './hosts.ts';
-import { personOf, savedOutcome, StopRun, wake, type LiveRun, type RunContext } from './shared.ts';
+import {
+  keySettings,
+  personOf,
+  savedOutcome,
+  StopRun,
+  wake,
+  type LiveRun,
+  type RunContext,
+} from './shared.ts';
 
 /** 服务重启接管时交给 AI 的话：原会话和工作目录已恢复，接着做 */
 const RECOVERED = '服务连接中断后已恢复原工作目录和原会话。请从未完成处继续，不重做已有工作。';
@@ -35,9 +42,10 @@ export function createExecution(
   }
 
   return {
+    // 开一轮的请求里只做当场能定的事（型号在不在目录里、用户的电脑连着没有）；沙箱服务通不通、
+    // 里面装了什么是这一轮自己执行时的事，出了问题是这一轮的失败事件，不让发话的请求干等
     async admit(executor, model, domesticOnly) {
-      await executor.check();
-      const environment = await executor.environment?.();
+      executor.admit?.();
       const listed = async (domestic: boolean) =>
         (
           await deps.modelGateway.json(
@@ -60,7 +68,7 @@ export function createExecution(
           throw new HttpError(503, 'model_catalog_unavailable', '模型能力目录尚未就绪，请稍后重交');
         throw new HttpError(422, 'model_unavailable', '模型执行能力缺失或当前不可用：' + model);
       }
-      return { models, environment };
+      return { models };
     },
 
     record(runId, run, kind, data) {
@@ -86,7 +94,7 @@ export function createExecution(
       const device = request.workplace.kind === 'device';
       const idleMs = device ? deps.idleMs.device : deps.idleMs.cloud;
       const executor = ctx.executorOf({ ...row, workplace: request.workplace });
-      const release = device ? () => undefined : await state.gate.acquire();
+      let release: () => void = () => undefined;
       let host: Host | undefined;
       let keyId: string | undefined;
       let keyRevoked = false;
@@ -137,17 +145,21 @@ export function createExecution(
         stopped();
         await repo.update(id, { status: 'starting', error: null });
 
-        const settings = {
-          runId: id,
-          ...(row.actorId ? { actorId: row.actorId } : {}),
-          domesticOnly: request.domesticOnly,
-          askPaid: asksBefore('tool', request.workplace, request.permissions),
-          noWeb: request.permissions.web === false,
-          ttlSeconds: deps.keyTtlSeconds ?? 6 * 3600,
-        };
-        const fixed = await hosts.fixture(row, request, catalog, recovering);
+        const settings = keySettings(id, row.actorId, request, deps.keyTtlSeconds ?? 6 * 3600);
+        // 打开对话时提前备的还没备完：等它，备好了下面直接接着用
+        await hosts.settled(workspaceId);
+        const fixed = await hosts.fixture(
+          row,
+          request,
+          { ...catalog, environment: await executor.environment?.() },
+          recovering,
+        );
         // 接管的一轮不接着用：服务重启后原来的 dsh 已经不在了
         host = recovering ? undefined : await hosts.take(workspaceId, fixed.signature);
+        // 云端同时在做的轮数有上限，满了就排队。空着留用的（包括打开对话时备好的）先拿在手里再排：
+        // 不然排队的时候它到点被收掉，这一轮又得从头起沙箱
+        if (!device) release = await state.gate.acquire();
+        stopped();
         if (host) {
           // 接着用：它手里的 Key 改归这一轮；Key 已经过期就收掉，重起一个
           const rebound = await deps.modelGateway
@@ -163,6 +175,7 @@ export function createExecution(
               },
             );
           if (!rebound) {
+            logger.info({ runId: id }, '空着留用的那个地方手里的 Key 已经停了，收掉重起');
             await hosts.close(host);
             host = undefined;
           }
@@ -250,13 +263,22 @@ export function createExecution(
 
         if (!reused) {
           await ctx.restoreSession(row, box);
-          greeting = await hosts.greet({ row, host, recovering, stopped, stderr });
+          greeting = await hosts.greet({
+            row,
+            host,
+            effort: fixed.effort,
+            recovering,
+            stopped,
+            stderr,
+          });
         }
         run.prompts += 1;
         run.opening = 'sent';
         await agent.prompt(
-          (recovering && !greeting?.unsaid ? RECOVERED : row.prompt) + (greeting?.setup ?? ''),
+          (recovering && !greeting?.unsaid ? RECOVERED : row.prompt) +
+            (greeting?.setup ?? host.setup ?? ''),
         );
+        host.setup = undefined;
         // 插话排在开头那句后面：AI 还没开始时先到的按顺序送完，之后来的直接送
         while (run.queued.length) {
           run.prompts += 1;

@@ -199,6 +199,14 @@ export function refused(err: unknown): string {
   return '这一轮没能开始，请稍后再发一次';
 }
 
+/**
+ * harness 明确说了这一轮开不了（4xx，或它自己说正在重启、目录没就绪）。别的（超时、连不上、5xx）
+ * 说不准它收没收下，不能当成没开成
+ */
+export const definite = (err: unknown) =>
+  err instanceof HttpError &&
+  (err.statusCode < 500 || ['harness_closing', 'model_catalog_unavailable'].includes(err.code));
+
 export const terminal = (status: RunBody['status']) =>
   ['succeeded', 'failed', 'cancelled', 'stopped'].includes(status);
 

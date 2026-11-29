@@ -5,6 +5,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** 假 dsh 收到的其他方法（initialize、session/resume、shutdown） */
 export const methods: string[] = [];
+/** 每次握手带来的参数（型号、工作目录、思考档位） */
+export const handshakes: Record<string, unknown>[] = [];
 
 /**
  * 每条用户消息处理成一轮：回一句 "收到：<内容>"；内容含 FAIL 时这一轮以模型错误结束；含 SLOW 时
@@ -69,6 +71,7 @@ export function fakeDsh(stdin: PassThrough, stdout: PassThrough) {
         else waiters.push(() => send({ jsonrpc: '2.0', id: req.id, result: {} }));
       } else {
         methods.push(req.method);
+        if (req.method === 'initialize') handshakes.push(req.params as Record<string, unknown>);
         send({ jsonrpc: '2.0', id: req.id, result: {} });
       }
     }

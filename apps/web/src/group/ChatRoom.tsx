@@ -18,6 +18,7 @@ import { useGroupRoom } from './use-group-room.ts';
 import { useVault, VaultDialog } from './Vault.tsx';
 import { TaskDialog } from './workbench/TaskDialog.tsx';
 import { useWorkbench } from './workbench/use-workbench.ts';
+import { useWorkplace } from './use-workplace.ts';
 import { Workbench } from './workbench/Workbench.tsx';
 
 const WINDOW = 'glass-window box-border flex min-w-0 flex-col rounded-window';
@@ -132,6 +133,13 @@ export function ChatRoom({
     ],
   );
   const scene = group?.kind ?? kind;
+  const roomKind = group?.kind;
+  const roomId = group?.id;
+  const workplace = useWorkplace(
+    roomId && (roomKind === 'dm' || roomKind === 'group')
+      ? { kind: roomKind, id: roomId }
+      : undefined,
+  );
   // 和 AI 的私聊只有它一个 AI：输入框上面排着队的话、问卷的回答、「继续」都是对它说
   const dmActions = useMemo(
     () =>
@@ -183,6 +191,19 @@ export function ChatRoom({
         </p>
       )}
       <RoomMessages hasOlder={state.hasOlder} onOlder={() => void state.loadOlder()} />
+      {workplace.state.status === 'preparing' && (
+        <p role="status" className="m-0 px-7 pb-1 text-[13px] text-ink-muted">
+          正在准备沙盒…
+        </p>
+      )}
+      {workplace.state.status === 'failed' && (
+        <p role="alert" className="m-0 flex items-center gap-2 px-7 pb-1 text-[13px] text-accent">
+          沙盒没准备好：{workplace.state.reason}
+          <button type="button" className="underline" onClick={workplace.retry}>
+            重试
+          </button>
+        </p>
+      )}
       <RoomComposer
         inputRef={input}
         hint={hint}

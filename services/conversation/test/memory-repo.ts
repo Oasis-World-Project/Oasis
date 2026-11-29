@@ -175,6 +175,18 @@ export function memoryRepo(): ConversationRepo & {
       for (let i = messages.length - 1; i >= 0; i -= 1)
         if (messages[i]!.conversationId === id) messages.splice(i, 1);
     },
+    async nextRunId(id, fresh) {
+      const row = conversations.get(id);
+      if (!row) return fresh;
+      row.options = { nextRunId: fresh, ...row.options };
+      return String(row.options.nextRunId);
+    },
+    async takeRunId(id) {
+      const row = conversations.get(id);
+      const { nextRunId, ...rest } = row?.options ?? {};
+      if (row) row.options = rest;
+      return typeof nextRunId === 'string' ? nextRunId : undefined;
+    },
     async startTurn(id, turn) {
       const row = conversations.get(id);
       if (!row || row.turn) return false;

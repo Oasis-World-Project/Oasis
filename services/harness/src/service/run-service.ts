@@ -29,6 +29,7 @@ import {
   toRunBody,
 } from './run/shared.ts';
 import { createHosts } from './run/hosts.ts';
+import { createPrepare } from './run/prepare.ts';
 import { createStorage } from './run/storage.ts';
 
 export function createRunService(deps: RunDeps) {
@@ -71,7 +72,10 @@ export function createRunService(deps: RunDeps) {
   const { live, sessions } = state;
 
   /** 接着之前的运行：同一付费人、同一对话、已结束、同一个地方、持久工作目录还在、会话没有更新的运行 */
-  async function continuable(body: StartRunBody, runId: string): Promise<Run> {
+  async function continuable(
+    body: Pick<StartRunBody, 'conversationId' | 'workplace'>,
+    runId: string,
+  ): Promise<Run> {
     // 刚点了停止马上发下一句：那一轮还在收尾（停沙箱、存产出），等它真正停好再接着，
     // 不能当成「还没结束」拒掉（2026-11-08 回归测试发现过）
     const stopping = live.get(runId);
@@ -82,7 +86,7 @@ export function createRunService(deps: RunDeps) {
       throw new HttpError(409, 'continue_unavailable', '要接着的那一轮不存在或还没结束');
     const session = previous.sessionId ?? previous.id;
     // 换了地方（云端和电脑、换了电脑或文件夹）：会话在原来那边，接不上
-    const workplace = requestOf(body).workplace;
+    const workplace = body.workplace ?? { kind: 'cloud' };
     if (!isDeepStrictEqual(previous.workplace ?? { kind: 'cloud' }, workplace))
       throw new HttpError(409, WORKSPACE_UNAVAILABLE, '换了干活的地方，接不上原会话');
     // 工作目录不在了就没有会话，不能冒充接着原会话做
@@ -168,6 +172,8 @@ export function createRunService(deps: RunDeps) {
         sessions.delete(sessionId);
       }
     },
+
+    prepare: createPrepare(ctx, hosts, continuable),
 
     get: async (id: string) => ctx.bodyOf(await owned(id)),
 

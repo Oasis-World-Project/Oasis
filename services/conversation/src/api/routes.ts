@@ -88,6 +88,13 @@ export function registerRoutes(app: ServiceApp, dms: DmService): void {
   });
 
   /** 停下正在进行的一轮 */
+  /** 打开私聊时调：AI 干活的地方（沙箱、dsh）现在就备好，备好了回 204；备不成回错误 */
+  app.post('/v1/conversations/:id/prepare', async (request, reply) => {
+    const { id } = parseWith(IdParams, request.params);
+    await dms.prepare(requireUserId(request), id, request.id);
+    return reply.code(204).send();
+  });
+
   app.post('/v1/conversations/:id/stop', async (request, reply) => {
     const { id } = parseWith(IdParams, request.params);
     await dms.stop(requireUserId(request), id);

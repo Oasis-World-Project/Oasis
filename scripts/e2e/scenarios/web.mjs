@@ -2,7 +2,7 @@
 // 一个 AI 用各种工具从头做到交付。
 import { literal, query } from '../db.mjs';
 import { marker, writeFiles } from '../fake-provider.mjs';
-import { aiOf, cardOf, runsOf, sha256, start } from './shared.mjs';
+import { aiOf, cardOf, runsOf, sandboxes, sha256, start } from './shared.mjs';
 
 // ---------- 1. 聊天：说「你好」，AI 回一句话；只聊天不出任务卡。再关掉联网搜索说一句：
 // 给 AI 的说明里写着关了，工具目录里没有联网的两个工具，硬要搜索被拒绝、不花钱 ----------
@@ -23,10 +23,20 @@ export const chat = {
     },
   },
   async run(t) {
-    const id = await start(t, 'chat', '你好');
+    // ---- 打开私聊就备沙盒：沙箱在第一句话之前就起好，第一轮用的就是它 ----
+    const id = await t.user.openDm();
+    t.track(id);
+    await t.user.api.post(`/conversation/v1/conversations/${id}/prepare`, {});
+    const ready = sandboxes();
+    await t.user.say(id, `你好 ${marker('chat', 1)}`);
     const messages = await t.user.waitTurn(id, '回话');
     const [run] = runsOf(id);
     t.check(run?.status === 'succeeded', `这一轮应成功：${run?.status} ${run?.error ?? ''}`);
+    const used = sandboxes(run?.session_id);
+    t.check(
+      used.length === 1 && ready.includes(used[0]),
+      `第一轮应直接用打开时备好的沙箱：这一轮的 ${JSON.stringify(used)}，发话前开着的 ${ready.length} 个`,
+    );
     const ai = aiOf(messages, run?.id);
     t.check(
       ai.length === 1 && ai[0].status === 'complete' && ai[0].content.includes('想做点什么'),

@@ -5,8 +5,9 @@ import httpProxy from '@fastify/http-proxy';
 import { OASIS_HEADERS } from '@oasis/contracts/common';
 import { errorBody, type ServiceApp } from '@oasis/service-kit';
 import type { FastifyRequest } from 'fastify';
+import type { Readable } from 'node:stream';
 import { PUBLIC_SERVICES, type GatewayConfig } from '../config.ts';
-import { RUN_PREFIX } from './auth.ts';
+import { RUN_PREFIX, type StillSignedIn } from './auth.ts';
 
 /** x-oasis-* 头只能由 gateway 写入，客户端带来的一律丢弃。 */
 const INTERNAL_HEADER_PREFIX = 'x-oasis-';
@@ -31,7 +32,11 @@ function forwardHeaders(
   return forwarded;
 }
 
-export async function registerProxies(app: ServiceApp, config: GatewayConfig): Promise<void> {
+export async function registerProxies(
+  app: ServiceApp,
+  config: GatewayConfig,
+  stillSignedIn: StillSignedIn,
+): Promise<void> {
   const proxy = async (
     service: string,
     options: { upstream: string; prefix: string; rewritePrefix: string; keepCookie?: boolean },
@@ -44,6 +49,22 @@ export async function registerProxies(app: ServiceApp, config: GatewayConfig): P
       replyOptions: {
         rewriteRequestHeaders: (request, headers) =>
           forwardHeaders(request, headers, Boolean(options.keepCookie)) as typeof headers,
+        // 推送连接一直开着：隔一会儿重验登录，会话无效了才断（不靠定时断开重连来验）
+        onResponse: (request, reply, res) => {
+          const { stream, headers } = res as unknown as {
+            stream: Readable;
+            headers: Record<string, unknown>;
+          };
+          if (String(headers['content-type'] ?? '').startsWith('text/event-stream')) {
+            const timer = setInterval(() => {
+              void stillSignedIn(request).then((ok) => {
+                if (!ok) stream.destroy();
+              });
+            }, config.STREAM_RECHECK_MS);
+            stream.once('close', () => clearInterval(timer));
+          }
+          return reply.send(stream);
+        },
         onError: (reply, { error }) => {
           reply.log.warn({ err: error, upstream: service }, '上游服务不可用');
           reply

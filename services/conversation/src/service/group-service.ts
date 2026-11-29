@@ -18,7 +18,7 @@ import type { GroupRepo } from '../repo/group-repo.ts';
 import type { GroupSeats } from '../repo/group-seats.ts';
 import type { GroupSessions } from '../repo/group-sessions.ts';
 import { toAttachment, type GroupFiles } from './group-files.ts';
-import { calls, hearingText, seatBrief } from './group-hearing.ts';
+import { calls, groupPersona, hearingText, seatBrief } from './group-hearing.ts';
 import type { Profiles } from './profiles.ts';
 import type { GroupTasks } from './group-tasks.ts';
 import type { Purge } from './purge.ts';
@@ -43,7 +43,9 @@ export function createGroupService(deps: {
   /** 群文件：人发的文件进群文件，AI 开一轮时带上别人新交的 */
   files: GroupFiles;
   /** 开一轮前给席位带上群文件、各 AI 的型号；不给就只带群文件 */
-  brief?: Pick<GroupFiles, 'attach'>;
+  brief?: Pick<GroupFiles, 'attach'> & {
+    persona?(seat: Conversation, base: string): Promise<string>;
+  };
   /**
    * 群里有了新的话：没人 @ 的时候谁接话；对全体说的话谁先出来负责（group-speak.ts）。
    * 没有 lead 时按进群先后挑第一个有空的。
@@ -362,6 +364,28 @@ export function createGroupService(deps: {
       if (keys.size) await dispatch(room, userId, keys, requestId, task);
       else if (!revise) deps.speak.nudge(id);
       return seen(await repo.get(userId, id, { after: sent.seq - 1 }));
+    },
+
+    /**
+     * 打开群：我和群里每个 AI 的家里干活的地方现在就备好（turn-prepare），@ 它的第一句话不用等沙箱起来。
+     * 家没有就先建出来；给 harness 的人设和开一轮时是同一份。有备不成的抛第一个原因
+     */
+    async prepare(userId: string, id: string, requestId: string) {
+      const group = await repo.get(userId, id, NO_MESSAGES);
+      const results = await Promise.allSettled(
+        (await seats.list(id)).map(async (ai) => {
+          const homeId = await deps.sessions.home(group, ai.model_key, userId, ai.title);
+          const [home, hearing] = await Promise.all([store.find(homeId), seats.hearing(homeId, 0)]);
+          if (!home || !hearing) return;
+          const base = groupPersona(ai.model_key, hearing.roster);
+          await turns.prepare(store, home, requestId, {
+            persona: (await deps.brief?.persona?.(home, base)) ?? base,
+            callers: [userId],
+          });
+        }),
+      );
+      const failed = results.find((result) => result.status === 'rejected');
+      if (failed) throw failed.reason;
     },
 
     /**

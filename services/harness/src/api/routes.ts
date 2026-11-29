@@ -6,6 +6,7 @@ import {
   RunMaterialsBody,
   RunMessageBody,
   StartRunBody,
+  PrepareSessionBody,
   UndoRunBody,
 } from '@oasis/contracts/harness';
 import { HttpError, parseWith, type ServiceApp } from '@oasis/service-kit';
@@ -60,6 +61,12 @@ export function registerRoutes(app: ServiceApp, runs: RunService): void {
   app.post('/internal/runs', async (request, reply) => {
     const body = parseWith(StartRunBody, request.body);
     return reply.code(202).send(await runs.start(body));
+  });
+
+  /** 打开对话时把干活的地方提前备好：备好了才返回（204） */
+  app.post('/internal/sessions/prepare', async (request, reply) => {
+    await runs.prepare(parseWith(PrepareSessionBody, request.body));
+    return reply.code(204).send();
   });
 
   app.get('/internal/runs/:runId', async (request) => {

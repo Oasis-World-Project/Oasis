@@ -120,7 +120,10 @@ describe('中断后的消息恢复', () => {
       await vi.advanceTimersByTimeAsync(5_001);
     });
     expect(await screen.findByText('已有消息')).toBeTruthy();
-    expect(fake.requests.every((request) => request.startsWith('GET '))).toBe(true);
+    // 除了打开时备沙盒那一下，没有别的写请求
+    expect(
+      fake.requests.every((request) => request.startsWith('GET ') || request.endsWith('/prepare')),
+    ).toBe(true);
   });
 
   it('断网保留消息和草稿，联网后同步服务器记录', async () => {

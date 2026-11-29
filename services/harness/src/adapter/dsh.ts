@@ -266,8 +266,10 @@ export function runtimeFiles(input: {
         JSON.stringify(
           input.models.map(({ reasoning, ...model }) => ({
             ...model,
-            // Oasis 插件默认取最后一档：最高到 high
-            reasoningEfforts: reasoning ? { off: null, high: 'high' } : false,
+            // 用户没定档位时 Oasis 插件取最后一档（最高到 high）；定了的在握手时带给 dsh
+            reasoningEfforts: reasoning
+              ? { off: null, low: 'low', medium: 'medium', high: 'high' }
+              : false,
             compat: {
               thinkingFormat: 'openrouter',
               supportsReasoningEffort: reasoning,
@@ -360,8 +362,13 @@ export function connectAgent(io: {
   });
   const session = { sessionId: io.sessionId };
   return {
-    initialize: (model: string, cwd: string) =>
-      rpc.request('initialize', { cwd, provider: PROVIDER, model }, 60_000),
+    /** effort：用户定的思考档位（这个型号会思考才给）；不给就由 Oasis 插件取最高一档 */
+    initialize: (model: string, cwd: string, effort?: string) =>
+      rpc.request(
+        'initialize',
+        { cwd, provider: PROVIDER, model, ...(effort ? { reasoningEffort: effort } : {}) },
+        60_000,
+      ),
     /** 接着原会话：从持久卷里的会话记录恢复，修好中断的最后一轮，不发新消息 */
     resume: async () => {
       await rpc.request('session/resume', session, 60_000);

@@ -1,6 +1,6 @@
 // 一个 AI 的设置页（照原型 AiSettings）：用哪一档、名字、性别、人格描述、其他要它记住的，存好后从下一轮起
 // 带进它的每一次私聊。技能和连接器、知识库、自己的音源、自带 Key 先把位置放上，标着「即将开放」。
-import type { AiProfile, ModelEntry, ModelTier } from '@oasis/contracts/agent';
+import type { AiProfile, ModelEntry, ModelTier, Thinking } from '@oasis/contracts/agent';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 import { ChevronLeft, Mic, Play, Plus, Upload } from 'lucide-react';
@@ -55,11 +55,22 @@ function Section({
   );
 }
 
+/** 思考档位：没选就用这个型号最高的一档 */
+const THINKING: readonly (readonly [Thinking, string])[] = [
+  ['off', '关'],
+  ['low', '低'],
+  ['medium', '中'],
+  ['high', '高'],
+];
+
 /** 去掉没填的项（没填的用系统默认） */
 function cleaned(draft: Required<Record<keyof AiProfile, string>>): AiProfile {
   return {
     ...(draft.name.trim() ? { name: draft.name.trim() } : {}),
     ...(draft.gender === 'male' || draft.gender === 'female' ? { gender: draft.gender } : {}),
+    ...(THINKING.some(([level]) => level === draft.thinking)
+      ? { thinking: draft.thinking as Thinking }
+      : {}),
     ...(draft.persona.trim() ? { persona: draft.persona.trim() } : {}),
     ...(draft.notes.trim() ? { notes: draft.notes.trim() } : {}),
   };
@@ -68,6 +79,7 @@ function cleaned(draft: Required<Record<keyof AiProfile, string>>): AiProfile {
 const draftOf = (profile: AiProfile) => ({
   name: profile.name ?? '',
   gender: profile.gender ?? '',
+  thinking: profile.thinking ?? '',
   persona: profile.persona ?? '',
   notes: profile.notes ?? '',
 });
@@ -217,6 +229,35 @@ function Form({ model }: { model: ModelEntry }) {
                 </span>
                 <span className={soon}>即将开放</span>
               </div>
+            </div>
+          </Section>
+
+          <Section
+            id="s-thinking"
+            title="思考"
+            hint="回答前想多少：想得多更稳，也更慢、更贵。不选就用这个型号最高的一档；不会思考的型号不受影响。从下一轮起生效。"
+          >
+            <div
+              role="radiogroup"
+              aria-labelledby="s-thinking"
+              className="flex gap-0.5 rounded-full bg-glass-active p-1"
+            >
+              {THINKING.map(([level, label]) => (
+                <button
+                  key={level}
+                  type="button"
+                  role="radio"
+                  aria-checked={draft.thinking === level}
+                  onClick={() => set('thinking')(draft.thinking === level ? '' : level)}
+                  className={`h-[38px] flex-1 rounded-full border-0 text-[14px] text-ink ${
+                    draft.thinking === level
+                      ? 'bg-glass-strong font-medium shadow-raised'
+                      : 'bg-transparent'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
           </Section>
 

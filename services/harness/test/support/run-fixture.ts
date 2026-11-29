@@ -27,6 +27,8 @@ export const fake = {
   noNativeSession: false,
   gatewayOffline: false,
   renewStatus: 0,
+  /** 起沙箱时报这个错（模拟沙箱服务连不上） */
+  startError: undefined as Error | undefined,
 };
 
 export const PAYER = '7d0c2f1e-1b2a-4c3d-8e4f-5a6b7c8d9e0f';
@@ -92,6 +94,7 @@ export const executor: Executor = {
     workspaces.delete(id);
   },
   async start(spec) {
+    if (fake.startError) throw fake.startError;
     if (spec.workspaceId) workspaces.add(spec.workspaceId);
     const groups = new Map<string, { path: string; content: Buffer }[]>();
     for (const input of spec.files)

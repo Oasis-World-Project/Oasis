@@ -48,8 +48,10 @@ export interface Sandbox {
 }
 
 export interface Executor {
-  /** 就绪检查：执行环境可用、镜像和网络都在 */
+  /** 就绪检查：执行环境可用、镜像和网络都在（服务探活、接管时用；开一轮的请求里不调，它可能要出去问） */
   check(): Promise<void>;
+  /** 开一轮前当场就知道的事（不出这个进程）：用户的电脑连着没有。不行就抛 4xx */
+  admit?(): void;
   start(spec: SandboxSpec): Promise<Sandbox>;
   /** 清理不在 keep（会话）里的沙箱（harness 重启后遗留的），返回清理了几个 */
   removeOrphans(keep: ReadonlySet<string>): Promise<number>;

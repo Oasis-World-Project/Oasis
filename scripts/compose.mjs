@@ -70,4 +70,10 @@ if (command === 'up' && withServices && online) {
 }
 
 const result = spawnSync('docker', [...compose, ...action, ...extra], options);
+// 线上每部署一次就攒几 GB 构建缓存、换下来的旧镜像也留着（2026-11-30 系统盘上攒了 24 GB）：起好以后
+// 把三天前的缓存和没人用的悬空镜像清掉。只清能重新生成的，不碰数据卷
+if (result.status === 0 && command === 'up' && withServices && online) {
+  spawnSync('docker', ['builder', 'prune', '-f', '--filter', 'until=72h'], options);
+  spawnSync('docker', ['image', 'prune', '-f'], options);
+}
 process.exit(result.status ?? 1);

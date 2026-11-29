@@ -37,6 +37,9 @@ const text = (role: 'user' | 'assistant', content: string, data: object = {}) =>
     data,
   }) as MessageBody;
 
+/** 备沙盒的请求怎么回（不给就是马上备好） */
+let prepareReply: (() => Response | Promise<Response>) | undefined;
+
 /** 一个私聊的假后端：消息、正在进行的一轮由测试摆好；改设置、点确认卡记下来 */
 function fakeChat(messages: MessageBody[], turn: TurnState | null = null) {
   const chat = { messages, turn, dm: { ...DM } as Record<string, unknown> };
@@ -44,6 +47,7 @@ function fakeChat(messages: MessageBody[], turn: TurnState | null = null) {
     signedIn: true,
     dms: [chat.dm],
     extra: (method, path, body) => {
+      if (method === 'POST' && path === `${BASE}/prepare` && prepareReply) return prepareReply();
       if (method === 'GET' && path === '/conversation/v1/dms')
         return json(200, { conversations: [chat.dm] });
       if (method === 'GET' && path === `${BASE}/messages`)
@@ -79,8 +83,39 @@ async function openChat() {
 }
 
 afterEach(() => {
+  prepareReply = undefined;
   vi.unstubAllGlobals();
   delete (globalThis as { oasisDesktop?: unknown }).oasisDesktop;
+});
+
+describe('打开私聊就备沙盒', () => {
+  it('备的时候写着「正在准备沙盒…」，备好了就没了', async () => {
+    let ready = () => {};
+    fakeChat([text('user', '你好'), text('assistant', '你好！')]);
+    prepareReply = () =>
+      new Promise<Response>((resolve) => {
+        ready = () => resolve(new Response(null, { status: 204 }));
+      });
+    await openChat();
+    await screen.findByText('正在准备沙盒…');
+    await act(async () => ready());
+    await waitFor(() => expect(screen.queryByText('正在准备沙盒…')).toBeNull());
+  });
+
+  it('没备成：写出原因，输入框照常能用；点「重试」再备一次', async () => {
+    fakeChat([text('user', '你好'), text('assistant', '你好！')]);
+    prepareReply = () =>
+      json(409, {
+        error: { code: 'device_unready', message: '这台电脑的桌面版没连上', requestId: 'r' },
+      });
+    await openChat();
+    const notice = await screen.findByRole('alert');
+    expect(notice.textContent).toContain('沙盒没准备好：这台电脑的桌面版没连上');
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox').disabled).toBe(false);
+    prepareReply = undefined;
+    fireEvent.click(within(notice).getByRole('button', { name: '重试' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
 });
 
 describe('在哪干活、手动还是自动', () => {

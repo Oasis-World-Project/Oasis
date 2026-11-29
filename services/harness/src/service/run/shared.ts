@@ -3,6 +3,7 @@
 // 这里只放它们共用的类型、状态和小工具，免得文件之间循环 import。
 import type { Readable } from 'node:stream';
 import {
+  asksBefore,
   defaultPermissions,
   type ExecutionEnvironment,
   type Permissions,
@@ -179,22 +180,40 @@ interface RunRequest {
   persona: string;
   scene: 'dm' | 'group';
   domesticOnly: boolean;
+  /** 用户给这个 AI 定的思考档位；没定就没有 */
+  thinking?: NonNullable<StartRunBody['thinking']>;
   workplace: Workplace;
   permissions: Permissions;
 }
 
 /** 开一轮的请求 → 这一轮的设置（没给的按默认） */
-export function requestOf(body: StartRunBody): RunRequest {
+export function requestOf(body: Omit<StartRunBody, 'prompt'>): RunRequest {
   const workplace = body.workplace ?? { kind: 'cloud' };
   return {
     materials: body.materials ?? [],
     persona: body.persona ?? '',
     scene: body.scene ?? 'dm',
     domesticOnly: body.domesticOnly ?? false,
+    ...(body.thinking ? { thinking: body.thinking } : {}),
     workplace,
     permissions: body.permissions ?? defaultPermissions(workplace),
   };
 }
+
+/** 给这一轮的临时 Key 带的设置（新签发和改归这一轮都用） */
+export const keySettings = (
+  runId: string,
+  actorId: string | null,
+  request: RunRequest,
+  ttlSeconds: number,
+) => ({
+  runId,
+  ...(actorId ? { actorId } : {}),
+  domesticOnly: request.domesticOnly,
+  askPaid: asksBefore('tool', request.workplace, request.permissions),
+  noWeb: request.permissions.web === false,
+  ttlSeconds,
+});
 
 /** 开跑前查到的：模型能力目录和执行环境 */
 interface Catalog {

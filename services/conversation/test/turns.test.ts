@@ -251,6 +251,42 @@ describe('开一轮、跟进到结束', () => {
     expect((await repo.find(conversation.id))?.turn?.title).toBe('照着这两张图做海报');
   });
 
+  it('打开私聊就备好干活的地方：和开一轮是同一份设置、同一个运行 ID；用掉以后再备是新的 ID', async () => {
+    repo.conversations.get(conversation.id)!.lastRunId = SESSION;
+    await dms.prepare(OWNER, conversation.id, 'r');
+    await dms.prepare(OWNER, conversation.id, 'r');
+    const prepared = fake.prepares[0]!;
+    expect(prepared).toMatchObject({
+      payerId: OWNER,
+      conversationId: conversation.id,
+      model: 'deepseek/deepseek-v4.1-flash',
+      persona: '你是 DeepSeek',
+      continueFrom: SESSION,
+    });
+    expect(fake.prepares[1]).toEqual(prepared);
+    await send('你好');
+    const { prompt: _prompt, materials: _materials, ...settings } = fake.starts[0]!;
+    expect(settings).toEqual(prepared);
+    // 这一轮在做：不用备；做完以后备的是下一轮的
+    await dms.prepare(OWNER, conversation.id, 'r');
+    expect(fake.prepares).toHaveLength(2);
+  });
+
+  it('开一轮的请求没收到答复、harness 其实收下了：不算没开成，按运行 ID 接着跟到结束', async () => {
+    fake.startLost = true;
+    const { turn, messages } = await send('你好');
+    const runId = String(fake.starts[0]?.runId);
+    expect(turn).toMatchObject({ runId });
+    expect(messages.at(-1)?.status).toBe('streaming');
+    fake.events.set(runId, [
+      event(0, 'user_message', { text: '你好' }),
+      event(1, 'assistant_text', { text: '你好呀' }),
+    ]);
+    fake.runs.set(runId, run(runId, { status: 'succeeded' }));
+    await finished();
+    expect(aiMessages()[0]).toMatchObject({ status: 'complete', content: '你好呀' });
+  });
+
   it('跟进：AI 说的话和步骤写进消息；做完把成品登记进画布、出任务卡，写上花费；下一轮接着这一轮的会话', async () => {
     const { turn } = await send('做一个小网页');
     const runId = turn!.runId;

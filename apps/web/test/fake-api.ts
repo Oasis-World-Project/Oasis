@@ -173,6 +173,12 @@ export function installFakeApi(options: {
       if (body !== undefined) state.bodies.push({ path, body });
       const custom = await options.extra?.(method, path, body);
       if (custom) return custom;
+      // 打开和 AI 的私聊就备沙盒：测试没另说的都算马上备好
+      if (
+        method === 'POST' &&
+        /^\/conversation\/v1\/(conversations|groups)\/[0-9a-f-]{36}\/prepare$/.test(path)
+      )
+        return new Response(null, { status: 204 });
       const room = /^\/conversation\/v1\/groups\/([0-9a-f-]{36})(\?.*)?$/.exec(path);
       if (method === 'GET' && room) {
         // 没人管的房间：按和 AI 的私聊算，用测试给的私聊消息拼

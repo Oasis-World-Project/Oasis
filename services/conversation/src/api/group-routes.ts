@@ -89,6 +89,11 @@ export function registerGroupRoutes(
     await groups.removeAi(requireUserId(request), id, key, request.id);
     return reply.code(204).send();
   });
+  /** 打开群时调：我和群里每个 AI 干活的地方现在就备好，备好了回 204；备不成回错误 */
+  app.post('/v1/groups/:id/prepare', async (request, reply) => {
+    await groups.prepare(requireUserId(request), parseWith(Id, request.params).id, request.id);
+    return reply.code(204).send();
+  });
   /** 停下正在做的一轮：席位的、云端任务的；和 AI 的私聊也用它 */
   app.post('/v1/groups/:id/runs/:runId/stop', async (request, reply) => {
     const { id, runId } = parseWith(Id.extend({ runId: z.uuid() }), request.params);
@@ -203,9 +208,10 @@ export function registerGroupRoutes(
       connection: 'keep-alive',
       'x-accel-buffering': 'no',
     });
-    const until = Date.now() + 60000; // 定期重连，让 gateway 重新验证登录会话。
+    // 连接一直开着（登录还有没有效由 gateway 隔一会儿重验）；真断了让浏览器 1 秒后重连
+    reply.raw.write('retry: 1000\n\n');
     try {
-      while (!controller.signal.aborted && Date.now() < until) {
+      while (!controller.signal.aborted) {
         if (reply.raw.writableLength > 256 * 1024) break;
         if (snapshot.messages.length) after = snapshot.messages.at(-1)!.seq;
         after ??= 0;

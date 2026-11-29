@@ -35,20 +35,23 @@ export function createGroupBrief(deps: {
       return undefined;
     }
   }
+  /** 人设后面接上群里各个 AI 用的型号（提前备好干活的地方时也用这一份，两边要一字不差） */
+  async function persona(seat: Conversation, base: string): Promise<string> {
+    if (!seat.parentId) return base;
+    const lines = await Promise.all(
+      (await deps.seats.list(seat.parentId)).map(async (ai) => {
+        const model = await modelOf(seat.ownerId, ai.model_key);
+        return model ? `${ai.title} 用的是 ${model}` : undefined;
+      }),
+    );
+    const known = lines.filter((line) => line !== undefined);
+    return known.length ? `${base}\n- 各 AI 的型号：${known.join('；')}` : base;
+  }
   return {
+    persona,
     async attach(seat: Conversation, brief: SeatBrief): Promise<SeatBrief> {
       const withFiles = await deps.files.attach(seat, brief);
-      if (!seat.parentId) return withFiles;
-      const lines = await Promise.all(
-        (await deps.seats.list(seat.parentId)).map(async (ai) => {
-          const model = await modelOf(seat.ownerId, ai.model_key);
-          return model ? `${ai.title} 用的是 ${model}` : undefined;
-        }),
-      );
-      const known = lines.filter((line) => line !== undefined);
-      return known.length
-        ? { ...withFiles, persona: `${withFiles.persona}\n- 各 AI 的型号：${known.join('；')}` }
-        : withFiles;
+      return { ...withFiles, persona: await persona(seat, withFiles.persona) };
     },
   };
 }

@@ -123,6 +123,7 @@ describe('AI 们', () => {
     const profile = {
       name: '阿光',
       gender: 'male' as const,
+      thinking: 'low' as const,
       persona: '说话简短',
       notes: '周末别催我',
     };
@@ -130,7 +131,7 @@ describe('AI 们', () => {
     expect([saved.tier, saved.versionLabel, saved.profile]).toEqual(['strong', 'Ok Pro', profile]);
     expect(chat(await service.list(USER))[0]).toMatchObject({ versionLabel: 'Ok Pro', profile });
     const route = await service.route('ok', USER);
-    expect(route).toMatchObject({ name: '阿光', providerModel: 'vendor/ok-pro' });
+    expect(route).toMatchObject({ name: '阿光', providerModel: 'vendor/ok-pro', thinking: 'low' });
     expect(route.systemPrompt).toContain('你是 阿光');
     expect(route.systemPrompt).toContain('说话简短');
     expect(route.systemPrompt).toContain('周末别催我');

@@ -13,10 +13,13 @@ const ORIGIN = 'http://127.0.0.1:5173';
 /** 假的上游：同时扮演 identity（会话校验）和普通业务服务（回显收到的头）。 */
 const upstream = Fastify();
 let introspectCalls = 0;
+/** leaving-token 这个会话退出了没有 */
+let signedOut = false;
 upstream.post('/internal/sessions/introspect', async (request, reply) => {
   introspectCalls += 1;
   const { token } = request.body as { token: string };
   if (token === 'good-token') return { userId: USER_ID };
+  if (token === 'leaving-token' && !signedOut) return { userId: USER_ID };
   return reply
     .code(401)
     .send({ error: { code: 'unauthenticated', message: '无效', requestId: 'r' } });
@@ -28,6 +31,12 @@ upstream.all('/v1/echo', async (request) => ({
   cookie: request.headers.cookie ?? null,
 }));
 upstream.post('/v1/auth/email-code', async (_request, reply) => reply.code(204).send());
+/** 一条一直开着的推送连接 */
+upstream.get('/v1/stream', (_request, reply) => {
+  reply.hijack();
+  reply.raw.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' });
+  reply.raw.write('data: 1\n\n');
+});
 upstream.get('/health', async () => ({ status: 'ok' }));
 upstream.get('/internal/secret', async () => ({ secret: true }));
 /** 扮演 model-gateway 给用户电脑上的 dsh 开的入口：回显收到的 Key 和头 */
@@ -179,6 +188,29 @@ describe('防跨站请求伪造', () => {
       payload: {},
     });
     expect(res.statusCode).toBe(200);
+  });
+});
+
+describe('推送连接', () => {
+  it('一直开着；隔一会儿重验登录，会话退出后才断开', async () => {
+    signedOut = false;
+    const app = await startGateway({ STREAM_RECHECK_MS: '40' });
+    const base = await app.listen({ port: 0, host: '127.0.0.1' });
+    const res = await fetch(`${base}/api/billing/v1/stream`, {
+      headers: { cookie: 'oasis_session=leaving-token' },
+    });
+    expect(res.status).toBe(200);
+    const reader = res.body!.getReader();
+    expect(new TextDecoder().decode((await reader.read()).value)).toBe('data: 1\n\n');
+    // 重验了几次，会话还在：连接没断
+    const next = reader.read().then(
+      () => 'ended',
+      () => 'ended',
+    );
+    const waited = await Promise.race([next, new Promise((r) => setTimeout(() => r('open'), 200))]);
+    expect(waited).toBe('open');
+    signedOut = true;
+    expect(await next).toBe('ended');
   });
 });
 

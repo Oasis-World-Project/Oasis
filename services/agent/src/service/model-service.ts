@@ -139,6 +139,7 @@ export function createModelService(repo: ModelRepo, ais: readonly ChatAi[] = CHA
         providerModel: option.model,
         systemPrompt: systemPrompt(ai.name, profile),
         domesticOnly,
+        ...(profile.thinking ? { thinking: profile.thinking } : {}),
       };
     },
 

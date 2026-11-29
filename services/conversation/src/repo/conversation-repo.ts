@@ -95,6 +95,10 @@ export interface ConversationRepo {
   deleteConversation(id: string): Promise<void>;
   /** 开一轮：这个对话没有正在进行的一轮时记下；已经有就返回 false */
   startTurn(id: string, turn: Turn): Promise<boolean>;
+  /** 下一轮用的运行 ID（打开对话时备好的地方记在它名下）：已经定了就用定了的，没定就定成 fresh */
+  nextRunId(id: string, fresh: string): Promise<string>;
+  /** 取走定好的下一轮运行 ID（取了就没了）；没定过返回 undefined */
+  takeRunId(id: string): Promise<string | undefined>;
   /** 改正在进行的这一轮（只改给的字段；这一轮已经不是 runId 时不改，返回 false） */
   updateTurn(id: string, runId: string, patch: Partial<Turn>): Promise<boolean>;
   /** 这一轮结束：清掉，记下下一轮接着哪一轮（null：下一轮开新会话） */
@@ -392,6 +396,24 @@ export function createConversationRepo(
 
     async deleteConversation(id) {
       await db.delete(conversations).where(eq(conversations.id, id));
+    },
+
+    async nextRunId(id, fresh) {
+      const result = await db.execute<{ run_id: string }>(sql`
+        update conversations
+           set options = options || jsonb_build_object('nextRunId', coalesce(options->>'nextRunId', ${fresh}))
+         where id = ${id}
+        returning options->>'nextRunId' as run_id`);
+      return result.rows[0]?.run_id ?? fresh;
+    },
+
+    async takeRunId(id) {
+      const result = await db.execute<{ run_id: string | null }>(sql`
+        with old as (select options->>'nextRunId' as run_id from conversations where id = ${id} for update)
+        update conversations c set options = c.options - 'nextRunId'
+          from old where c.id = ${id}
+        returning old.run_id`);
+      return result.rows[0]?.run_id ?? undefined;
     },
 
     async startTurn(id, turn) {

@@ -105,7 +105,7 @@ function recent(heard: Heard[], roster: Roster): string[] {
 }
 
 /** 接在人设后面的一节：群名、群里的人、群里的 AI 和各自负责什么 */
-function groupPersona(key: string, roster: Roster): string {
+export function groupPersona(key: string, roster: Roster): string {
   const people = roster.members
     .map((m) => (m.userId === roster.ownerId ? `${m.displayName}（群主）` : m.displayName))
     .join('、');
