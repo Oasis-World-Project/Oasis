@@ -193,15 +193,15 @@ export function translateNotification(method: string, params: unknown): AgentEve
         return { kind: 'error', data: { message: clip(reason.error?.message ?? '模型调用失败') } };
       }
       if (reason?.kind === 'completed') return { kind: 'turn_end', data: { reason: 'completed' } };
+      // 单次回复超过上限被截断：不算出错，harness 让它接着做（execute.ts）
+      if (reason?.kind === 'max-tokens')
+        return { kind: 'turn_end', data: { reason: 'max-tokens' } };
       const kind = reason?.kind ?? 'unknown';
       return {
         kind: 'error',
         data: {
           reason: kind,
-          message:
-            kind === 'max-tokens'
-              ? '输出达到 token 上限，运行未完成'
-              : `运行未正常结束：${clip(kind)}`,
+          message: `运行未正常结束：${clip(kind)}`,
         },
       };
     }

@@ -295,6 +295,8 @@ export function connectAgent(io: {
   onEvent: (event: AgentEvent) => void;
 }) {
   let lastError: string | undefined = '运行未收到正常结束通知';
+  /** 最近一次结束是单次回复超过上限被截断 */
+  let cutOff = false;
   let pendingTurns = 0;
   /** 有用户消息进了会话、还没等到它所在那一轮的结束通知 */
   let awaitingEnd = false;
@@ -348,6 +350,7 @@ export function connectAgent(io: {
         if (event.kind === 'error' || event.kind === 'turn_end') {
           awaitingEnd = false;
           lastError = event.kind === 'error' ? String(event.data.message) : undefined;
+          cutOff = event.kind === 'turn_end' && event.data.reason === 'max-tokens';
         }
       }
       io.onEvent({
@@ -362,11 +365,20 @@ export function connectAgent(io: {
   });
   const session = { sessionId: io.sessionId };
   return {
-    /** effort：用户定的思考档位（这个型号会思考才给）；不给就由 Oasis 插件取最高一档 */
-    initialize: (model: string, cwd: string, effort?: string) =>
+    /**
+     * effort：用户定的思考档位（这个型号会思考才给）；不给就由 Oasis 插件取最高一档。
+     * maxTokens：单次回复的上限（思考加正文）
+     */
+    initialize: (model: string, cwd: string, effort?: string, maxTokens?: number) =>
       rpc.request(
         'initialize',
-        { cwd, provider: PROVIDER, model, ...(effort ? { reasoningEffort: effort } : {}) },
+        {
+          cwd,
+          provider: PROVIDER,
+          model,
+          ...(effort ? { reasoningEffort: effort } : {}),
+          ...(maxTokens ? { maxTokens } : {}),
+        },
         60_000,
       ),
     /** 接着原会话：从持久卷里的会话记录恢复，修好中断的最后一轮，不发新消息 */
@@ -383,6 +395,8 @@ export function connectAgent(io: {
         30_000,
       );
     },
+    /** 刚才那次结束是不是单次回复超过上限被截断（截断不算失败，waitIdle 照样返回 undefined） */
+    cutOff: () => cutOff,
     /** 等这一轮做完；返回失败原因（正常结束为 undefined） */
     async waitIdle(): Promise<string | undefined> {
       try {

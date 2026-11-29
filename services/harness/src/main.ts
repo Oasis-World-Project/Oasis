@@ -116,6 +116,7 @@ await startService({
       keyTtlSeconds: config.RUN_KEY_TTL_SECONDS,
       cores: config.SANDBOX_CPUS,
       setupSeconds: config.SANDBOX_SETUP_SECONDS,
+      maxOutputTokens: config.AGENT_MAX_OUTPUT_TOKENS,
       outputMaxBytes: config.OUTPUT_MAX_BYTES,
       idleMs: {
         cloud: config.SANDBOX_IDLE_SECONDS * 1000,

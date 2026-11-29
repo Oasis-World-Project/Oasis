@@ -21,6 +21,11 @@ import {
 
 /** 服务重启接管时交给 AI 的话：原会话和工作目录已恢复，接着做 */
 const RECOVERED = '服务连接中断后已恢复原工作目录和原会话。请从未完成处继续，不重做已有工作。';
+/** 单次回复超过上限被截断后，连着让它接着做几次 */
+const CUT_OFF_RETRIES = 3;
+/** 截断后接着交给它的话：只说发生了什么 */
+const cutOffNote = (limit: number | undefined) =>
+  `（系统）你上一次回复超过了单次输出上限${limit ? `（${limit} token，思考也算在内）` : ''}，被截断了，截断的那部分没有生效（写了一半的文件、调了一半的工具都没有执行）。请从被截断的地方接着做。`;
 
 export function createExecution(
   ctx: RunContext,
@@ -30,13 +35,31 @@ export function createExecution(
   const { repo, logger } = deps;
 
   /** 等 dsh 空闲；等待期间又收到追问就接着等，直到没有新消息。 */
+  /**
+   * 等这一轮做完。单次回复超过上限被截断不算做完：告诉它被截断了、接着做（连着截断太多次才算失败，
+   * 免得一直重来）；做完前又送进来的话（插话、接着做）也要等它处理完
+   */
   async function settle(run: LiveRun, agent: AgentConnection): Promise<string | undefined> {
     let failure: string | undefined;
     let seen: number;
-    do {
+    let cuts = 0;
+    for (;;) {
       seen = run.prompts;
       failure = await agent.waitIdle();
-    } while (run.prompts !== seen && !run.abort.signal.aborted);
+      if (run.abort.signal.aborted) break;
+      if (!failure && agent.cutOff()) {
+        cuts += 1;
+        if (cuts > CUT_OFF_RETRIES) {
+          failure = `单次回复连着 ${cuts} 次超过上限被截断`;
+          break;
+        }
+        run.prompts += 1;
+        await agent.prompt(cutOffNote(deps.maxOutputTokens));
+        continue;
+      }
+      cuts = 0;
+      if (run.prompts === seen) break;
+    }
     run.closing = true;
     return failure;
   }

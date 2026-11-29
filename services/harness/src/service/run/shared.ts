@@ -48,6 +48,8 @@ export interface RunDeps {
   cores: number;
   /** 开工前的 oasis-setup.sh 最多跑多少秒 */
   setupSeconds?: number;
+  /** AI 单次回复最多多少 token（握手时交给 dsh）；不给按 dsh 的默认 */
+  maxOutputTokens?: number;
   outputMaxBytes?: number;
   /** 一轮做完后，干活的地方空着留多久等下一轮（毫秒）；0 是做完就收 */
   idleMs: { cloud: number; device: number };

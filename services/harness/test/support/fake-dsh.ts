@@ -10,12 +10,13 @@ export const handshakes: Record<string, unknown>[] = [];
 
 /**
  * 每条用户消息处理成一轮：回一句 "收到：<内容>"；内容含 FAIL 时这一轮以模型错误结束；含 SLOW 时
- * 这一轮要很久。
+ * 这一轮要很久；含 TRUNCATED 时这一次回复被截断；含 ALWAYS_CUT 时之后每次回复都被截断。
  */
 export function fakeDsh(stdin: PassThrough, stdout: PassThrough) {
   const queue: string[] = [];
   const waiters: (() => void)[] = [];
   let busy = false;
+  let alwaysCut = false;
   let sessionId = '';
   const send = (msg: unknown) => stdout.write(`${JSON.stringify(msg)}\n`);
   const event = (type: string, data: unknown) =>
@@ -34,7 +35,7 @@ export function fakeDsh(stdin: PassThrough, stdout: PassThrough) {
       await sleep(text.includes('SLOW') ? 5_000 : 20);
       if (text.includes('FAIL')) {
         event('turn/end', { reason: { kind: 'error', error: { message: '上游 500' } } });
-      } else if (text.includes('TRUNCATED')) {
+      } else if (text.includes('TRUNCATED') || (alwaysCut ||= text.includes('ALWAYS_CUT'))) {
         event('turn/end', { reason: { kind: 'max-tokens' } });
       } else if (text.includes('NO_END')) {
         // session/wait 返回空闲，但没有正常结束通知。

@@ -66,6 +66,11 @@ export const harnessEnv = {
    */
   SANDBOX_IDLE_SECONDS: z.coerce.number().int().min(0).max(3600).default(60),
   DEVICE_IDLE_SECONDS: z.coerce.number().int().min(0).max(86_400).default(1800),
+  /**
+   * AI 单次回复最多多少 token（思考加正文，握手时交给 dsh）。一次回复太长，这期间插话、进度都等着它
+   * （2026-11-28 线上一次 4.1 万 token 的回复写了 209 秒）；超了就截断，harness 让它接着做
+   */
+  AGENT_MAX_OUTPUT_TOKENS: positiveInt.max(131_072).default(32_000),
   /** 项目里的 oasis-setup.sh（新起的沙箱开工前执行）最多跑多少秒 */
   SANDBOX_SETUP_SECONDS: positiveInt.max(3600).default(300),
   OASIS_BATCH_CONCURRENCY: positiveInt.max(16).default(4),

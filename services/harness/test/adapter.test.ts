@@ -81,15 +81,18 @@ describe('dsh 事件翻译', () => {
     ).toBeUndefined();
   });
 
-  it.each(['max-tokens', 'aborted', 'unknown', undefined])(
-    '拒绝非 completed 的结束原因：%s',
-    (kind) => {
-      expect(translateNotification(...event('turn/end', { reason: { kind } }))).toMatchObject({
-        kind: 'error',
-        data: { reason: kind ?? 'unknown' },
-      });
-    },
-  );
+  it('单次回复超过上限被截断：是一次截断的结束，不是出错', () => {
+    expect(translateNotification(...event('turn/end', { reason: { kind: 'max-tokens' } }))).toEqual(
+      { kind: 'turn_end', data: { reason: 'max-tokens' } },
+    );
+  });
+
+  it.each(['aborted', 'unknown', undefined])('拒绝非 completed 的结束原因：%s', (kind) => {
+    expect(translateNotification(...event('turn/end', { reason: { kind } }))).toMatchObject({
+      kind: 'error',
+      data: { reason: kind ?? 'unknown' },
+    });
+  });
 
   it('每一步给人看的一句话：命令、oasis-tool 工具、读写文件；参数被截断也认得出', () => {
     const label = (name: string, args: unknown) =>

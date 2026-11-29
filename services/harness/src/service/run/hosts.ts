@@ -184,6 +184,7 @@ export function createHosts(deps: RunDeps) {
         row.model,
         row.workplace?.folder ?? SANDBOX_PATHS.workdir,
         input.effort,
+        deps.maxOutputTokens,
       );
     } catch (err) {
       input.stopped();

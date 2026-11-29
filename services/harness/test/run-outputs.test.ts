@@ -3,6 +3,7 @@ import { Readable } from 'node:stream';
 import { extractFiles, packFiles } from '@oasis/service-kit';
 import { describe, expect, it } from 'vitest';
 import { SANDBOX_PATHS } from '../src/adapter/dsh.ts';
+import { handshakes } from './support/fake-dsh.ts';
 import { unstalled } from '../src/service/run/outputs.ts';
 import {
   executor,
@@ -42,16 +43,32 @@ const placed = (index: number, dir: string) =>
   started[index]?.files.find((f) => f.dir === dir)?.tar ?? Buffer.alloc(0);
 
 describe('对话里的一轮：输入和产出', () => {
-  it.each(['TRUNCATED', 'NO_END'])(
-    '非正常结束不能当成功：%s（即使有产物和空闲通知）',
-    async (prompt) => {
-      const run = await service.start({ ...base, prompt });
-      const row = await finished(run.id);
-      expect(row.status).toBe('failed');
-      expect(row.error).toMatch(/未完成|未收到正常结束/);
-      expect(finishes[0]?.outcome).toMatchObject({ status: 'failed' });
-    },
-  );
+  it('非正常结束不能当成功：没收到结束通知（即使有产物和空闲通知）', async () => {
+    const run = await service.start({ ...base, prompt: 'NO_END' });
+    const row = await finished(run.id);
+    expect(row.status).toBe('failed');
+    expect(row.error).toMatch(/未收到正常结束/);
+    expect(finishes[0]?.outcome).toMatchObject({ status: 'failed' });
+  });
+
+  it('单次回复超过上限被截断：握手时给了上限；告诉它被截断了、接着做，这一轮照常做完', async () => {
+    useService({ maxOutputTokens: 32_000 });
+    handshakes.length = 0;
+    const run = await service.start({ ...base, prompt: 'TRUNCATED' });
+    expect((await finished(run.id)).status).toBe('succeeded');
+    expect(handshakes[0]).toMatchObject({ maxTokens: 32_000 });
+    const said = (await service.events(run.id, -1, 100))
+      .filter((event) => event.kind === 'user_message')
+      .map((event) => String(event.data.text));
+    expect(said).toEqual(['TRUNCATED', expect.stringContaining('32000 token')]);
+  });
+
+  it('连着截断太多次才算失败', async () => {
+    const run = await service.start({ ...base, prompt: 'ALWAYS_CUT' });
+    const row = await finished(run.id);
+    expect(row.status).toBe('failed');
+    expect(row.error).toContain('连着 4 次超过上限');
+  });
 
   it('跑完：签发 Key → 起沙箱（挂持久工作目录、放说明和技能）→ 交用户的话 → 收产出 → 销毁沙箱、作废 Key → 写结局', async () => {
     const run = await service.start({
