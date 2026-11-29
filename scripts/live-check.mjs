@@ -35,7 +35,7 @@ function inside(container, port, method, path, body) {
 // ---- 1. 型号 ----
 say('【型号试调】（对话型号真调一次，工具型号看还有没有供应商在跑）');
 const started = Date.now();
-const probed = inside('oasis-model-gateway-1', 4108, 'POST', '/internal/v1/models/probe');
+const probed = inside('oasis-model-gateway-1', 4108, 'POST', '/internal/v1/models/probe', {});
 if (probed.status !== 200) {
   problems.push(`型号试调没跑成（${probed.status}）：${probed.text.slice(0, 200)}`);
 } else {
