@@ -169,11 +169,12 @@ try {
     'identity',
     `select id, email from users where email like 'e2e-%@example.test'`,
   );
+  // 测试账号攒多了（每轮都新建），拼进一条 SQL 会超出命令行长度（Windows 上 ENAMETOOLONG）：两边各查、这里对
   const owners = testers.length
     ? new Set(
         query(
           'conversation',
-          `select distinct owner_id from conversations where kind in ('dm', 'group') and owner_id in (${testers.map((u) => literal(u.id)).join(',')})`,
+          `select distinct owner_id from conversations where kind in ('dm', 'group')`,
         ).map((r) => r.owner_id),
       )
     : new Set();

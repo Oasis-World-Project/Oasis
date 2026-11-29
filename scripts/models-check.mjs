@@ -1,18 +1,14 @@
 #!/usr/bin/env node
 // 拿型号清单（packages/contracts/src/lineup.ts）对着 OpenRouter 目录核对：
 // 下架了 / 找不到的、对话 AI 里不会调工具的、标价和目录差得多的，以及清单里的这些厂商在核对日之后新出的型号。
-// 用法：pnpm models:check [--since 2026-09-01] [--probe]
+// 用法：pnpm models:check [--since 2026-09-01]
 //   --since  新出的型号从哪天算起（默认是清单里写的核对日 LINEUP_CHECKED）
-//   --probe  给每个对话 AI 的型号发一次带工具的小请求（花不到 $0.01）：这边地区调不调得通、会不会按格式调工具。
-//            Key 从 services/model-gateway/.env 读，不打印
+// 调不调得通不在这里试：线上的 model-gateway 定时试调，部署后 scripts/live-check.mjs 也会让它试一遍。
 // 有下架或找不到的型号时退出码是 1。
-import { readFileSync } from 'node:fs';
-import { parseEnv } from 'node:util';
 import { CHAT_AIS, LINEUP_CHECKED, TOOL_LINEUP } from '../packages/contracts/src/lineup.ts';
 
 const args = process.argv.slice(2);
 const since = args.includes('--since') ? args[args.indexOf('--since') + 1] : LINEUP_CHECKED;
-const probe = args.includes('--probe');
 const BASE = 'https://openrouter.ai/api/v1';
 
 async function catalog() {
@@ -93,51 +89,6 @@ for (const m of fresh) {
   say(
     `  · ${m.id}（${m.name}，${day(m)}，出 ${out}，${tools}，$${perMillion(m.pricing?.prompt)}/$${perMillion(m.pricing?.completion)}）`,
   );
-}
-
-// ---- 试调 ----
-if (probe) {
-  const env = parseEnv(readFileSync('services/model-gateway/.env', 'utf8'));
-  const key = env.OPENROUTER_API_KEY;
-  if (!key) throw new Error('services/model-gateway/.env 里没有 OPENROUTER_API_KEY');
-  const tools = [
-    {
-      type: 'function',
-      function: {
-        name: 'write_file',
-        description: 'Write a file',
-        parameters: {
-          type: 'object',
-          properties: { path: { type: 'string' }, content: { type: 'string' } },
-          required: ['path', 'content'],
-        },
-      },
-    },
-  ];
-  say('\n【试调对话 AI 的型号（带一个工具）】');
-  let cost = 0;
-  for (const ai of CHAT_AIS)
-    for (const option of ai.options) {
-      const response = await fetch(`${BASE}/chat/completions`, {
-        method: 'POST',
-        headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-        body: JSON.stringify({
-          model: option.model,
-          max_tokens: 300,
-          usage: { include: true },
-          tools,
-          messages: [{ role: 'user', content: '在 out/hello.txt 里写一行「你好」。用工具完成。' }],
-        }),
-      }).catch((err) => ({ ok: false, status: String(err) }));
-      const body = response.ok ? await response.json().catch(() => ({})) : {};
-      cost += body.usage?.cost ?? 0;
-      const calls = body.choices?.[0]?.message?.tool_calls?.length ?? 0;
-      say(
-        `  ${response.ok ? (calls ? '✓' : '!') : '✗'} ${ai.name} · ${option.label}：` +
-          (response.ok ? (calls ? '按格式调了工具' : '没调工具') : `调不通（${response.status}）`),
-      );
-    }
-  say(`  试调花了 $${cost.toFixed(4)}`);
 }
 
 for (const note of notes) say(`\n（${note}）`);

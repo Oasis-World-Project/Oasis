@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { HoldResult, SettleResult } from '@oasis/contracts/billing';
 import { HttpError, type Logger, type ServiceClient } from '@oasis/service-kit';
-import { REGION_ERROR, type CallKind, type CallsRepo } from '../repo/calls-repo.ts';
+import type { CallKind, CallsRepo } from '../repo/calls-repo.ts';
 import type { CostSource, Usage } from './pricing.ts';
 
 /**
@@ -34,6 +34,9 @@ export interface MeteredCall {
   caller: Caller;
 }
 
+/** 模型服务拒绝了这个型号（见 refusedModel） */
+export const MODEL_REFUSED = 'model_refused';
+
 /**
  * 平台在供应商那边的额度不够：账户余额不够时 OpenRouter 回 402，API Key 的花费上限用完时回 403
  * （`limit_source: openrouter_key_limit`，2026-11-06 实测）。不是用户的余额，稍后再试也不会好。
@@ -43,10 +46,22 @@ function outOfCredits(status: number, detail: string): boolean {
   return status === 402 || (status === 403 && /key_limit|key limit/.test(text));
 }
 
+/**
+ * 模型服务拒绝了这个型号，不是这一次碰巧失败：403（地区、账号受限；花费上限用完的另算）、404（没有能跑
+ * 它的供应商，下架了）。按状态码认，不按报错原文：原文 OpenRouter 说换就换（2026-10 是「not available in
+ * your region」，2026-11-28 线上是「violation of provider Terms Of Service」）
+ */
+export const refusedModel = (status: number, detail: string) =>
+  (status === 403 && !outOfCredits(status, detail)) || status === 404;
+
 /** 把上游拒绝的原因归成几类，让用户看到能照着做的提示；细节只进日志和调用记录。 */
 export function upstreamError(status: number, detail: string): HttpError {
-  if (status === 403 && detail.toLowerCase().includes(REGION_ERROR)) {
-    return new HttpError(502, 'provider_region_unavailable', '这个模型在当前网络所在的地区用不了');
+  if (refusedModel(status, detail)) {
+    return new HttpError(
+      502,
+      MODEL_REFUSED,
+      '这个型号现在调不通：模型服务拒绝了它（地区、账号受限或型号下架）',
+    );
   }
   if (status === 429) {
     return new HttpError(503, 'provider_busy', '模型服务现在太忙，请稍后再试');
@@ -107,7 +122,7 @@ export function createMeter(deps: {
   const reconnectMs = deps.reconnectMs ?? 10 * 60_000;
   const sleep = deps.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
 
-  async function release(call: MeteredCall, error: string): Promise<void> {
+  async function release(call: MeteredCall, error: string, refused = false): Promise<void> {
     await billing
       .json('POST', `/internal/holds/${call.holdId}/release`, {
         body: {},
@@ -116,7 +131,7 @@ export function createMeter(deps: {
       .catch((err: unknown) =>
         logger.error({ err, holdId: call.holdId }, '退回冻结失败，等待过期自动回收'),
       );
-    await repo.finish(call.id, { status: 'failed', error, chargedMicro: 0 });
+    await repo.finish(call.id, { status: 'failed', error, chargedMicro: 0, refused });
   }
 
   return {
@@ -127,7 +142,7 @@ export function createMeter(deps: {
       });
     },
     /** 在当前网络用不了的模型：最近一次聊天调用因为地区限制被上游拒绝、之后没再成功过 */
-    regionBlockedModels: () => repo.regionBlockedModels(),
+    refusedModels: () => repo.refusedModels(),
     /** 从调用记录算出的工具典型用量，工具目录估价和预计用时用 */
     typicalUsage: () => repo.typicalUsage(),
     /** 这个人现在同时在做的这些工具（从 since 起开始、还没做完的），按工具数 */
@@ -252,7 +267,11 @@ export function createMeter(deps: {
       }
       if (!response.ok) {
         const detail = (await response.text().catch(() => '')).slice(0, 500);
-        await release(call, `上游返回 ${response.status}：${detail}`);
+        await release(
+          call,
+          `上游返回 ${response.status}：${detail}`,
+          refusedModel(response.status, detail),
+        );
         logger.warn({ status: response.status, detail, model: call.model }, '上游拒绝了请求');
         throw upstreamError(response.status, detail);
       }

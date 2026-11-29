@@ -193,6 +193,14 @@ export function createRunService(deps: RunDeps) {
       if (rows.some((row) => ['queued', 'starting', 'running'].includes(row.status))) return false;
       const bySession = new Map(rows.map((r) => [r.sessionId ?? r.id, r]));
       for (const row of bySession.values()) await purgeSession(row);
+      // 打开过、提前备好了但还没说过话的：没有运行记录，按空着的那个地方清
+      for (const host of hosts.parkedFor(conversationId))
+        if (!bySession.has(host.workspaceId))
+          await purgeSession({
+            id: host.workspaceId,
+            sessionId: host.workspaceId,
+            workplace: host.workplace,
+          } as Run);
       await repo.removeMany(rows.map((row) => row.id));
       if (rows.length)
         logger.info({ conversationId, runs: rows.length }, '对话的运行和工作目录已清理');

@@ -391,6 +391,8 @@ services:
       DATABASE_URL: postgres://svc_model_gateway:${MODEL_GATEWAY_DB_PASSWORD:?}@postgres:5432/model_gateway?sslmode=disable
       BILLING_URL: http://billing:4102
       CANVAS_URL: http://canvas:4106
+      # 线上隔多少小时把型号清单试调一遍（能不能用以实测为准，每轮几美分）；起来后先试一遍
+      MODEL_PROBE_HOURS: ${MODEL_PROBE_HOURS:-24}
     depends_on: *data-deps
 
 networks:

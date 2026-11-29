@@ -72,6 +72,8 @@ export interface ProviderClient {
   videoContent(id: string, index: number): Promise<Response>;
   /** 某次生成的实际花费（美元）；查不到返回 undefined */
   generationCost(id: string): Promise<number | undefined>;
+  /** 这个型号现在有几家供应商在跑（目录里没有这个型号是 0）；读不到返回 undefined */
+  modelEndpoints(model: string): Promise<number | undefined>;
 }
 
 /**
@@ -172,6 +174,18 @@ export function createOpenRouterClient(options: {
         };
       }
       return voices.byModel.get(model) ?? [];
+    },
+
+    async modelEndpoints(model) {
+      const response = await get(`${base}/models/${model}/endpoints`, 15_000).catch(
+        () => undefined,
+      );
+      if (response?.status === 404) return 0;
+      if (!response?.ok) return undefined;
+      const body = (await response.json().catch(() => null)) as {
+        data?: { endpoints?: unknown[] };
+      } | null;
+      return body?.data?.endpoints?.length;
     },
 
     async listVideoModels() {

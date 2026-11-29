@@ -5,7 +5,7 @@ import type { PrepareSessionBody } from '@oasis/contracts/harness';
 import { RunKeyCreated } from '@oasis/contracts/model-gateway';
 import { HttpError } from '@oasis/service-kit';
 import type { Run } from '../../repo/runs-repo.ts';
-import type { Hosts } from './hosts.ts';
+import type { Hosts, Timings } from './hosts.ts';
 import { keySettings, requestOf, type RunContext } from './shared.ts';
 
 /** 接不上原会话时返回 undefined 的那几种：这份会话正有一轮在做，不用备 */
@@ -18,7 +18,8 @@ export function createPrepare(
   continuable: (body: PrepareSessionBody, runId: string) => Promise<Run>,
 ) {
   const { deps, state } = ctx;
-  return async function prepare(body: PrepareSessionBody): Promise<void> {
+  /** 备好了返回各段用了多久；不用备（正有一轮在做、已经备好了）返回 undefined */
+  return async function prepare(body: PrepareSessionBody): Promise<Timings | undefined> {
     if (state.closing) throw new HttpError(503, 'harness_closing', '执行服务正在重启，请稍后再试');
     const request = requestOf(body);
     const device = request.workplace.kind === 'device';
@@ -35,14 +36,17 @@ export function createPrepare(
           throw err;
         })
       : undefined;
-    if (body.continueFrom && !previous) return;
+    if (body.continueFrom && !previous) return undefined;
     const sessionId = previous ? (previous.sessionId ?? previous.id) : body.runId!;
     // 这份会话正有一轮在做、已经备好了：不用备；正在备的等那一个
     const busy =
       state.sessions.has(sessionId) ||
       [...state.live.values()].some((r) => r.sessionId === sessionId);
-    if (busy) return;
-    if (hosts.has(sessionId)) return hosts.settled(sessionId);
+    if (busy) return undefined;
+    if (hosts.has(sessionId)) {
+      await hosts.settled(sessionId);
+      return undefined;
+    }
     const row = {
       id: body.runId ?? randomUUID(),
       sessionId,
@@ -53,7 +57,8 @@ export function createPrepare(
       workplace: device ? request.workplace : null,
       continueFrom: previous?.id ?? null,
     } as Run;
-    return hosts.prepare(sessionId, async () => {
+    let timings: Timings | undefined;
+    await hosts.prepare(sessionId, async () => {
       const fixed = await hosts.fixture(
         row,
         request,
@@ -93,7 +98,9 @@ export function createPrepare(
         await hosts.close(opened.host);
         throw err;
       }
+      timings = opened.host.timings;
       hosts.park(opened.host, device ? deps.idleMs.device : deps.idleMs.cloud);
     });
+    return timings;
   };
 }

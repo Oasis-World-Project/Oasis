@@ -70,18 +70,23 @@ export function createExecution(
     async admit(executor, model, domesticOnly) {
       executor.admit?.();
       const listed = async (domestic: boolean) =>
-        (
-          await deps.modelGateway.json(
-            'GET',
-            `/internal/v1/models/execution${domestic ? '?domesticOnly=true' : ''}`,
-            { schema: ExecutionModels },
-          )
-        ).models;
-      const models = await listed(domesticOnly);
+        await deps.modelGateway.json(
+          'GET',
+          `/internal/v1/models/execution${domestic ? '?domesticOnly=true' : ''}`,
+          { schema: ExecutionModels },
+        );
+      const { models, refused } = await listed(domesticOnly);
+      // 这个型号最近一次调用被模型服务拒绝了：开了也是一出手就失败，现在就说清楚
+      if (refused.includes(model))
+        throw new HttpError(
+          409,
+          'model_refused',
+          '这个 AI 现在用的型号调不通：模型服务拒绝了它（地区、账号受限或型号下架）。在「AI 们」里给它换一档，或换一个 AI',
+        );
       const executable = (list: typeof models) => list.some((entry) => entry.id === model);
       if (!executable(models)) {
         // 打开了「只用国内模型」：国外厂商的 AI 暂停，聊天记录都在
-        if (domesticOnly && executable(await listed(false)))
+        if (domesticOnly && executable((await listed(false)).models))
           throw new HttpError(
             409,
             'model_out_of_scope',

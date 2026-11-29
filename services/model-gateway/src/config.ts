@@ -164,6 +164,15 @@ export const modelGatewayEnv = {
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
+  /**
+   * 隔多少小时把清单里的型号试调一遍（model-probe.ts；每轮几美分）；0 是不定时试（开发时），
+   * 线上在 compose 里设。服务起来后也先试一遍
+   */
+  MODEL_PROBE_HOURS: z.coerce
+    .number()
+    .min(0)
+    .max(24 * 30)
+    .default(0),
   /** 沙箱算力每核每小时多少钱（微美元；按云服务器成本价约 $0.015）。为 0 时不计费 */
   COMPUTE_PRICE_MICRO_PER_CORE_HOUR: z.coerce.number().int().nonnegative().default(15_000),
   /** 实时数字人（LiveAvatar）；没配置时开数字人会话返回 503 */

@@ -39,6 +39,8 @@ export const calls = pgTable('calls', {
   chargedMicro: bigint('charged_micro', { mode: 'number' }),
   costSource: text('cost_source', { enum: ['provider', 'tokens', 'estimate'] }),
   error: text('error'),
+  /** 模型服务拒绝了这个型号（地区、账号、型号下架）：这个型号现在用不了，不是这一次碰巧失败 */
+  refused: boolean('refused').notNull().default(false),
   createdAt: at('created_at').notNull().defaultNow(),
   finishedAt: at('finished_at'),
 });

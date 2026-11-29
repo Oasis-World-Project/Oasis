@@ -3,9 +3,6 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import type pg from 'pg';
 import { calls } from './schema.ts';
 
-/** 上游拒绝「地区不可用」时返回的原文（记在调用记录的 error 里） */
-export const REGION_ERROR = 'not available in your region';
-
 export type CallKind = (typeof calls.$inferInsert)['kind'];
 type NewCall = Pick<
   typeof calls.$inferInsert,
@@ -24,6 +21,7 @@ export type CallOutcome = Pick<
   | 'chargedMicro'
   | 'costSource'
   | 'error'
+  | 'refused'
 >;
 
 export type Call = typeof calls.$inferSelect;
@@ -60,8 +58,8 @@ export interface CallsRepo {
   finish(id: string, outcome: CallOutcome): Promise<void>;
   /** 对话里一轮已经结算的花费（模型、工具、沙箱算力合计，微美元）和用过的工具 */
   runSpend(runId: string, payerId: string): Promise<{ spentMicro: number; tools: string[] }>;
-  /** 最近一次聊天、工具或决策调用因「地区不可用」失败的模型（之后没再成功过） */
-  regionBlockedModels(): Promise<string[]>;
+  /** 最近一次聊天、工具或决策调用被模型服务拒绝了的型号（地区、账号、下架；之后没再成功过） */
+  refusedModels(): Promise<string[]>;
   typicalUsage(): Promise<TypicalUsage>;
   /** 各型号从 since 起的实测：只算 agent 运行里的聊天调用（私聊的用法不一样，不混在一起） */
   measured(since: Date): Promise<Map<string, Measured>>;
@@ -129,14 +127,14 @@ export function createCallsRepo(pool: pg.Pool): CallsRepo {
         .groupBy(calls.tool);
       return new Map(rows.map((row) => [row.tool ?? '', Number(row.count)]));
     },
-    async regionBlockedModels() {
+    async refusedModels() {
       const result = await db.execute<{ model: string }>(sql`
         select model from (
-          select distinct on (model) model, status, error from calls
+          select distinct on (model) model, refused from calls
           where kind in ('chat', 'tool', 'decision') and finished_at is not null
           order by model, finished_at desc
         ) latest
-        where status = 'failed' and error ilike ${`%${REGION_ERROR}%`}
+        where refused
       `);
       return result.rows.map((r) => r.model);
     },

@@ -22,6 +22,7 @@ import {
 } from '@oasis/service-kit';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import type { ProbeResult } from '../service/model-probe.ts';
 import type { AvatarService } from '../service/avatar-service.ts';
 import type { ChatService } from '../service/chat-service.ts';
 import type { ComputeService } from '../service/compute-service.ts';
@@ -134,6 +135,10 @@ export function registerRoutes(
     /** 对话里一轮已经结算的花费和用过的工具 */
     runSpend: (runId: string, payerId: string) => Promise<Omit<RunActivity, 'confirmations'>>;
     executionModels: () => Promise<ModelCapabilities[]>;
+    /** 最近一次调用被模型服务拒绝了的型号 */
+    refusedModels: () => Promise<string[]>;
+    /** 把清单里的型号试调一遍（部署后的实测用） */
+    probe: () => Promise<ProbeResult[]>;
   },
 ): void {
   const { chat, decisions, runKeys, tools, avatars } = services;
@@ -183,9 +188,14 @@ export function registerRoutes(
   /** 能开一轮的执行模型（harness 开一轮前核对）；打开了「只用国内模型」的只列国内厂商的 */
   app.get('/internal/v1/models/execution', async (request) => {
     const allowed = services.scope.filterFor(domesticOnlyOf(request));
-    const models = await services.executionModels();
-    return { models: models.filter((model) => allowed(model.id)) };
+    const [models, refused] = await Promise.all([
+      services.executionModels(),
+      services.refusedModels(),
+    ]);
+    return { models: models.filter((model) => allowed(model.id)), refused };
   });
+  /** 把清单里的型号现在就试调一遍，返回各自的结果（部署后 scripts/live-check.mjs 调；要一两分钟） */
+  app.post('/internal/v1/models/probe', async () => ({ results: await services.probe() }));
   /** 对话里一轮的花费、用过的工具和在等用户点的确认卡：conversation 在一轮进行中和结束后读 */
   app.get('/internal/v1/runs/:runId', async (request): Promise<RunActivity> => {
     const { runId } = parseWith(RunIdParams, request.params);

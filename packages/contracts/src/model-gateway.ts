@@ -60,7 +60,11 @@ export const ModelCapabilities = z.object({
     .optional(),
 });
 export type ModelCapabilities = z.infer<typeof ModelCapabilities>;
-export const ExecutionModels = z.object({ models: z.array(ModelCapabilities) });
+export const ExecutionModels = z.object({
+  models: z.array(ModelCapabilities),
+  /** 最近一次调用被模型服务拒绝了的型号（地区、账号、下架）：现在开不了一轮 */
+  refused: z.array(z.string()).default([]),
+});
 
 export const ChatCompletionRequest = z.looseObject({
   model: z.string().min(1),

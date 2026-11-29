@@ -129,6 +129,7 @@ const repo: CallsRepo = {
       chargedMicro: null,
       costSource: null,
       error: null,
+      refused: false,
       createdAt: new Date(),
       finishedAt: null,
     });
@@ -150,7 +151,7 @@ const repo: CallsRepo = {
       (r) =>
         r.runId === runId && r.payerId === payerId && r.kind === 'compute' && r.model === 'sandbox',
     ),
-  regionBlockedModels: async () => [],
+  refusedModels: async () => [],
   staleRunning: async () => [],
   typicalUsage: async () => ({ tools: new Map() }),
   measured: async () => new Map(),

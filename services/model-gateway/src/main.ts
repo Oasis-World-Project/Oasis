@@ -18,6 +18,7 @@ import { createAvatarLlmServer } from './api/avatar-server.ts';
 import { registerRoutes } from './api/routes.ts';
 import { modelGatewayEnv } from './config.ts';
 import { createCallsRepo } from './repo/calls-repo.ts';
+import { createModelProbe } from './service/model-probe.ts';
 import { createAvatarSessionsRepo } from './repo/avatar-sessions-repo.ts';
 import { createRunKeysRepo } from './repo/run-keys-repo.ts';
 import { createToolJobsRepo } from './repo/tool-jobs-repo.ts';
@@ -124,6 +125,20 @@ await startService({
     staleTimer.unref();
     app.addHook('onReady', async () => sweepStale());
     app.addHook('onClose', async () => clearInterval(staleTimer));
+    // 型号能不能用以实测为准（model-probe.ts）：线上起来先试一遍，之后定时试
+    const probe = createModelProbe({ provider, repo: callsRepo, logger });
+    if (config.MODEL_PROBE_HOURS > 0 && provider.configured) {
+      const tryAll = () =>
+        void probe().catch((err: unknown) => logger.warn({ err }, '型号试调没跑完，下次再试'));
+      const probeTimer = setInterval(tryAll, config.MODEL_PROBE_HOURS * 3600_000);
+      probeTimer.unref();
+      const first = setTimeout(tryAll, 30_000);
+      first.unref();
+      app.addHook('onClose', async () => {
+        clearInterval(probeTimer);
+        clearTimeout(first);
+      });
+    }
     const common = {
       provider,
       meter,
@@ -262,6 +277,8 @@ await startService({
       compute,
       scope,
       runSpend: meter.runSpend,
+      refusedModels: meter.refusedModels,
+      probe,
       executionModels: async () => {
         // 开发阶段不参考调用记录（ESTIMATE_FROM_HISTORY）：型号不带实测
         const measured = config.ESTIMATE_FROM_HISTORY

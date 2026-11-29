@@ -27,6 +27,8 @@ export const fake = {
   noNativeSession: false,
   gatewayOffline: false,
   renewStatus: 0,
+  /** 模型网关说最近一次调用被模型服务拒绝了的型号 */
+  refused: [] as string[],
   /** 起沙箱时报这个错（模拟沙箱服务连不上） */
   startError: undefined as Error | undefined,
 };
@@ -261,6 +263,7 @@ modelGateway.get('/internal/v1/models/execution', async (request, reply) =>
             (request.query as { domesticOnly?: string }).domesticOnly !== 'true' ||
             model.id.startsWith('deepseek/'),
         ),
+        refused: fake.refused,
       },
 );
 modelGateway.post('/internal/run-keys/:id/renew', async (_request, reply) => {

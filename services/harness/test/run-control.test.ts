@@ -216,6 +216,13 @@ describe('对话里的一轮：插话、停止和取消', () => {
     });
     await finished(open.id);
     expect(issued.at(-1)).toMatchObject({ runId: open.id, domesticOnly: false });
+    // 这个型号最近一次调用被模型服务拒绝了：开一轮、备干活的地方都当场说清楚，不登记运行
+    fake.refused = ['anthropic/claude-haiku-5.5'];
+    const refusedRun = await service
+      .start({ ...base, model: 'anthropic/claude-haiku-5.5', prompt: '再来' })
+      .catch((e: unknown) => e);
+    expect(refusedRun).toMatchObject({ statusCode: 409, code: 'model_refused' });
+    fake.refused = [];
   });
 
   it('用户关了这段对话的联网搜索：临时 Key 带着它；没关（没写）就不带。云端不分档，花钱的工具不问', async () => {

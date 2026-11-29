@@ -55,6 +55,17 @@ describe('提前备好干活的地方', () => {
     expect(started).toHaveLength(1);
   });
 
+  it('打开过、没说过话就删了对话：备好的沙箱收掉、工作目录删掉', async () => {
+    useService({ idleMs: { cloud: 60_000, device: 0 } });
+    const { prompt: _prompt, ...opening } = { ...base, prompt: '' };
+    const runId = '5c5c5c5c-5c5c-4c5c-8c5c-5c5c5c5c5c5c';
+    await service.prepare({ ...opening, runId });
+    expect(workspaces.has(runId)).toBe(true);
+    expect(await service.purgeConversation(base.conversationId)).toBe(true);
+    expect(workspaces.has(runId)).toBe(false);
+    expect(methods).toContain('shutdown');
+  });
+
   it('沙箱起不来：备的时候就报出来；之后发话照常自己起', async () => {
     const { prompt: _prompt, ...opening } = { ...base, prompt: '' };
     const runId = '5a5a5a5a-5a5a-4a5a-8a5a-5a5a5a5a5a5a';

@@ -388,9 +388,10 @@ describe('一次模型调用', () => {
     expect(billingCalls[0]?.body.amountMicro).toBeLessThan(51_000);
   });
 
-  it('上游的地区限制和限流给出对应的错误码', async () => {
+  it('模型服务拒绝了这个型号（按状态码认，不认原文）和限流给出对应的错误码', async () => {
     fake.upstreamStatus = 403;
-    fake.upstreamMessage = 'This model is not available in your region.';
+    fake.upstreamMessage =
+      'The request is prohibited due to a violation of provider Terms Of Service.';
     const blocked = await chat.prepare({
       caller: { payerId: PAYER },
       requestId: 'req-4',
@@ -399,7 +400,9 @@ describe('一次模型调用', () => {
     const regionErr = await chat
       .open(blocked, new AbortController().signal)
       .catch((e: unknown) => e);
-    expect((regionErr as HttpError).code).toBe('provider_region_unavailable');
+    expect((regionErr as HttpError).code).toBe('model_refused');
+    // 记下这个型号被拒了：之后开一轮、选工具的型号都绕开它
+    expect(finished.at(-1)).toMatchObject({ status: 'failed', refused: true });
 
     fake.upstreamStatus = 429;
     fake.upstreamMessage = 'Provider returned error';

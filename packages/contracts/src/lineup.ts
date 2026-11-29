@@ -6,7 +6,7 @@
 // 视频、音乐、3D 每个型号怎么调（入参、标价）写在 model-gateway 的 tools/ 里，这里只管用哪些。
 
 /** 这份清单最近一次对着供应商目录核对的日子（models:check 按它找之后新出的型号） */
-export const LINEUP_CHECKED = '2026-11-15';
+export const LINEUP_CHECKED = '2026-11-30';
 
 export type Tier = 'fast' | 'balanced' | 'strong' | 'max';
 
@@ -175,7 +175,7 @@ export const CHAT_AIS: readonly ChatAi[] = [
     options: [
       o('nvidia/nemotron-3.5-lightning', 'Nemotron 3.5 Lightning', 'fast', 0.07, 0.2),
       o('nvidia/nemotron-3.5-super-vl', 'Nemotron 3.5 Super VL', 'balanced', 0.15, 0.47),
-      o('nvidia/nemotron-3-ultra-550b-a55b', 'Nemotron 3 Ultra', 'strong', 0.6, 2.4),
+      o('nvidia/nemotron-3-ultra-550b-a55b', 'Nemotron 3 Ultra', 'strong', 0.5, 2.15),
     ],
   },
   // 文心 5.5 Flash 预览限时免费（OpenRouter 上带 :free），免费结束后要换
@@ -199,8 +199,8 @@ export const CHAT_AIS: readonly ChatAi[] = [
     mono: 'Ki',
     glow: '#A3A3B0',
     options: [
-      o('moonshotai/kimi-k2.5', 'Kimi K2.5', 'fast', 0.5, 2.5),
-      o('moonshotai/kimi-k3.1-pro', 'Kimi K3.1 Pro', 'strong', 2, 10),
+      o('moonshotai/kimi-k2.5', 'Kimi K2.5', 'fast', 0.6, 3),
+      o('moonshotai/kimi-k3.1-pro', 'Kimi K3.1 Pro', 'strong', 0.253, 8.8),
     ],
   },
   {
@@ -223,8 +223,8 @@ export const CHAT_AIS: readonly ChatAi[] = [
     mono: 'GLM',
     glow: '#8C9BFF',
     options: [
-      o('z-ai/glm-5.3-flash', 'GLM-5.3 Flash', 'fast', 0.04, 0.08),
-      o('z-ai/glm-5.3-prime', 'GLM-5.3 Prime', 'strong', 2.8, 8.8),
+      o('z-ai/glm-5.3-flash', 'GLM-5.3 Flash', 'fast', 0.15, 0.5),
+      o('z-ai/glm-5.3-prime', 'GLM-5.3 Prime', 'strong', 1.68, 5.28),
     ],
   },
   {
@@ -329,7 +329,6 @@ export const TOOL_LINEUP = {
       t('moonshotai/kimi-k3.1-pro', 'Kimi K3.1 Pro', '月之暗面'),
       t('xiaomi/mimo-v2.6-pro', 'MiMo V2.6 Pro', '小米'),
       t('xiaomi/mimo-v2.6-flash', 'MiMo V2.6 Flash', '小米'),
-      t('xiaomi/mimo-v2.5', 'MiMo V2.5', '小米'),
       t('qwen/qwen3.8-omni-flash', 'Qwen3.8 Omni Flash', '阿里巴巴'),
       t('google/gemini-4-argon', 'Gemini 4 Argon', 'Google'),
       t('anthropic/claude-opus-5.5', 'Claude Opus 5.5', 'Anthropic'),
@@ -389,12 +388,10 @@ export const TOOL_LINEUP = {
     models: [
       t('google/veo-3.1', 'Veo 3.1', 'Google'),
       t('bytedance/seedance-2.5', 'Seedance 2.5', '字节跳动'),
-      t('kwaivgi/kling-v3.0-pro', 'Kling 3.0 Pro', '快手'),
       t('alibaba/wan-3.0-prime', 'Wan 3.0 Prime', '阿里巴巴'),
       t('minimax/hailuo-3-max', '海螺 3 Max', 'MiniMax'),
       t('runway/gen-4.5', 'Gen-4.5', 'Runway'),
       t('alibaba/wan-3.0', 'Wan 3.0', '阿里巴巴'),
-      t('kwaivgi/kling-v3.0-std', 'Kling 3.0 标准', '快手'),
     ],
   },
   // fal 上的型号只认 tools/three-d.ts 里对接过的；吃图的和吃文字的写在一起，各用各的第一个

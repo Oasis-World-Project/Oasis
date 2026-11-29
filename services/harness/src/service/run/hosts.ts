@@ -30,6 +30,9 @@ export interface Relay {
 
 export interface Host {
   readonly workspaceId: string;
+  /** 属于哪个对话、在哪干活（删对话时找得到还没开过一轮、只是提前备好的那些） */
+  readonly conversationId: string;
+  readonly workplace: Run['workplace'];
   /** 起它时定死的东西（环境变量、说明、技能、命令）的摘要：变了就不能接着用 */
   readonly signature: string;
   readonly sandbox: Sandbox;
@@ -38,6 +41,15 @@ export interface Host {
   readonly relay: Relay;
   /** 提前备好时开工脚本的结果：还没告诉 AI，第一句话时带上 */
   setup?: string;
+  /** 起它的各段用了多久（毫秒）：起沙箱放文件、开工脚本、握手、接上原会话 */
+  timings: Timings;
+}
+
+export interface Timings {
+  sandboxMs?: number;
+  setupMs?: number;
+  handshakeMs?: number;
+  resumeMs?: number;
 }
 
 /** 歇着的沙箱（里面的 dsh 还留着）最多留多久：过了就收掉，下一轮重起 dsh、接上原会话 */
@@ -123,6 +135,7 @@ export function createHosts(deps: RunDeps) {
   }): Promise<{ host: Host; stderr: () => string }> {
     const { row, fixed, relay } = input;
     const workspaceId = row.sessionId ?? row.id;
+    const startedAt = Date.now();
     const sandbox = await input.executor.start({
       runId: row.id,
       workspaceId,
@@ -153,11 +166,14 @@ export function createHosts(deps: RunDeps) {
     return {
       host: {
         workspaceId,
+        conversationId: row.conversationId,
+        workplace: row.workplace,
         signature: fixed.signature,
         sandbox,
         agent,
         keyId: input.key.keyId,
         relay,
+        timings: { sandboxMs: Date.now() - startedAt },
       },
       stderr: () => stderrTail,
     };
@@ -177,7 +193,14 @@ export function createHosts(deps: RunDeps) {
     stderr: () => string;
   }): Promise<{ setup: string; unsaid: boolean }> {
     const { row, host, recovering } = input;
+    let at = Date.now();
+    const lap = () => {
+      const ms = Date.now() - at;
+      at = Date.now();
+      return ms;
+    };
     const setup = await setupNote(host.sandbox, SANDBOX_PATHS.workdir, deps.setupSeconds ?? 300);
+    host.timings.setupMs = lap();
     try {
       // 用户电脑上工作目录是用户选的项目文件夹
       await host.agent.initialize(
@@ -190,6 +213,7 @@ export function createHosts(deps: RunDeps) {
       input.stopped();
       throw new Error(`dsh 启动失败：${String(err)}；stderr：${input.stderr()}`, { cause: err });
     }
+    host.timings.handshakeMs = lap();
     let unsaid = false;
     if (recovering) {
       const source = await host.sandbox.readArchive(SANDBOX_PATHS.sessions);
@@ -202,7 +226,12 @@ export function createHosts(deps: RunDeps) {
         unsaid = true; // 原进程尚未创建原生会话，原子保存的请求仍可首次派发。
       }
     }
-    if (row.continueFrom || (recovering && !unsaid)) await host.agent.resume();
+    if (row.continueFrom || (recovering && !unsaid)) {
+      await host.agent.resume();
+      host.timings.resumeMs = lap();
+    }
+    // 起一个干活的地方各段用了多久：新会话第一句话要等的就是这些
+    deps.logger.info({ workspaceId: host.workspaceId, ...host.timings }, '干活的地方起好了');
     return { setup, unsaid };
   }
 
@@ -325,6 +354,12 @@ export function createHosts(deps: RunDeps) {
     /** 正在提前备的等它备完（成不成都往下走）；没有在备的马上返回 */
     settled: (workspaceId: string): Promise<void> =>
       preparing.get(workspaceId)?.catch(() => undefined) ?? Promise.resolve(),
+
+    /** 这个对话空着留用的那些（删对话时用） */
+    parkedFor: (conversationId: string) =>
+      [...idle.values()]
+        .map(({ host }) => host)
+        .filter((host) => host.conversationId === conversationId),
 
     /** 空着留用的和正在备的是哪些会话（清理遗留沙箱时别动它们） */
     parked: () => [...idle.keys(), ...preparing.keys()],

@@ -130,7 +130,8 @@ docs/       工程方向、现在是怎么做的（design）、回归测试
 |---|---|
 | `pnpm lint` / `pnpm typecheck` / `pnpm test` | 静态检查、类型检查、测试 |
 | `pnpm check:engineering` | 命名、镜像命名、设计令牌、依赖方向、死代码、重复率、数据库迁移检查 |
-| `pnpm models:check` | 型号清单（`packages/contracts/src/lineup.ts`）对着 OpenRouter 目录核对：下架的、标价变了的、同一家新出的；`--probe` 试调对话 AI 的型号 |
+| `pnpm models:check` | 型号清单（`packages/contracts/src/lineup.ts`）对着 OpenRouter 目录核对：下架的、标价变了的、同一家新出的 |
+| `pnpm live-check` | 线上实测（在服务器上跑，部署的最后一步）：型号清单试调一遍、用线上的执行器备一个干活的地方并报各段耗时 |
 | `pnpm e2e` | 全链路回归（假模型、真容器、真画布，先停 `pnpm dev`）；`--real` 用真模型跑 5 个场景，每场景 ≤ $1（小游戏 `real-game` ≤ $3）。见 `docs/engineering/回归测试.md` |
 | `pnpm trace <对话 ID>` | 查一个私聊每一轮的运行、调用、费用来源和画布成果，并标出异常 |
 | `pnpm accept` | 验收模式：服务从当前代码启动、不随改动重启，Web 用构建版 |

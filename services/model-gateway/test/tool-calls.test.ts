@@ -331,10 +331,10 @@ describe('调用工具', () => {
     expect(billingCalls).toHaveLength(0);
   });
 
-  it('供应商说地区用不了：退回冻结，给出能看懂的原因', async () => {
+  it('模型服务拒绝了这个型号：退回冻结，给出能看懂的原因', async () => {
     knobs.imageStatus = 403;
     const err = await errorOf(call('image.generate', { prompt: 'x' }));
-    expect(err?.code).toBe('provider_region_unavailable');
+    expect(err?.code).toBe('model_refused');
     expect(billingCalls.map((c) => c.path)).toEqual(['hold', 'release', 'hold', 'release']);
   });
 

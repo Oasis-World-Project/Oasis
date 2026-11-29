@@ -3,7 +3,7 @@
 import type { DecisionRequest } from '@oasis/contracts/model-gateway';
 import { HttpError } from '@oasis/service-kit';
 import type { ModelPrice, ProviderClient } from '../adapters/openrouter.ts';
-import type { Caller, Meter } from './metering.ts';
+import { MODEL_REFUSED, type Caller, type Meter } from './metering.ts';
 import { MEDIA_TOKENS as IMAGE_TOKENS, USD_TO_MICRO, type Usage } from './pricing.ts';
 import { z } from 'zod';
 import type { ChatService } from './chat-service.ts';
@@ -39,13 +39,9 @@ export function createDecisionService(deps: {
     const route = deps.fallback;
     const entries = Object.entries(input.body.questions);
     if (!route || !entries.every(([, question]) => question.type === 'noul'))
-      throw new HttpError(
-        502,
-        'provider_region_unavailable',
-        '专用决策模型在当前地区不可用，且本类判断没有可用回退',
-      );
+      throw new HttpError(502, MODEL_REFUSED, '专用决策模型现在调不通，且本类判断没有可用回退');
     const info = deps.prices().get(route.model)?.capabilities;
-    if (!info || (await meter.regionBlockedModels()).includes(route.model))
+    if (!info || (await meter.refusedModels()).includes(route.model))
       throw new HttpError(
         503,
         'decision_fallback_unavailable',
@@ -148,7 +144,7 @@ export function createDecisionService(deps: {
         throw new HttpError(503, 'provider_not_configured', '模型服务还没有配置 API Key');
       }
       const { body } = input;
-      if (deps.fallback && (await meter.regionBlockedModels()).includes(body.model))
+      if (deps.fallback && (await meter.refusedModels()).includes(body.model))
         return fallback(input);
       const price = deps.prices().get(body.model);
       const inputTokens = estimateDecisionTokens(body);
@@ -168,7 +164,7 @@ export function createDecisionService(deps: {
       try {
         response = await meter.callUpstream(call, () => provider.decisions(body, input.signal));
       } catch (err) {
-        if (deps.fallback && err instanceof HttpError && err.code === 'provider_region_unavailable')
+        if (deps.fallback && err instanceof HttpError && err.code === MODEL_REFUSED)
           return fallback(input);
         throw err;
       }

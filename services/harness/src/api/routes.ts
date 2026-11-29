@@ -63,11 +63,10 @@ export function registerRoutes(app: ServiceApp, runs: RunService): void {
     return reply.code(202).send(await runs.start(body));
   });
 
-  /** 打开对话时把干活的地方提前备好：备好了才返回（204） */
-  app.post('/internal/sessions/prepare', async (request, reply) => {
-    await runs.prepare(parseWith(PrepareSessionBody, request.body));
-    return reply.code(204).send();
-  });
+  /** 打开对话时把干活的地方提前备好：备好了才返回，带上这次起它各段用了多久（不用备时没有） */
+  app.post('/internal/sessions/prepare', async (request) => ({
+    timings: (await runs.prepare(parseWith(PrepareSessionBody, request.body))) ?? null,
+  }));
 
   app.get('/internal/runs/:runId', async (request) => {
     const { runId } = parseWith(RunParams, request.params);

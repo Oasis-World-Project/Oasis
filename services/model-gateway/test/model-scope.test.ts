@@ -17,6 +17,7 @@ beforeAll(() => {
       { id: 'google/gemini-4-argon' },
       { id: 'qwen/qwen3.8-max' },
     ],
+    refusedModels: async () => ['google/gemini-4-argon'],
   } as unknown as Parameters<typeof registerRoutes>[1]);
 });
 afterAll(() => app.close());
@@ -37,6 +38,9 @@ describe('模型范围', () => {
 
   it('能开一轮的执行模型按 ?domesticOnly 过滤；写错了是 400', async () => {
     expect(await models()).toHaveLength(3);
+    // 最近一次被模型服务拒绝了的型号一起交出去：harness 开一轮前当场说清楚
+    const listed = await app.inject({ url: '/internal/v1/models/execution' });
+    expect(listed.json<{ refused: string[] }>().refused).toEqual(['google/gemini-4-argon']);
     expect(await models('?domesticOnly=false')).toHaveLength(3);
     expect(await models('?domesticOnly=true')).toEqual([
       'deepseek/deepseek-v4-pro',

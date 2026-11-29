@@ -5,7 +5,7 @@ import { GENERATION_TOOLS, type ToolResult } from '@oasis/contracts/model-gatewa
 import { HttpError } from '@oasis/service-kit';
 import { ToolAdmissionError } from '../repo/tool-jobs-repo.ts';
 import { AVATAR_CATALOG_TOOL } from './avatar-catalog.ts';
-import { upstreamError, type Caller } from './metering.ts';
+import { MODEL_REFUSED, refusedModel, upstreamError, type Caller } from './metering.ts';
 import { videoSecondRate } from './pricing.ts';
 import { HOLD_MARGIN_MS, type ToolContext } from './tool-context.ts';
 import type { ToolDef } from './tools.ts';
@@ -322,7 +322,11 @@ export function createToolCall(ctx: ToolContext) {
                     }
                     if (!response.ok) {
                       const detail = (await response.text().catch(() => '')).slice(0, 500);
-                      await meter.fail(call, `供应商拒绝：${response.status} ${detail}`);
+                      await meter.fail(
+                        call,
+                        `供应商拒绝：${response.status} ${detail}`,
+                        refusedModel(response.status, detail),
+                      );
                       await jobs.finish(id, 'failed', '供应商拒绝了提交');
                       // 平台额度用完这类原因照实说（2026-11-06：视频提交被 Key 上限拒绝，只显示「拒绝了提交」）
                       const known = upstreamError(response.status, detail);
@@ -377,10 +381,10 @@ export function createToolCall(ctx: ToolContext) {
             if (err instanceof HttpError) throw err;
             throw new HttpError(502, 'tool_failed', `${tool.name}返回的结果看不懂`);
           }
-          // 上游拒绝时冻结已退回、没有收费：地区用不了或被限流（共享额度上常见）就换列表里的下一个模型
+          // 上游拒绝时冻结已退回、没有收费：拒绝了这个型号或被限流（共享额度上常见）就换列表里的下一个模型
           if (
             err instanceof HttpError &&
-            (err.code === 'provider_region_unavailable' || err.code === 'provider_busy') &&
+            (err.code === MODEL_REFUSED || err.code === 'provider_busy') &&
             typeof args.model !== 'string'
           ) {
             lastError = err;
