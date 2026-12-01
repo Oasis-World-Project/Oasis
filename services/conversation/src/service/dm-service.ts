@@ -26,7 +26,6 @@ import {
   type Message,
 } from '../repo/conversation-repo.ts';
 import { createConfirmations } from './confirmations.ts';
-import { createDmCloud } from './dm-cloud.ts';
 import { createDmRetract } from './dm-retract.ts';
 import type { Purge } from './purge.ts';
 import type { Turns } from './turns.ts';
@@ -100,7 +99,6 @@ export function createDmService(deps: {
   logger: Logger;
 }) {
   const { repo, turns } = deps;
-  const cloud = createDmCloud({ repo, turns });
   const confirmations = createConfirmations(deps);
   const retract = createDmRetract(deps);
 
@@ -240,20 +238,15 @@ export function createDmService(deps: {
       attachments: string[];
       /** 「让 AI 改」：画布里要改的成果 id */
       artifacts: string[];
-      /** 「在云端做」：单独派到云端 */
-      task?: boolean;
-      /** 点名的云端任务的会话：接着它做 */
-      seat?: string | undefined;
+      /** 「云端派送」：做这件事的那一轮可以租云端机器（还是这段私聊的一轮，忙着就排队） */
+      cloud?: boolean;
       requestId: string;
     }): Promise<SendResult> {
       const conversation = await owned(input.conversationId, input.ownerId);
-      // 交给云端的（新派一个任务，或接着点名的那个任务做）不占私聊自己那一轮，也不排队
-      const task = await cloud.target(conversation, input.seat);
-      const toCloud = input.task === true || task !== undefined;
       return withMessageLock(conversation.id, async (store) => {
         const latest = (await store.find(conversation.id))!;
         // 文件只能在一轮开始时放进工作目录
-        if (!toCloud && latest.turn && (input.attachments.length || input.artifacts.length))
+        if (latest.turn && (input.attachments.length || input.artifacts.length))
           throw new HttpError(
             409,
             'turn_active',
@@ -276,14 +269,12 @@ export function createDmService(deps: {
           data: {
             ...(attachments.length ? { attachments } : {}),
             ...(artifacts.length ? { artifacts } : {}),
-            ...(toCloud ? { task: true } : latest.turn ? { pending: true } : {}),
+            ...(input.cloud ? { cloud: true } : {}),
+            ...(latest.turn ? { pending: true } : {}),
           },
         });
         let added: Message[];
-        if (toCloud) {
-          const replies = await cloud.begin(conversation, task, user, input.requestId);
-          added = [(await store.findMessage(conversation.id, user.id)) ?? user, ...replies];
-        } else if (latest.turn) {
+        if (latest.turn) {
           turns.follow(conversation.id);
           added = [user];
         } else {
@@ -307,6 +298,9 @@ export function createDmService(deps: {
       return withMessageLock(conversation.id, async (store) => {
         const latest = (await store.find(conversation.id))!;
         const queued = await queuedMessage(store, conversation.id, input.messageId);
+        // 派到云端的要单开一轮（这一轮才能租云端机器），不插话
+        if (queued.data.cloud && latest.turn)
+          throw new HttpError(409, 'cloud_queued', '派到云端的事要单开一轮：等这一轮做完接着做');
         const added = await turns.steer(store, latest, queued, input.requestId);
         const fresh = (await store.find(conversation.id)) ?? latest;
         return { messages: added.map(toMessageBody), turn: turnState(fresh) };
@@ -448,7 +442,7 @@ export function createDmService(deps: {
       await deps.purge.cancelTurn(conversation);
       await withMessageLock(conversation.id, async (store) => {
         const id = conversation.id;
-        // 派到云端的任务各有一份会话：一起取消、清掉（那几行随私聊删掉）
+        // 早先派到云端的任务各有一份会话（2026-12-02 起不再单开）：一起取消、清掉（那几行随私聊删掉）
         for (const task of await store.tasksOf(id)) {
           await deps.purge.cancelTurn(task);
           await deps.purge.remote(task.id, ownerId, requestId);

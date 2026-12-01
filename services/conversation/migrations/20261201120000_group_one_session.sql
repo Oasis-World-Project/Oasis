@@ -13,8 +13,8 @@ update conversations g
        permissions = m.home->'permissions'
   from group_members m
  where g.kind = 'group' and m.conversation_id = g.id and m.user_id = g.owner_id and m.home is not null;
--- 成员的家、群里的云端任务那几份会话不要了（它们的消息本来就写在群上；harness 里的会话由它自己清掉没人用的）
-delete from conversations where kind = 'home' or (kind = 'task' and options->>'room' = 'group');
+-- 成员的家、群里的云端任务那几份会话不再用了：那几行留着（不再开一轮），解散群时按它们清掉 harness 里的会话、
+-- 工作目录和画布里记在它们名下的成果（它们的消息本来就写在群上）
 -- 群里的 AI 只是名单：清掉它们当会话时记的东西
 update conversations
    set turn = null, last_run_id = null, heard_seq = 0, options = options - 'filesSeen' - 'forget'

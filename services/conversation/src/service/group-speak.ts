@@ -34,7 +34,7 @@ const roundsOf = (lines: TalkLine[], since = 0) => {
 };
 const CHIME_INTRO = '下面是群里的几个 AI，没有人 @ 它们。判断此刻它们各自会不会想接话：';
 const LEAD_INTRO =
-  '群里最后那句话是对全体 AI 说的（@ 了全体，或作为任务发到群里）。下面是群里的几个 AI，判断它们各自对这件事有多对口：';
+  '群里最后那句话是对全体 AI 说的（@ 了全体，或把一件事派到云端做）。下面是群里的几个 AI，判断它们各自对这件事有多对口：';
 
 export function createGroupSpeak(deps: {
   talk: GroupTalk;
@@ -218,7 +218,7 @@ export function createGroupSpeak(deps: {
       }
     },
     /**
-     * 对全体 AI 说的一句话（@ 了全体，或作为任务发布）让谁先出来负责：问判断模型，挑最对口的那个 AI。
+     * 对全体 AI 说的一句话（@ 了全体，或派到云端又没点名）让谁先出来负责：问判断模型，挑最对口的那个 AI。
      * 问不出来返回 undefined（调用方按进群先后挑）。
      */
     async lead(groupId: string): Promise<string | undefined> {

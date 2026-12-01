@@ -51,17 +51,7 @@ export interface ConversationRepo {
   listDms(ownerId: string): Promise<Conversation[]>;
   findOwned(id: string, ownerId: string): Promise<Conversation | undefined>;
   find(id: string): Promise<Conversation | undefined>;
-  /**
-   * 开一个云端任务的会话：挂在房间（群或和 AI 的私聊）下面的一行，由 room 里这个 AI 做；
-   * heardSeq：群里它已经听到第几条了（照它席位的）
-   */
-  createTask(task: {
-    room: Pick<Conversation, 'id' | 'kind' | 'ownerId'>;
-    modelKey: string;
-    title: string;
-    heardSeq?: number;
-  }): Promise<Conversation>;
-  /** 挂在这个房间下面的云端任务的会话 */
+  /** 挂在这个私聊下面的早先的云端任务的会话（2026-12-02 起不再单开；删私聊时一起清） */
   tasksOf(roomId: string): Promise<Conversation[]>;
   insertMessage(message: NewMessage): Promise<Message>;
   /** 改一条消息；消息已经不在了（被删）返回 undefined */
@@ -78,8 +68,6 @@ export interface ConversationRepo {
   findMessage(conversationId: string, id: string): Promise<Message | undefined>;
   /** 这段对话里交过这些成果之一的那张任务卡（最近的一张） */
   findTaskCard(conversationId: string, artifactIds: string[]): Promise<Message | undefined>;
-  /** 这份会话（云端任务）做出来的那张任务卡 */
-  findSeatCard(conversationId: string, seatId: string): Promise<Message | undefined>;
   /** AI 干活时用户发来、还排着队的话（这一轮做完接着开下一轮），按发的先后 */
   pendingMessages(conversationId: string): Promise<Message[]>;
   /** 排着队的话交给 AI 时挪到最后：聊天里按交给 AI 的先后排。消息不在了返回 undefined */
@@ -223,21 +211,6 @@ export function createConversationRepo(
       const [row] = await db.select().from(conversations).where(eq(conversations.id, id));
       return current(row);
     },
-    async createTask({ room, modelKey, title, heardSeq }) {
-      const [row] = await db
-        .insert(conversations)
-        .values({
-          kind: 'task',
-          ownerId: room.ownerId,
-          modelKey,
-          title,
-          parentId: room.id,
-          heardSeq: heardSeq ?? 0,
-          options: { room: room.kind === 'group' ? 'group' : 'dm' },
-        })
-        .returning();
-      return row!;
-    },
     tasksOf: (roomId) =>
       db
         .select()
@@ -314,21 +287,6 @@ export function createConversationRepo(
       return row;
     },
 
-    async findSeatCard(conversationId, seatId) {
-      const [row] = await db
-        .select()
-        .from(messages)
-        .where(
-          and(
-            eq(messages.conversationId, conversationId),
-            eq(messages.kind, 'task'),
-            sql`${messages.data}->>'seat' = ${seatId}`,
-          ),
-        )
-        .orderBy(desc(messages.seq))
-        .limit(1);
-      return row;
-    },
     async findTaskCard(conversationId, artifactIds) {
       if (!artifactIds.length) return undefined;
       const [row] = await db

@@ -1,6 +1,6 @@
 // 删掉我在和 AI 的私聊里的一句话（真删除，连同随它发的文件）。还排着队、没交给 AI 的直接删；已经交给
 // AI 的只能删最后一句（编辑也是先删，改好的由前端当新的一句发）：AI 对它的回复一起删，AI 的记忆退回这句话
-// 之前（harness 撤回那一轮）。已经改的文件、交出的成果不动，任务卡留着。派到云端的话、一轮还在做时不能删。
+// 之前（harness 撤回那一轮）。已经改的文件、交出的成果不动，任务卡留着。一轮还在做时不能删。
 import { SESSION_VERSION_GONE, UndoRunResult } from '@oasis/contracts/harness';
 import { HttpError, type ServiceClient } from '@oasis/service-kit';
 import type { Conversation, ConversationRepo, Message } from '../repo/conversation-repo.ts';
@@ -12,14 +12,14 @@ const runOf = (message: Message) =>
   typeof message.data.runId === 'string' ? message.data.runId : undefined;
 
 export function createDmRetract(deps: { harness: ServiceClient; canvas: ServiceClient }) {
-  /** AI 对这句话的回复（它自己那份会话说的，不算云端任务说的）；这句话不是最后一句就 409 */
+  /** AI 对这句话的回复（私聊这份会话说的，不算早先云端任务说的）；这句话不是最后一句就 409 */
   async function repliesTo(store: ConversationRepo, dm: Conversation, message: Message) {
     const recent = await store.listMessages(dm.id, RECENT);
     const at = recent.findIndex((m) => m.id === message.id);
     const after = at < 0 ? [] : recent.slice(at + 1);
     if (at < 0 || after.some((m) => m.authorKind === 'user'))
       throw new HttpError(409, 'not_last', '只能删最后一句');
-    // 云端任务各有一份会话，它们的话也写在这个私聊里：按轮认出来，不动
+    // 早先的云端任务（2026-12-02 前）各有一份会话，它们的话也写在这个私聊里：按轮认出来，不动
     const cloud = new Set<unknown>(
       (await store.tasksOf(dm.id)).flatMap((task) => [task.turn?.runId, task.lastRunId]),
     );
@@ -41,7 +41,6 @@ export function createDmRetract(deps: { harness: ServiceClient; canvas: ServiceC
       let replies: Message[] = [];
       if (!message.data.pending) {
         if (dm.turn) throw new HttpError(409, 'turn_active', '这一轮还在做，先停下再删这句话');
-        if (message.data.task) throw new HttpError(409, 'not_retractable', '派到云端的话删不了');
         replies = await repliesTo(store, dm, message);
         // 这句话引出的那一轮是这份会话最近的一轮：撤回它，之后接着它之前的那一轮
         if (dm.lastRunId && replies.some((reply) => runOf(reply) === dm.lastRunId)) {

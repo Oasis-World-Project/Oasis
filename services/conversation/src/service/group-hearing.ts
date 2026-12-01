@@ -22,6 +22,8 @@ export interface SeatBrief {
   allFiles?: Handed;
   /** 这一轮是在改这些成果（任务卡上的「编辑」） */
   revising?: string[];
+  /** 叫它的那句是打开「云端派送」发的：这一轮可以租云端机器 */
+  cloud?: boolean;
 }
 
 /** 群里的一句话里 AI 听的那部分 */
@@ -37,9 +39,9 @@ export interface Heard {
   mentions: Mention[];
   /** 这句话带的文件、引用的群文件（文件名） */
   files: string[];
-  /** 这句是作为任务发到群里的 */
-  task?: boolean;
-  /** @ 了全体或作为任务发布时，挑中先出来负责的那个 AI */
+  /** 这句是打开「云端派送」发的 */
+  cloud?: boolean;
+  /** @ 了全体或派到云端又没点名时，挑中先出来负责的那个 AI */
   lead?: string;
   /** 这句话要改的成果（任务卡上的「编辑」） */
   revising?: string[];
@@ -57,10 +59,10 @@ export interface Roster {
 const MAX_HEARD = 40;
 const MAX_CHARS = 12_000;
 
-/** 这句话是对全体 AI 说的：@ 了全体，或作为任务发到群里（没点名某个 AI） */
+/** 这句话是对全体 AI 说的：@ 了全体，或派到云端又没点名某个 AI */
 const toEveryone = (message: Heard) =>
   message.mentions.some((m) => m.kind === 'all') ||
-  (message.task === true && !message.mentions.some((m) => m.kind === 'ai'));
+  (message.cloud === true && !message.mentions.some((m) => m.kind === 'ai'));
 
 /** 这句话叫了哪几个 AI（按 @ 的先后；对全体说的是挑中先出来负责的那个） */
 export const called = (message: Heard): string[] =>
@@ -173,8 +175,8 @@ export function calledBrief(
   const how = last.revising?.length
     ? '让你改你做的这个任务'
     : byName
-      ? `@ 了你${last.task ? '，这件事是作为任务发到群里的，由你负责' : ''}`
-      : `${last.task ? '把一件事作为任务发到了群里' : '@ 了全体 AI'}，判断下来你最对口，由你先出来负责`;
+      ? `@ 了你${last.cloud ? '，这件事派到云端做，由你负责' : ''}`
+      : `${last.cloud ? '把一件事派到云端做' : '@ 了全体 AI'}，判断下来你最对口，由你先出来负责`;
   return {
     ...seatBrief(
       key,
@@ -186,5 +188,6 @@ export function calledBrief(
     ),
     callers: [...new Set(mine.map((message) => message.authorId))],
     ...(last.revising?.length ? { revising: last.revising } : {}),
+    ...(last.cloud ? { cloud: true } : {}),
   };
 }

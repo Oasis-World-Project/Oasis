@@ -153,6 +153,10 @@ await startService({
       meter,
       repo: callsRepo,
       pricePerCoreHourMicro: config.COMPUTE_PRICE_MICRO_PER_CORE_HOUR,
+      machine: {
+        perCoreHourMicro: config.MACHINE_PRICE_MICRO_PER_CORE_HOUR,
+        perGibHourMicro: config.MACHINE_PRICE_MICRO_PER_GIB_HOUR,
+      },
     });
     const scope = createModelScope({ domesticVendors: config.DOMESTIC_MODEL_VENDORS });
     const runKeys = createRunKeyService({ repo: createRunKeysRepo(resources.postgres.pool) });

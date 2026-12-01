@@ -58,6 +58,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('真实 PostgreSQL 算力接管'
     const compute = createComputeService({
       repo: actual,
       pricePerCoreHourMicro: 3600000,
+      machine: { perCoreHourMicro: 0, perGibHourMicro: 0 },
       meter: createMeter({
         billing: createServiceClient('billing', billingUrl),
         repo: actual,
@@ -169,6 +170,7 @@ const build = (pricePerCoreHourMicro: number) =>
     }),
     repo,
     pricePerCoreHourMicro,
+    machine: { perCoreHourMicro: 50_400, perGibHourMicro: 16_200 },
   });
 const run = { runId: RUN, payerId: PAYER, requestId: 'r' };
 
@@ -228,6 +230,22 @@ describe('算力计费', () => {
     });
     expect(billingCalls).toHaveLength(0);
   });
+  it('云端机器按核数和内存照 E2B 的价收：大档（8 核 8 GB）半小时；沙箱照旧只按核数', async () => {
+    const compute = build(15_000);
+    const machine = { ...run, cores: 8, memoryMb: 8192, purpose: 'machine' as const };
+    const { callId } = await compute.hold({ ...machine, maxMs: 3600_000 });
+    expect(rows.get(callId!)?.model).toBe('machine');
+    // 8 × $0.0504 + 8 × $0.0162 = $0.5328 一小时
+    expect(billingCalls[0]?.body).toMatchObject({ amountMicro: 532_800 });
+    await compute.settle(callId!, { cores: 8, memoryMb: 8192, elapsedMs: 30 * 60_000 });
+    expect(rows.get(callId!)).toMatchObject({ chargedMicro: 266_400 });
+    // 机器的价不影响沙箱：2 核一小时还是 $0.03
+    const sandbox = await compute.hold({ ...run, requestId: 's', cores: 2, maxMs: 3600_000 });
+    expect(billingCalls.at(-1)?.body).toMatchObject({ amountMicro: 30_000 });
+    await compute.settle(sandbox.callId!, { cores: 2, elapsedMs: 3600_000 });
+    expect(rows.get(sandbox.callId!)).toMatchObject({ chargedMicro: 30_000 });
+  });
+
   it('一轮的沙箱与检查用浏览器的调用类型分开标识', async () => {
     const compute = build(15_000);
     const sandbox = await compute.hold({ ...run, requestId: 'run', cores: 2, maxMs: 60_000 });

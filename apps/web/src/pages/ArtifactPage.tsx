@@ -138,10 +138,9 @@ export function ArtifactPage() {
   const task = artifact
     ? tasks.find((item) => item.runId === artifact.runId || item.runs?.includes(artifact.runId))
     : undefined;
-  // 聊天在哪个私聊：成果上记的是做它的那份会话，派到云端的任务另有一份（任务上的 room 才是私聊）
+  // 聊天在哪个私聊：成果上记的是做它的那份会话，早先派到云端的任务另有一份（任务上的 room 才是私聊）
   const roomId = task?.room ?? artifact?.conversationId;
   const dm = dms.find((item) => item.id === roomId);
-  const seat = artifact && roomId !== artifact.conversationId ? artifact.conversationId : undefined;
   const from = task?.group;
   const makerKey = from?.key ?? dm?.modelKey ?? undefined;
   const maker = makerKey ? models.get(makerKey) : undefined;
@@ -443,8 +442,8 @@ export function ArtifactPage() {
             overallHint={OVERALL[surface] ?? '比如：整体再口语一点'}
             maker={makerKey}
             group={from}
-            home={{ id: roomId ?? artifact.conversationId, ...(seat ? { seat } : {}) }}
-            busy={seat ? task?.status === 'running' : Boolean(dm?.turn)}
+            home={{ id: roomId ?? artifact.conversationId }}
+            busy={Boolean(dm?.turn)}
           />
         )}
       </div>

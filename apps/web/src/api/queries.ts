@@ -165,7 +165,7 @@ export const depositToVault = (id: string, amountMicro: number) =>
 export const deleteGroup = (id: string) =>
   apiVoid(`/conversation/v1/groups/${id}`, { method: 'DELETE' });
 /**
- * 发一句话；files：随这句发的文件（已经传到 canvas 的 id）、引用的群文件（路径）、是不是作为任务发布、
+ * 发一句话；files：随这句发的文件（已经传到 canvas 的 id）、引用的群文件（路径）、是不是「云端派送」、
  * 要 AI 改的成果（画布里的 ID，任务卡上的「编辑」）
  */
 export const sendGroupMessage = (
@@ -173,7 +173,7 @@ export const sendGroupMessage = (
   content: string,
   requestId: string,
   mentions: Mention[] = [],
-  files: { attachments?: string[]; refs?: string[]; task?: boolean; artifacts?: string[] } = {},
+  files: { attachments?: string[]; refs?: string[]; cloud?: boolean; artifacts?: string[] } = {},
 ) =>
   api(`${groupPath(id)}/messages`, GroupSnapshot, {
     method: 'POST',
@@ -183,7 +183,7 @@ export const sendGroupMessage = (
       mentions,
       attachments: files.attachments ?? [],
       refs: files.refs ?? [],
-      task: files.task ?? false,
+      cloud: files.cloud ?? false,
       artifacts: files.artifacts ?? [],
     },
   });
@@ -240,7 +240,7 @@ const conversationPath = (conversationId: string) =>
 
 /**
  * 发一条消息：没有一轮在进行就开一轮，有就先排队（这一轮做完接着做）；可以带文件、带要改的画布成果。
- * 派到云端的（task、seat）不排队
+ * cloud：「云端派送」，做它的那一轮可以租云端机器
  */
 export const sendMessage = (
   conversationId: string,
@@ -248,10 +248,7 @@ export const sendMessage = (
     content: string;
     attachments?: string[];
     artifacts?: string[];
-    /** 在云端做：单独派到云端 */
-    task?: boolean;
-    /** 接着做、改一个云端任务：那个任务的会话 */
-    seat?: string;
+    cloud?: boolean;
   },
 ) => api(`${conversationPath(conversationId)}/messages`, SendResult, { method: 'POST', body });
 

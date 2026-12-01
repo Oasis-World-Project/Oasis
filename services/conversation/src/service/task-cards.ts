@@ -37,17 +37,13 @@ export function createTaskCards(deps: {
   /**
    * 要改的成果是哪个任务交的：找到了，这一轮就算在那个任务上（那张卡回到进行中，做完原地换新），
    * 返回要记在这一轮上的东西；没找到（成果不是任务交的）就是一轮新的。
-   * 云端任务的会话里的每一轮都算在它自己那张卡上（让它改、让它继续）。
    */
   async function revised(
     store: ConversationRepo,
     conversation: Conversation,
     artifactIds: string[],
   ): Promise<Pick<Turn, 'cardId' | 'revises'> | undefined> {
-    const card =
-      conversation.kind === 'task'
-        ? await store.findSeatCard(roomOf(conversation), conversation.id)
-        : await store.findTaskCard(roomOf(conversation), artifactIds);
+    const card = await store.findTaskCard(roomOf(conversation), artifactIds);
     // 群里只认这个 AI 自己交的任务
     if (!card || (inGroup(conversation) && card.authorId !== conversation.modelKey))
       return undefined;
@@ -75,11 +71,8 @@ export function createTaskCards(deps: {
   ) {
     const content = card.status === 'running' ? '任务进行中' : '任务结束';
     const before = turn.revises;
-    // 卡上记着是哪份会话做的（成果在画布里记在它名下）：群，或私聊派到云端的任务；私聊自己做的不记
-    const made = {
-      ...card,
-      ...(conversation.parentId || inGroup(conversation) ? { seat: conversation.id } : {}),
-    };
+    // 群里的卡记着是群这份会话做的（成果在画布里记在它名下）；私聊自己做的不记
+    const made = { ...card, ...(inGroup(conversation) ? { seat: conversation.id } : {}) };
     const data: TaskCard = before
       ? {
           ...made,

@@ -145,4 +145,20 @@ describe('模型 HTTP 入口', () => {
       await app.close();
     }
   });
+  it('harness 凭临时 Key 认出是哪一轮（云端机器的接口用）；认不出 401', async () => {
+    const app = routes();
+    try {
+      const url = '/internal/run-keys/authenticate';
+      const ok = await app.inject({
+        method: 'POST',
+        url,
+        payload: { authorization: 'Bearer offline-key' },
+      });
+      expect(ok.json()).toEqual({ runId: RUN });
+      const bad = await app.inject({ method: 'POST', url, payload: { authorization: 'Bearer x' } });
+      expect(bad.statusCode).toBe(401);
+    } finally {
+      await app.close();
+    }
+  });
 });

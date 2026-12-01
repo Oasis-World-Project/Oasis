@@ -175,6 +175,9 @@ export const modelGatewayEnv = {
     .default(0),
   /** 沙箱算力每核每小时多少钱（微美元；按云服务器成本价约 $0.015）。为 0 时不计费 */
   COMPUTE_PRICE_MICRO_PER_CORE_HOUR: z.coerce.number().int().nonnegative().default(15_000),
+  /** 「云端派送」租的云端机器：每核、每 GB 内存每小时多少钱（微美元；照 E2B 的标价 $0.0504、$0.0162） */
+  MACHINE_PRICE_MICRO_PER_CORE_HOUR: z.coerce.number().int().nonnegative().default(50_400),
+  MACHINE_PRICE_MICRO_PER_GIB_HOUR: z.coerce.number().int().nonnegative().default(16_200),
   /** 实时数字人（LiveAvatar）；没配置时开数字人会话返回 503 */
   LIVEAVATAR_API_KEY: z
     .string()

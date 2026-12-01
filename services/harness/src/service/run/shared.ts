@@ -18,6 +18,7 @@ import type { AgentConnection, AgentGuide, SandboxPackages } from '../../adapter
 import type { DeviceHub } from '../../executor/device.ts';
 import type { Executor, Sandbox, WorkspaceFile } from '../../executor/executor.ts';
 import type { Run, RunOutcome, RunsRepo } from '../../repo/runs-repo.ts';
+import type { Machines } from '../machines.ts';
 import type { SandboxFiles } from '../guide.ts';
 
 export interface RunDeps {
@@ -53,6 +54,8 @@ export interface RunDeps {
   outputMaxBytes?: number;
   /** 一轮做完后，干活的地方空着留多久等下一轮（毫秒）；0 是做完就收 */
   idleMs: { cloud: number; device: number };
+  /** 「云端派送」租的云端机器：一轮结束时歇下，删对话、开新话题时删掉 */
+  machines?: Pick<Machines, 'release' | 'purge'>;
   serviceName: string;
   logger: Logger;
 }

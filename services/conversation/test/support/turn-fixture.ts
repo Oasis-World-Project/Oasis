@@ -423,7 +423,7 @@ afterEach(() => turns.close());
 
 export const send = (
   content: string,
-  extra: { attachments?: string[]; artifacts?: string[]; task?: boolean; seat?: string } = {},
+  extra: { attachments?: string[]; artifacts?: string[]; cloud?: boolean } = {},
 ) =>
   dms.sendMessage({
     ownerId: OWNER,
@@ -431,8 +431,7 @@ export const send = (
     content,
     attachments: extra.attachments ?? [],
     artifacts: extra.artifacts ?? [],
-    ...(extra.task ? { task: true } : {}),
-    ...(extra.seat ? { seat: extra.seat } : {}),
+    ...(extra.cloud ? { cloud: true } : {}),
     requestId: 'r',
   });
 /** 用户说过的这句话的消息 id */

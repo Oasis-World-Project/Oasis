@@ -53,8 +53,11 @@ export const GroupSendBody = z
     attachments: z.array(z.uuid()).max(MAX_ATTACHMENTS).default([]),
     /** 引用的群文件（路径）；只有群里能用 */
     refs: z.array(FilePath).max(MAX_FILE_REFS).default([]),
-    /** 作为任务发到群里：没 @ 某个 AI 时，挑最对口的一个出来负责；这一轮出任务卡。只有群里能用 */
-    task: z.boolean().default(false),
+    /**
+     * 「云端派送」：做这件事的那一轮可以租云端机器；没 @ 某个 AI 时挑最对口的一个出来负责。
+     * 群正有一轮在做时排着（不插话）
+     */
+    cloud: z.boolean().default(false),
     /** 这句话是让 AI 改它做的成果（任务卡上的「编辑」）：画布里成果的 ID；要 @ 做它的 AI。只有群里能用 */
     artifacts: z.array(z.uuid()).max(MAX_ATTACHMENTS).default([]),
   })
@@ -109,17 +112,6 @@ export const GroupAi = z.object({
   startedAt: z.iso.datetime().nullable(),
   /** 这一轮是谁的话引来的（用户 ID）：他们和群主能停下它 */
   callers: z.array(z.uuid()),
-  /** 私聊里派到云端的任务正在做的每一轮（各有自己的会话，和私聊那一轮互不挡）；群里没有 */
-  tasks: z
-    .array(
-      z.object({
-        runId: z.uuid(),
-        startedAt: z.iso.datetime(),
-        /** 这一轮是谁的话引来的：他们（私聊里是主人）能停下 */
-        callers: z.array(z.uuid()),
-      }),
-    )
-    .default([]),
 });
 export type GroupAi = z.infer<typeof GroupAi>;
 export const AddGroupAiBody = z.object({ key: AiKey });
@@ -202,7 +194,7 @@ export const GroupSnapshot = GroupSummary.extend({
   homeUnset: z.boolean().optional(),
   /** 正在做的那一轮在等人点的确认卡（群里群主能点：在他的电脑上做） */
   confirmations: z.array(Confirmation).default([]),
-  /** 群里排着等这一轮做完的：轮到哪个 AI、因为第几句话，按先后（@ 了别的 AI、作为任务发布、让 AI 改成果的话） */
+  /** 群里排着等这一轮做完的：轮到哪个 AI、因为第几句话，按先后（@ 了别的 AI、云端派送、让 AI 改成果的话） */
   queue: z.array(z.object({ key: AiKey, seq: z.number().int().positive().safe() })).default([]),
 });
 export type GroupSnapshot = z.infer<typeof GroupSnapshot>;

@@ -180,8 +180,7 @@ export function useGroupRoom(id: string, gone = '这个群已解散，或你已�
         content,
         files.attachments ?? [],
         files.refs ?? [],
-        files.task,
-        files.seat,
+        files.cloud,
       ]);
       if (pending.current?.draft !== draft) pending.current = { draft, id: crypto.randomUUID() };
       try {
@@ -189,8 +188,7 @@ export function useGroupRoom(id: string, gone = '这个群已解散，或你已�
           await sendMessage(id, {
             content,
             attachments: files.attachments ?? [],
-            ...(files.task ? { task: true } : {}),
-            ...(files.seat ? { seat: files.seat } : {}),
+            ...(files.cloud ? { cloud: true } : {}),
           });
           await refresh();
         } else apply(await sendGroupMessage(id, content, pending.current.id, mentions, files));

@@ -130,6 +130,8 @@ export const StartRunBody = z.object({
   workplace: Workplace.default({ kind: 'cloud' }),
   /** 这一轮的权限：不给按在哪干活的默认（{@link defaultPermissions}） */
   permissions: Permissions.optional(),
+  /** 用户打开「云端派送」发的事：这一轮可以租云端机器（machine.ts） */
+  cloud: z.boolean().default(false),
 });
 export type StartRunBody = z.input<typeof StartRunBody>;
 

@@ -151,7 +151,10 @@ export const TaskCard = z.object({
   revision: z.number().int().positive().optional(),
   /** 这一轮正等着用户点确认卡 */
   asking: z.boolean().optional(),
-  /** 私聊派到云端的任务：做它的那份会话（挂在私聊下面、不显示的那一行），改这个任务就接着它做 */
+  /**
+   * 做它的那份会话：群里的是群（成果在画布里记在它名下）；更早的私聊云端任务、群里的席位是挂在下面的那一行。
+   * 私聊自己做的不记
+   */
   seat: z.uuid().optional(),
   /** 主成果：files 里的一个路径，AI 收尾时自己写明的（oasis-deliver）；没写就没有 */
   main: z.string().optional(),
@@ -245,9 +248,9 @@ export const MessageBody = z.discriminatedUnion('kind', [
       pending: z.boolean().optional(),
       /** 群里，用户：这句 @ 了谁 */
       mentions: z.array(Mention).optional(),
-      /** 用户：这句是单独派出去的任务——群里是作为任务发到群里，私聊里是「在云端做」 */
-      task: z.boolean().optional(),
-      /** 群里，用户：@ 了全体或作为任务发布时，挑中先出来负责的那个 AI（它的 key） */
+      /** 用户：打开「云端派送」发的——做它的那一轮可以租云端机器（machine.ts） */
+      cloud: z.boolean().optional(),
+      /** 群里，用户：对全体说的话（@ 了全体，或派到云端又没点名），挑中先出来负责的那个 AI（它的 key） */
       lead: z.string().optional(),
       /** 群里，用户：这句引用的群文件 */
       refs: z.array(z.object({ path: z.string(), name: z.string() })).optional(),
@@ -285,10 +288,8 @@ export const SendMessageBody = z.object({
   attachments: z.array(z.uuid()).max(MAX_ATTACHMENTS).default([]),
   /** 「让 AI 改」：画布里要改的成果 id（画布里批注后点「让 AI 改」时带上） */
   artifacts: z.array(z.uuid()).max(MAX_ATTACHMENTS).default([]),
-  /** 「在云端做」：这件事单独派到云端，开一份自己的会话，和私聊自己那一轮互不挡 */
-  task: z.boolean().default(false),
-  /** 这句话是让 AI 接着做、改它的一个云端任务：那个任务的会话（任务卡上的 seat） */
-  seat: z.uuid().optional(),
+  /** 「云端派送」：做这件事的那一轮可以租云端机器（还是私聊这份会话的一轮） */
+  cloud: z.boolean().default(false),
 });
 
 /** 发消息的结果：这次新增的消息（用户的话，开了新一轮时还有 AI 的消息）和正在进行的一轮 */

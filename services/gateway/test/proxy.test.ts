@@ -53,8 +53,14 @@ upstream.all('/run/v1/*', async (request) => ({
   cookie: request.headers.cookie ?? null,
 }));
 
-/** 假 harness：桌面版连上来时记下收到的地址和头，回一句 hello */
-const harness = createServer((_request, response) => response.writeHead(404).end());
+/** 假 harness：桌面版连上来时记下收到的地址和头，回一句 hello；云端机器的接口回显收到的地址和 Key */
+const harness = createServer((request, response) => {
+  if (!request.url?.startsWith('/run/v1/machine')) return response.writeHead(404).end();
+  response.writeHead(200, { 'content-type': 'application/json' });
+  response.end(
+    JSON.stringify({ harness: request.url, authorization: request.headers.authorization ?? null }),
+  );
+});
 const devices = new WebSocketServer({ noServer: true });
 const upgrades: { url?: string; userId?: string | string[]; cookie?: string }[] = [];
 harness.on('upgrade', (request, socket, head) => {
@@ -281,6 +287,21 @@ describe('在用户电脑上干活', () => {
       userId: null,
       cookie: null,
     });
+  });
+
+  it('「云端派送」用云端机器：/api/run/v1/machine 带着同一把 Key 转给 harness，别的 /api/run/v1 照旧到 model-gateway', async () => {
+    const app = await startGateway();
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/run/v1/machine/list?path=out',
+      headers: { authorization: 'Bearer run-key' },
+    });
+    expect(res.json()).toEqual({
+      harness: '/run/v1/machine/list?path=out',
+      authorization: 'Bearer run-key',
+    });
+    const tools = await app.inject({ method: 'GET', url: '/api/run/v1/tools' });
+    expect(tools.json()).toMatchObject({ url: '/run/v1/tools' });
   });
 
   it('桌面版连 harness：要登录、来源要对；转过去只带是谁，不带 Cookie', async () => {

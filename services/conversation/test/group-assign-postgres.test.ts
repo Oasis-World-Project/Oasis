@@ -79,11 +79,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的分工', () => {
         'r',
       )
     ).id;
-  const say = (id: string, content: string, key?: string, task = false) =>
+  const say = (id: string, content: string, key?: string, cloud = false) =>
     groups.send(owner, id, content, randomUUID(), key ? [{ kind: 'ai' as const, key }] : [], {
       attachments: [],
       refs: [],
-      task,
+      cloud,
     });
   /** 这个 AI 现在在做的一轮（群里一次只有一轮） */
   const runOf = async (id: string, key: string) =>
@@ -111,28 +111,28 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的分工', () => {
   const block = (kind: string, value: unknown) =>
     `\`\`\`oasis-${kind}\n${JSON.stringify(value)}\n\`\`\``;
 
-  it('作为任务发到群里：判断模型挑最对口的一个先出来负责，别的 AI 不动；它说完了让别的 AI 看看要不要补话', async () => {
+  it('派到云端（没点名）：判断模型挑最对口的一个先出来负责，别的 AI 不动；它说完了让别的 AI 看看要不要补话', async () => {
     const id = await setup();
     const sent = await say(id, '做一份竞品 A 的分析', undefined, true);
     expect(sent.messages.find((m) => m.role === 'user')).toMatchObject({
-      data: { task: true, lead: 'glm' },
+      data: { cloud: true, lead: 'glm' },
     });
     expect(fake.starts).toHaveLength(1);
     expect(await runOf(id, 'glm')).toBe(fake.starts[0]!.runId);
     expect(lastPrompt()).toContain(
-      '轮到你了：阿杰 把一件事作为任务发到了群里，判断下来你最对口，由你先出来负责。',
+      '轮到你了：阿杰 把一件事派到云端做，判断下来你最对口，由你先出来负责。',
     );
     await finish(id, 'glm', '这件事我自己做完了。');
     // 收尾在它空下来之后才做：等一下
     await until(() => speak.nudged.some(([group, force]) => group === id && force) || undefined);
     expect(fake.starts).toHaveLength(1);
     expect(await card(id)).toBeUndefined();
-    // 作为任务发布又点了名：点到的那个负责，不再挑
+    // 派到云端又点了名：点到的那个负责，不再挑
     speak.pick = 'kimi';
     await say(id, '再做一份英文版', 'claude', true);
     expect(await runOf(id, 'claude')).toBeTruthy();
     expect(await runOf(id, 'kimi')).toBeNull();
-    expect(lastPrompt()).toContain('轮到你了：阿杰 @ 了你，这件事是作为任务发到群里的，由你负责。');
+    expect(lastPrompt()).toContain('轮到你了：阿杰 @ 了你，这件事派到云端做，由你负责。');
   });
 
   it('分工单：各项在群这份会话里一项一项做，上游做完了才轮到；有人没接、都结束了，轮到发单的 AI', async () => {

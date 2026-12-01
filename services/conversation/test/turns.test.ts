@@ -265,7 +265,9 @@ describe('开一轮、跟进到结束', () => {
     });
     expect(fake.prepares[1]).toEqual(prepared);
     await send('你好');
-    const { prompt: _prompt, materials: _materials, ...settings } = fake.starts[0]!;
+    // 说的话、带的文件、派没派到云端是这一轮自己的，别的和备的一样
+    const { prompt: _prompt, materials: _materials, cloud, ...settings } = fake.starts[0]!;
+    expect(cloud).toBe(false);
     expect(settings).toEqual(prepared);
     // 这一轮在做：不用备；做完以后备的是下一轮的
     await dms.prepare(OWNER, conversation.id, 'r');

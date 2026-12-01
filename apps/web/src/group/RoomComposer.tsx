@@ -1,8 +1,9 @@
 // 聊天页的输入框（群、好友、和 AI 的私聊同一个）。照原型 ②③：框里先是要发的文件、引用的群文件、「@谁」胶囊
 // 和输入，下面一排是「＋」「@」、这段对话在哪干活、手动 / 自动、联网搜索，最右是发送。
-// 群里：上面一行是谁在忙（点它去工作台看）；「＋」里作为任务发布、上传文件、引用工作台里的文件；「@」弹出
+// 群里：上面一行是谁在忙（点它去工作台看）；「＋」里云端派送、上传文件、引用工作台里的文件；「@」弹出
 // 「召唤谁来回答」。和 AI 的私聊：上面是等你点的确认卡和排着队的话；它在干活、框里没字时，发送键就是停下。
-// 和好友的私聊：没有「@」，「＋」就是发文件。和 AI 的私聊：「＋」里是「在云端做」和上传文件。
+// 和好友的私聊：没有「@」，「＋」就是发文件。和 AI 的私聊：「＋」里是「云端派送」和上传文件。
+// 「云端派送」只管这一句：发出去就关上。
 import type { Mention } from '@oasis/contracts/conversation';
 import { ArrowUp, AtSign, Plus, Square, X } from 'lucide-react';
 import {
@@ -130,7 +131,7 @@ export function RoomComposer({
   const ai = scene === 'dm' ? group.ais[0] : undefined;
   const turnActive = Boolean(ai?.runId);
   const [draft, setDraft] = useState('');
-  const [task, setTask] = useState(false);
+  const [cloud, setCloud] = useState(false);
   const [open, setOpen] = useState<'mention' | 'plus' | null>(null);
   const locked = sending;
   // 弹层贴着输入框的上沿：上面有「谁在忙」那一行时盖住它，没有时就在输入框上面
@@ -155,7 +156,7 @@ export function RoomComposer({
     !attachments.failed &&
     // 和 AI 的私聊：一句话要有字；文件只能在一轮开始时交给它
     (scene === 'dm'
-      ? hasText && !(turnActive && hasFiles && !task)
+      ? hasText && !(turnActive && hasFiles)
       : hasText || attachments.ids.length > 0 || refs.length > 0);
   // AI 干活的地方：私聊是这段私聊的，群里是群的（建群的人定，别人只能看）
   const home: Home | undefined = group.home
@@ -173,9 +174,9 @@ export function RoomComposer({
 
   async function send() {
     if (!canSend) return;
-    if (await room.send(draft.trim(), mentions, { attachments: attachments.ids, refs, task })) {
+    if (await room.send(draft.trim(), mentions, { attachments: attachments.ids, refs, cloud })) {
       setDraft('');
-      setTask(false);
+      setCloud(false);
       onSent();
       onMentions([]);
       onRefs([]);
@@ -199,7 +200,7 @@ export function RoomComposer({
   };
   const placeholder = sending
     ? '发送中…'
-    : task
+    : cloud
       ? '说说要做成什么样'
       : hint
         ? hint
@@ -229,8 +230,8 @@ export function RoomComposer({
         <PlusMenu
           anchor={anchor}
           refs={refs}
-          task={task}
-          onTask={setTask}
+          cloud={cloud}
+          onCloud={setCloud}
           onUpload={upload}
           onRef={(path) => {
             onRefs([...refs, path]);
@@ -288,9 +289,9 @@ export function RoomComposer({
           </div>
         )}
         <div className="flex min-h-8 flex-wrap items-center gap-1.5">
-          {task && (
+          {cloud && (
             <span className="h-7 shrink-0 rounded-full bg-solid px-2.5 text-[12.5px] font-medium leading-7 text-on-solid">
-              {scene === 'dm' ? '在云端做' : '任务'}
+              云端派送
             </span>
           )}
           {mentions.map((mention, index) => (
@@ -379,7 +380,7 @@ export function RoomComposer({
           ) : (
             <button
               type="button"
-              aria-label={task ? (scene === 'dm' ? '派到云端' : '发布任务') : '发送'}
+              aria-label={cloud ? '派到云端' : '发送'}
               disabled={!canSend}
               onClick={() => void send()}
               className="flex size-11 cursor-pointer items-center justify-center rounded-full border-0 bg-accent text-on-accent shadow-accent disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none"

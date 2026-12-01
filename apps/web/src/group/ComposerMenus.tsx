@@ -1,4 +1,4 @@
-// 输入框上的两样：「＋」弹出的菜单（作为任务发布、上传文件、引用工作台里的文件）和上面那行「几个 AI 在忙」。
+// 输入框上的两样：「＋」弹出的菜单（云端派送、上传文件、引用工作台里的文件）和上面那行「几个 AI 在忙」。
 import { MAX_FILE_REFS } from '@oasis/contracts/group';
 import { useState } from 'react';
 import { AiAvatar } from '../ui/Avatar.tsx';
@@ -13,23 +13,22 @@ const MENU_ITEM =
   'h-11 cursor-pointer rounded-[20px] border-0 bg-transparent px-3 text-left text-sm font-medium text-ink hover:bg-glass-active disabled:cursor-not-allowed disabled:opacity-45';
 
 /**
- * 「＋」弹出的菜单。群里：作为任务发布、上传文件、引用工作台里的文件（再点开是群文件的单子）；
- * 和 AI 的私聊里：在云端做、上传文件
+ * 「＋」弹出的菜单：云端派送的开关、上传文件；群里还有引用工作台里的文件（再点开是群文件的单子）
  */
 export function PlusMenu({
   anchor,
   refs,
-  task,
-  onTask,
+  cloud,
+  onCloud,
   onUpload,
   onRef,
   onClose,
 }: {
   anchor: string;
   refs: string[];
-  /** 这句话是不是单独派出去的任务：群里是作为任务发布，和 AI 的私聊里是在云端做 */
-  task: boolean;
-  onTask: (next: boolean) => void;
+  /** 这句话是不是「云端派送」：做它的那一轮 AI 可以租云端机器 */
+  cloud: boolean;
+  onCloud: (next: boolean) => void;
   onUpload: () => void;
   onRef: (path: string) => void;
   onClose: () => void;
@@ -72,24 +71,24 @@ export function PlusMenu({
           <button
             type="button"
             role="menuitemcheckbox"
-            aria-checked={task}
-            onClick={() => onTask(!task)}
+            aria-checked={cloud}
+            onClick={() => onCloud(!cloud)}
             className="flex cursor-pointer items-center gap-2.5 rounded-[20px] border-0 bg-transparent px-3 py-2.5 text-left text-ink hover:bg-glass-active"
           >
             <span className="flex flex-1 flex-col">
-              <span className="text-sm font-medium">{dm ? '在云端做' : '作为任务发布'}</span>
+              <span className="text-sm font-medium">云端派送</span>
               <span className="text-xs text-ink-muted">
                 {dm
-                  ? '单独派到云端做，和这边的对话互不耽误；带过去的只有这句话和文件'
-                  : '没 @ 谁时挑最对口的 AI 出来负责，它可以把一部分交给别的 AI'}
+                  ? 'AI 按这件事租一台合适的云端机器干重活（按时长收费），过程照样在这里看'
+                  : 'AI 按这件事租一台合适的云端机器干重活（按时长收费）；没 @ 谁时挑最对口的 AI 负责'}
               </span>
             </span>
             <span
               aria-hidden="true"
-              className={`relative h-[22px] w-[38px] shrink-0 rounded-full ${task ? 'bg-accent' : 'bg-dot-idle'}`}
+              className={`relative h-[22px] w-[38px] shrink-0 rounded-full ${cloud ? 'bg-accent' : 'bg-dot-idle'}`}
             >
               <span
-                className={`absolute top-[3px] size-4 rounded-full bg-on-solid shadow-raised ${task ? 'left-[19px]' : 'left-[3px]'}`}
+                className={`absolute top-[3px] size-4 rounded-full bg-on-solid shadow-raised ${cloud ? 'left-[19px]' : 'left-[3px]'}`}
               />
             </span>
           </button>

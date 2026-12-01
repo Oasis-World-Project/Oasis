@@ -156,12 +156,12 @@ function UserMessage({
   const running = group.ais.find((ai) => ai.runId);
   // 只发了文件、没写字，也没 @ 谁：不画空气泡
   const said = message.content.length > 0 || mentions.length > 0;
-  // 对全体说的话（@ 了全体，或作为任务发布）：写明挑了谁先出来负责
-  const { task, lead, interjection, artifacts = [] } = message.data;
-  const note = (task || lead || interjection) && (
+  // 派到云端的写明；对全体说的话（@ 了全体，或派到云端又没点名）写明挑了谁先出来负责
+  const { cloud, lead, interjection, artifacts = [] } = message.data;
+  const note = (cloud || lead || interjection) && (
     <span>
       {[
-        task ? (group.kind === 'dm' ? '在云端做' : '任务') : '',
+        cloud ? '云端派送' : '',
         lead ? `由 ${aiLook(models, lead).name} 先出来负责` : '',
         // 私聊里的插话：送进去了，AI 做完手上这一步才看
         interjection ? (unseen ? '插话 · AI 做完手上这一步就会看到' : '插话') : '',
@@ -315,10 +315,10 @@ export function RoomMessages({ hasOlder, onOlder }: { hasOlder: boolean; onOlder
     () => new Map(group.ais.map((ai) => [ai.key, actionsFor(room, ai.key)])),
     [group.ais, room],
   );
-  // 和 AI 的私聊里我的最后一句（它没在做、不是派到云端的）：能编辑、删除
+  // 和 AI 的私聊里我的最后一句（它没在做）：能编辑、删除
   const lastMine = useMemo(() => {
     const last = messages.findLast((m) => m.role === 'user');
-    return group.kind === 'dm' && !group.ais[0]?.runId && last?.kind === 'text' && !last.data.task
+    return group.kind === 'dm' && !group.ais[0]?.runId && last?.kind === 'text'
       ? last.id
       : undefined;
   }, [messages, group.kind, group.ais]);

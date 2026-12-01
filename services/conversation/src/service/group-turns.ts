@@ -1,6 +1,6 @@
 // 一个群就是一份会话（用户 2026-12-01 定）：群这一行自己开一轮，一次一个 AI，每一轮用这个 AI 的型号和人设，
 // 接着同一份会话记录、同一个工作目录（换了 AI，harness 换一个 dsh 接着原会话，见 harness 的 hosts.ts）。
-// 有一轮在做时群里说的话：没 @ 谁、@ 正在做的那个 AI 的，作为插话送进去；@ 别的 AI 的、作为任务发布的、
+// 有一轮在做时群里说的话：没 @ 谁、@ 正在做的那个 AI 的，作为插话送进去；@ 别的 AI 的、派到云端的、
 // 让 AI 改任务的排着，这一轮做完按先后接着做。
 import type { Logger } from '@oasis/service-kit';
 import { HttpError } from '@oasis/service-kit';
@@ -123,7 +123,7 @@ export function createGroupTurns(deps: {
 
     /**
      * 有一轮在做时群里第 seq 条话（调用方拿着群的锁）：没 @ 谁、@ 正在做的那个 AI 的，连同之前没听过的作为
-     * 插话送进去，它做完手上这一步就看到；@ 了别的 AI 的排着。作为任务发布的、让 AI 改任务的整句排着
+     * 插话送进去，它做完手上这一步就看到；@ 了别的 AI 的排着。派到云端的、让 AI 改任务的整句排着
      * （要另开一轮）。返回送进去了或排上了没有（没叫 AI、也没送进去是 false）。
      */
     async during(locked: ConversationRepo, group: Conversation, seq: number): Promise<boolean> {
@@ -133,7 +133,8 @@ export function createGroupTurns(deps: {
       const said = hearing?.heard.find((item) => item.seq === seq);
       if (!hearing || !said) return false;
       const keys = called(said);
-      const whole = said.task === true || Boolean(said.revising?.length);
+      // 派到云端、让 AI 改成果的话要单开一轮（这一轮才能租云端机器、拿到要改的成果），不插话
+      const whole = said.cloud === true || Boolean(said.revising?.length);
       const others = keys.filter((key) => key !== running || whole);
       await seats.enqueue(
         group.id,

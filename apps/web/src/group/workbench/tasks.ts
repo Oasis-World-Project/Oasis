@@ -16,8 +16,6 @@ export const TASK_COLUMNS: { id: TaskColumn; title: string }[] = [
 
 export interface RoomTask {
   runId: string;
-  /** 做它的那份会话（卡上记着的：群，或私聊派到云端的任务）：私聊里让云端任务继续时点名交给它 */
-  seat?: string;
   /** 哪个 AI 的 */
   key: string;
   title: string;
@@ -160,7 +158,6 @@ export function tasksOf(messages: GroupMessage[]): RoomTask[] {
     const did = `做了 ${steps.length} 步${files.length ? `，交了 ${files.length} 个文件` : ''}`;
     tasks.push({
       runId,
-      ...(card?.data.seat ? { seat: card.data.seat } : {}),
       key: (last ?? card)!.authorId,
       title: card?.data.title ?? texts.find((message) => message.data.title)?.data.title ?? '任务',
       column,

@@ -222,27 +222,27 @@ describe('分工单在工作台和聊天里', () => {
     expect(screen.getByText('这一项我不接：没有数据')).toBeTruthy();
   });
 
-  it('「＋」里打开「作为任务发布」：输入框里有「任务」，发出去的话带着它；这句话下面写着挑了谁负责', async () => {
+  it('「＋」里打开「云端派送」：输入框里有「云端派送」，发出去的话带着它；这句话下面写着挑了谁负责', async () => {
     const state = api();
     await room(
       group({
-        messages: [said(1, friend, '做一份竞品分析', { task: true, lead: 'claude' })],
+        messages: [said(1, friend, '渲染一段动画', { cloud: true, lead: 'claude' })],
       }),
     );
-    expect(await screen.findByText('任务 · 由 Claude 先出来负责')).toBeTruthy();
+    expect(await screen.findByText('云端派送 · 由 Claude 先出来负责')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '更多' }));
-    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /作为任务发布/ }));
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /云端派送/ }));
     expect(
-      screen.getByRole('menuitemcheckbox', { name: /作为任务发布/ }).getAttribute('aria-checked'),
+      screen.getByRole('menuitemcheckbox', { name: /云端派送/ }).getAttribute('aria-checked'),
     ).toBe('true');
     fireEvent.change(screen.getByRole('textbox', { name: '消息' }), {
-      target: { value: '做一个小游戏' },
+      target: { value: '渲染成 4K' },
     });
-    fireEvent.click(screen.getByRole('button', { name: '发布任务' }));
+    fireEvent.click(screen.getByRole('button', { name: '派到云端' }));
     await waitFor(() =>
       expect(state.bodies.find((b) => b.path.endsWith('/messages'))?.body).toMatchObject({
-        content: '做一个小游戏',
-        task: true,
+        content: '渲染成 4K',
+        cloud: true,
       }),
     );
   });

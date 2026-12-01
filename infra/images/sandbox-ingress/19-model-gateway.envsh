@@ -1,17 +1,28 @@
 #!/bin/sh
-# Keep the configured URL as the source; nginx's upstream server accepts an authority only.
+# Keep the configured URLs as the source; nginx's upstream server accepts an authority only.
+# MODEL_GATEWAY_UPSTREAM: models and tools; HARNESS_UPSTREAM: cloud machines (oasis-tool cloud).
 set -eu
 
-case "${MODEL_GATEWAY_UPSTREAM:-}" in
-  http://*|https://*) ;;
-  *) echo 'MODEL_GATEWAY_UPSTREAM must be an HTTP(S) origin' >&2; exit 1 ;;
-esac
-MODEL_GATEWAY_PROTOCOL=${MODEL_GATEWAY_UPSTREAM%%://*}
-MODEL_GATEWAY_ADDRESS=${MODEL_GATEWAY_UPSTREAM#*://}
-MODEL_GATEWAY_ADDRESS=${MODEL_GATEWAY_ADDRESS%/}
-if [ "$(printf '%s' "$MODEL_GATEWAY_ADDRESS" | wc -l)" -ne 0 ] ||
-   ! printf '%s' "$MODEL_GATEWAY_ADDRESS" | grep -Eq '^([A-Za-z0-9._:-]+|\[[0-9A-Fa-f:]+\]:[0-9]+)$'; then
-  echo 'MODEL_GATEWAY_UPSTREAM must contain only a host and optional port' >&2
-  exit 1
-fi
-export MODEL_GATEWAY_PROTOCOL MODEL_GATEWAY_ADDRESS
+split() {
+  case "$2" in
+    http://*|https://*) ;;
+    *) echo "$1 must be an HTTP(S) origin" >&2; exit 1 ;;
+  esac
+  address=${2#*://}
+  address=${address%/}
+  if [ "$(printf '%s' "$address" | wc -l)" -ne 0 ] ||
+     ! printf '%s' "$address" | grep -Eq '^([A-Za-z0-9._:-]+|\[[0-9A-Fa-f:]+\]:[0-9]+)$'; then
+    echo "$1 must contain only a host and optional port" >&2
+    exit 1
+  fi
+  printf '%s %s' "${2%%://*}" "$address"
+}
+
+# Assign first: an assignment carries a failed split out under set -e; "set -- $(...)" would not.
+parts=$(split MODEL_GATEWAY_UPSTREAM "${MODEL_GATEWAY_UPSTREAM:-}")
+set -- $parts
+MODEL_GATEWAY_PROTOCOL=$1 MODEL_GATEWAY_ADDRESS=$2
+parts=$(split HARNESS_UPSTREAM "${HARNESS_UPSTREAM:-}")
+set -- $parts
+HARNESS_PROTOCOL=$1 HARNESS_ADDRESS=$2
+export MODEL_GATEWAY_PROTOCOL MODEL_GATEWAY_ADDRESS HARNESS_PROTOCOL HARNESS_ADDRESS

@@ -56,10 +56,15 @@ export function handOver(
   };
 }
 
-/** 这一轮用户说的话（几句连起来）、带的文件、要改的画布成果 */
+/** 「云端派送」的那一轮，交给 AI 的话后面接的一句（做法在技能 cloud 里） */
+export const CLOUD_NOTE =
+  '（这件事用户选了「云端派送」：重活放到租来的云端机器上做，用 oasis-tool cloud，按这件事挑大小，做法见技能 cloud。）';
+
+/** 这一轮用户说的话（几句连起来）、带的文件、要改的画布成果，有没有派到云端 */
 export function gather(messages: { content: string; data: Record<string, unknown> }[]) {
   return {
     text: messages.map((m) => m.content).join('\n\n'),
+    cloud: messages.some((m) => m.data.cloud === true),
     attachments: messages.flatMap(
       (m) => (m.data as { attachments?: MessageAttachment[] }).attachments ?? [],
     ),

@@ -351,7 +351,7 @@ describe('群页里的 AI', () => {
     });
     const doing = group({
       ais: [{ key: 'claude', role: '', runId: run, startedAt: at, callers: [me] }],
-      messages: [said(2, me, '我', '做一张海报', { task: true }), writing(3), task('running')],
+      messages: [said(2, me, '我', '做一张海报', { cloud: true }), writing(3), task('running')],
     });
     const state = installFakeApi({
       signedIn: true,
@@ -375,7 +375,7 @@ describe('群页里的 AI', () => {
         stream,
         group({
           messages: [
-            said(2, me, '我', '做一张海报', { task: true }),
+            said(2, me, '我', '做一张海报', { cloud: true }),
             writing(3, { status: 'complete', data: { runId: run, parts: [], stopped: true } }),
             task('stopped'),
           ],

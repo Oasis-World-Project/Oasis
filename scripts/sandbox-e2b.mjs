@@ -3,7 +3,9 @@
 // 不另写一份配方：逐条读 infra/images/harness-sandbox-base 和 harness-sandbox-3d 两份 Dockerfile 的指令，
 // 换成 E2B 的构建步骤，在 E2B 那边构建（2026-11-26 实测基础那份 26 步、5 分半，不占这台机器）。
 // 用法：pnpm sandbox:e2b [模板名]（默认 oasis-harness-sandbox；E2B 的模板名不能带 /）。
-// Key 读 services/harness/.env 的 E2B_API_KEY，不打印。
+// pnpm sandbox:e2b --machines [前缀]：「云端派送」租的云端机器，同一份配方按每档大小各建一个模板
+// （<前缀>-standard、-medium、-large，默认前缀 oasis-machine；大小照 packages/contracts/src/machine.ts），
+// 一个一个建。Key 读 services/harness/.env 的 E2B_API_KEY，不打印。
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -16,7 +18,9 @@ const { E2B_API_KEY: apiKey } = parseEnv(
   readFileSync(path.join(root, 'services/harness/.env'), 'utf8'),
 );
 if (!apiKey) throw new Error('先在 services/harness/.env 里填 E2B_API_KEY');
-const name = process.argv[2] ?? 'oasis-harness-sandbox';
+const machines = process.argv[2] === '--machines';
+const name =
+  process.argv[machines ? 3 : 2] ?? (machines ? 'oasis-machine' : 'oasis-harness-sandbox');
 if (!/^[a-z0-9][a-z0-9_-]*$/.test(name)) throw new Error('模板名只能用小写字母、数字、- 和 _');
 
 /** Dockerfile → 指令：注释行去掉（续行中间的也去掉），行尾的 \ 把下一行接上来 */
@@ -101,25 +105,38 @@ template = template
   )
   .setUser(user);
 
-const started = Date.now();
-/** 命令自己的输出太多，平时不打；出错时把最后这些行打出来 */
-const tail = [];
-const built = await Template.build(template, name, {
-  apiKey,
-  cpuCount: Number(process.env.E2B_TEMPLATE_CPUS ?? 2),
-  memoryMB: Number(process.env.E2B_TEMPLATE_MEMORY_MB ?? 4096),
-  onBuildLogs: (entry) => {
-    const text = String(entry.message);
-    tail.push(text);
-    if (tail.length > 40) tail.shift();
-    // 每一步的开头和出错的行
-    if (entry.level === 'error' || (entry.level === 'info' && !/\[std(out|err)\]/.test(text)))
-      console.log(text.slice(0, 200));
-  },
-}).catch((err) => {
-  console.error(tail.map((line) => line.slice(0, 300)).join('\n'));
-  throw err;
-});
-console.log(
-  `建好了：模板 ${name}（${built.templateId}），用了 ${Math.round((Date.now() - started) / 1000)} 秒`,
-);
+async function build(target, cpuCount, memoryMB) {
+  const started = Date.now();
+  /** 命令自己的输出太多，平时不打；出错时把最后这些行打出来 */
+  const tail = [];
+  const built = await Template.build(template, target, {
+    apiKey,
+    cpuCount,
+    memoryMB,
+    onBuildLogs: (entry) => {
+      const text = String(entry.message);
+      tail.push(text);
+      if (tail.length > 40) tail.shift();
+      // 每一步的开头和出错的行
+      if (entry.level === 'error' || (entry.level === 'info' && !/\[std(out|err)\]/.test(text)))
+        console.log(text.slice(0, 200));
+    },
+  }).catch((err) => {
+    console.error(tail.map((line) => line.slice(0, 300)).join('\n'));
+    throw err;
+  });
+  console.log(
+    `建好了：模板 ${target}（${built.templateId}，${cpuCount} 核 ${memoryMB} MB），用了 ${Math.round((Date.now() - started) / 1000)} 秒`,
+  );
+}
+
+if (machines) {
+  const { MACHINE_SIZES } = await import('../packages/contracts/src/machine.ts');
+  for (const [size, { cores, memoryMb }] of Object.entries(MACHINE_SIZES))
+    await build(`${name}-${size}`, cores, memoryMb);
+} else
+  await build(
+    name,
+    Number(process.env.E2B_TEMPLATE_CPUS ?? 2),
+    Number(process.env.E2B_TEMPLATE_MEMORY_MB ?? 4096),
+  );

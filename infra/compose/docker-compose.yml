@@ -140,6 +140,7 @@ services:
     pull_policy: build
     environment:
       MODEL_GATEWAY_UPSTREAM: ${SANDBOX_INGRESS_UPSTREAM:-http://host.docker.internal:4108}
+      HARNESS_UPSTREAM: ${SANDBOX_INGRESS_HARNESS:-http://host.docker.internal:4107}
     extra_hosts:
       - host.docker.internal:host-gateway
     networks: [default, sandbox]

@@ -42,9 +42,10 @@ export const conversations = pgTable('conversations', {
   /**
    * dm 和 AI 的私聊；group 群（一个群就是一份会话：群里的 AI 轮流在这一行开一轮）；seat 群里一个 AI（parentId
    * 指向群，只是名单：名字、负责什么、移出时间，不是会话）；direct 两个好友的私聊（两人都是成员，消息和推送用群的
-   * 那一套）；task 和 AI 的私聊派到云端的任务自己的会话（parentId 指向那段私聊，消息写进那段私聊）
+   * 那一套）。task、home 是早先的：私聊、群里派到云端的任务各自的会话，群里成员的家（parentId 指向那段对话；
+   * 2026-12-01、12-02 起不再新开，留着等删对话、解散群时清掉它们在别的服务里的东西）
    */
-  kind: text('kind', { enum: ['dm', 'group', 'seat', 'direct', 'task'] }).notNull(),
+  kind: text('kind', { enum: ['dm', 'group', 'seat', 'direct', 'task', 'home'] }).notNull(),
   ownerId: uuid('owner_id').notNull(),
   modelKey: text('model_key'),
   title: text('title').notNull(),

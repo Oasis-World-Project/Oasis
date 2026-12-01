@@ -21,6 +21,7 @@ type NewRun = Pick<
   | 'sessionId'
   | 'continueFrom'
   | 'workplace'
+  | 'cloud'
 >;
 type RunPatch = Partial<
   Pick<Run, 'status' | 'error' | 'containerId' | 'runKeyId' | 'startedAt' | 'outputs' | 'summary'>

@@ -39,6 +39,19 @@ export const harnessEnv = {
     .pipe(z.url().optional()),
   /** E2B 沙箱除了 E2B_RUN_API_URL 那台主机，还能访问的域名（逗号分隔）；别的出站一律不通 */
   E2B_ALLOW_OUT: z.string().default('registry.npmjs.org,pypi.org,files.pythonhosted.org'),
+  /**
+   * 「云端派送」租的云端机器在 E2B 上的模板名前缀：每档大小一个模板（<前缀>-standard、-medium、-large，
+   * pnpm sandbox:e2b 照沙箱镜像的配方建）。用 Docker 时机器直接用 SANDBOX_IMAGE
+   */
+  E2B_MACHINE_TEMPLATE_PREFIX: z.string().default('oasis-machine'),
+  /** 云端机器上没有命令在跑多少秒就歇下（歇着不收钱） */
+  MACHINE_IDLE_SECONDS: positiveInt.max(3600).default(60),
+  /** 云端机器多少小时没用就删掉 */
+  MACHINE_KEEP_HOURS: positiveInt.max(24 * 30).default(24),
+  /** 云端机器上一条命令最多跑多少秒（E2B 当前档位一台机器连续跑最多 1 小时） */
+  MACHINE_COMMAND_MAX_SECONDS: positiveInt.max(86_400).default(3300),
+  /** 云端机器一次冻结多少分钟的钱，开着超过它就结算这一段、再冻结 */
+  MACHINE_HOLD_MINUTES: positiveInt.max(24 * 60).default(60),
   /** 沙箱镜像（dsh 版本锁定在镜像标签里）。默认带 Blender 的 3D 版：它是基础版的超集，
    *  AI 按需要自己决定要不要建模。 */
   SANDBOX_IMAGE: z.string().default('oasis/harness-sandbox-3d:0.2.1-rc.5-blender4.3.2'),

@@ -128,11 +128,11 @@ describe('一句话下面的按钮', () => {
     expect(screen.queryByRole('button', { name: '删除' })).toBeNull();
   });
 
-  it('派到云端的最后一句：没有编辑、删除', async () => {
-    fakeChat([said('user', '做张海报', { task: true })]);
+  it('派到云端的最后一句也是私聊这份会话的一轮：能编辑、删除，下面写着「云端派送」', async () => {
+    fakeChat([said('user', '渲染一段动画', { cloud: true })]);
     await openChat();
-    await screen.findByText('做张海报');
-    expect(screen.getAllByRole('button', { name: '复制' })).toHaveLength(1);
-    expect(screen.queryByRole('button', { name: '编辑' })).toBeNull();
+    await screen.findByText('渲染一段动画');
+    expect(screen.getByText('云端派送')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '编辑' })).toBeTruthy();
   });
 });

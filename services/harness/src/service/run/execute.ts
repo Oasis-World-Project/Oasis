@@ -418,6 +418,11 @@ export function createExecution(
     },
 
     async finish(row, outcome) {
+      // 云端机器先停下这一轮没跑完的命令、歇下（歇着不收钱）、结清：这一轮算完时花费里已有它开着的时长
+      if (row.cloud)
+        await deps.machines
+          ?.release(row.conversationId, row.id)
+          .catch((err: unknown) => logger.warn({ err, runId: row.id }, '云端机器没能歇下'));
       await repo.finish(row.id, { ...outcome, finishedAt: new Date() });
       state.controlRequests.delete(row.id);
       logger.info(

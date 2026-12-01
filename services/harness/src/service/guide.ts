@@ -70,6 +70,7 @@ export async function loadSandboxFiles(root: string): Promise<SandboxFiles[]> {
       ['services/harness/sandbox/tool-api.ts', 'tool-api.ts'],
       ['services/harness/sandbox/batch.ts', 'batch.ts'],
       ['services/harness/sandbox/tool-files.ts', 'tool-files.ts'],
+      ['services/harness/sandbox/cloud.ts', 'cloud.ts'],
       ['services/harness/sandbox/oasis-op.ts', 'services/harness/sandbox/oasis-op.ts'],
       ['packages/contracts/src/ops.ts', 'packages/contracts/src/ops.ts'],
       ['packages/contracts/src/tool-args.ts', 'packages/contracts/src/tool-args.ts'],

@@ -141,7 +141,7 @@ export function TaskDialog({
   const look = aiLook(models, task.key);
   const now = useNow(task.live);
   const ai = group.ais.find((item) => item.key === task.key);
-  // 这个任务正在做的那一轮：群（私聊）这份会话的，或私聊派到云端的任务的。群主和引来它的人能停
+  // 这个任务正在做的那一轮。群主和引来它的人能停
   const run = ai && runsOf(ai).find((item) => item.runId === task.runId);
   const canStop = run !== undefined && (owner || run.callers.includes(me));
   const stop = () =>
@@ -193,11 +193,7 @@ export function TaskDialog({
             <button
               type="button"
               disabled={busy || room.sending}
-              onClick={() =>
-                void (group.kind === 'dm' && task.seat
-                  ? room.send('继续', [], { seat: task.seat })
-                  : actions.say('continue', '继续'))
-              }
+              onClick={() => void actions.say('continue', '继续')}
               className="h-9 cursor-pointer rounded-full border-0 bg-accent px-3.5 text-[12.5px] font-medium text-on-accent disabled:opacity-45"
             >
               让它继续

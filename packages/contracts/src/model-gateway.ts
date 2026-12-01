@@ -173,10 +173,17 @@ export const ComputeHoldBody = z.object({
     .positive()
     .max(24 * 3600_000),
   /**
-   * 一轮的沙箱、检查用的隔离浏览器，或 inspector 解码音视频的检查容器（调用记录里分开标识；
-   * 检查容器由调用方冻结和结算）
+   * 一轮的沙箱、检查用的隔离浏览器，inspector 解码音视频的检查容器（调用记录里分开标识；
+   * 检查容器由调用方冻结和结算），或「云端派送」租的云端机器（按核数和内存照 E2B 的价收）
    */
-  purpose: z.enum(['run', 'application-check', 'media-check']).default('run'),
+  purpose: z.enum(['run', 'application-check', 'media-check', 'machine']).default('run'),
+  /** 云端机器的内存（MB），只有 machine 用 */
+  memoryMb: z
+    .number()
+    .int()
+    .positive()
+    .max(1024 * 1024)
+    .optional(),
 });
 export type ComputeHoldBody = z.infer<typeof ComputeHoldBody>;
 
@@ -190,7 +197,16 @@ export const ComputeHold = z.object({
 export const ComputeSettleBody = z.object({
   cores: z.number().positive().max(64),
   elapsedMs: z.number().int().nonnegative(),
+  memoryMb: z
+    .number()
+    .int()
+    .positive()
+    .max(1024 * 1024)
+    .optional(),
 });
+
+/** harness 认一把临时 Key 是哪一轮的（云端机器的接口凭它） */
+export const RunKeyOwner = z.object({ runId: z.uuid() });
 export const ComputeOutcome = z.object({
   status: z.enum(['running', 'succeeded', 'failed']),
   chargedMicro: z.number().int().nonnegative().nullable(),

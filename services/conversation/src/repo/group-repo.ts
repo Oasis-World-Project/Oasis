@@ -20,7 +20,6 @@ import {
   type MessageRow,
 } from './group-rows.ts';
 import { inTransaction } from './tx.ts';
-import type { Turn } from './schema.ts';
 
 type Limits = { members: number; groups: number; messagesPerMinute: number; ais: number };
 type Cursor = { after?: number; before?: number };
@@ -144,19 +143,6 @@ export function createGroupRepo(pool: pg.Pool, limits: Limits) {
     const options = GroupOptions.parse(row.options);
     // 正在做这一轮的 AI（群里一次只有一轮：私聊是它自己，群记在 turn.key 上）
     const busy = row.turn ? (row.turn.key ?? row.model_key) : undefined;
-    // 私聊里派到云端的任务：各有自己的会话（挂在私聊下面），正在做的那些
-    const tasks = dm
-      ? (
-          await db.query<{ turn: Turn }>(
-            "select turn from conversations where parent_id=$1 and kind='task' and turn is not null order by created_at,id",
-            [row.id],
-          )
-        ).rows.map(({ turn }) => ({
-          runId: turn.runId,
-          startedAt: turn.startedAt,
-          callers: turn.callers ?? [viewer],
-        }))
-      : [];
     const place = row.workplace ?? { kind: 'cloud' as const };
     return {
       id: row.id,
@@ -185,7 +171,6 @@ export function createGroupRepo(pool: pg.Pool, limits: Limits) {
           runId: own?.runId ?? null,
           startedAt: own?.startedAt ?? null,
           callers: own ? (own.callers ?? (dm ? [viewer] : [])) : [],
-          tasks,
         };
       }),
       messages: messages.map((message) => toMessage(message, names)),
@@ -386,10 +371,15 @@ export function createGroupRepo(pool: pg.Pool, limits: Limits) {
      * 解散群之前：核对是群主，给出群这一行（由调用方停下正在做的一轮、清它在别的服务里的东西）和群里的
      * AI（连被移出的：2026-12-01 以前它们各有会话，画布里还有记在它们名下的成果）
      */
+    /** 解散前要清的：群，和挂在群下面的每一行（AI 的名单；早先的席位会话、成员的家、云端任务） */
     toPurge(userId: string, id: string) {
       return transaction(async (db) => {
         const row = await ownedByOwner(db, id, userId, '解散群');
-        return { group: row, seats: await seatsOf(db, id, true) };
+        const { rows } = await db.query<{ id: string }>(
+          'select id from conversations where parent_id=$1',
+          [id],
+        );
+        return { group: row, children: rows };
       });
     },
     destroy(userId: string, id: string) {
@@ -411,7 +401,7 @@ export function createGroupRepo(pool: pg.Pool, limits: Limits) {
       files: {
         attachments?: MessageAttachment[];
         refs?: { path: string; name: string }[];
-        task?: boolean;
+        cloud?: boolean;
         /** 让 AI 改的成果（任务卡上的「编辑」） */
         artifacts?: MessageArtifact[];
       } = {},
@@ -472,7 +462,7 @@ export function createGroupRepo(pool: pg.Pool, limits: Limits) {
                 ...(mentions.length ? { mentions } : {}),
                 ...(files.attachments?.length ? { attachments: files.attachments } : {}),
                 ...(files.refs?.length ? { refs: files.refs } : {}),
-                ...(files.task ? { task: true } : {}),
+                ...(files.cloud ? { cloud: true } : {}),
                 ...(files.artifacts?.length ? { artifacts: files.artifacts } : {}),
               },
             ],

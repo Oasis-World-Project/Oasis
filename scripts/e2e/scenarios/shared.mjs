@@ -50,7 +50,7 @@ export const workspaceExists = (sessionId) =>
 export const runsOf = (conversationId) =>
   query(
     'harness',
-    `select id, status, session_id, continue_from, error from runs where conversation_id = ${literal(conversationId)} order by created_at`,
+    `select id, status, session_id, continue_from, cloud, error from runs where conversation_id = ${literal(conversationId)} order by created_at`,
   );
 
 /** 开一个私聊、说第一句话（带上场景标记），返回对话 ID（场景结束时删掉） */

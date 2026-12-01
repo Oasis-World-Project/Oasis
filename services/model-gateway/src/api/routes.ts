@@ -15,6 +15,7 @@ import {
 } from '@oasis/contracts/model-gateway';
 import {
   fileResponseHeaders,
+  HttpError,
   parseWith,
   readActorId,
   requirePayerId,
@@ -317,6 +318,13 @@ export function registerRoutes(
     const { ttlSeconds } = parseWith(CreateRunKeyBody.pick({ ttlSeconds: true }), request.body);
     await runKeys.renew(keyId, ttlSeconds);
     return reply.code(204).send();
+  });
+  /** harness 认一把临时 Key 是哪一轮的（云端机器的接口凭它） */
+  app.post('/internal/run-keys/authenticate', async (request) => {
+    const { authorization } = parseWith(z.object({ authorization: z.string() }), request.body);
+    const { runId } = await runKeys.authenticate(authorization);
+    if (!runId) throw new HttpError(401, 'invalid_run_key', '运行凭证无效或已过期');
+    return { runId };
   });
 
   // ---- 沙箱里的 agent 用：只认 Bearer 临时 Key，付费人和归属由 Key 决定 ----

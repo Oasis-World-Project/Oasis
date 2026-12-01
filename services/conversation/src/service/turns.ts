@@ -19,7 +19,7 @@ import {
   type Message,
 } from '../repo/conversation-repo.ts';
 import type { Turn } from '../repo/schema.ts';
-import { gather, handOver, withNote } from './hand-over.ts';
+import { CLOUD_NOTE, gather, handOver, withNote } from './hand-over.ts';
 import type { SeatBrief } from './group-hearing.ts';
 import { createTaskCards } from './task-cards.ts';
 import { taskTitle } from './task-title.ts';
@@ -259,9 +259,8 @@ export function createTurns(deps: TurnDeps) {
   }
 
   /**
-   * 开一轮（调用方拿着这个对话的 message 锁）：userMessages 是这一轮用户说的话（已经存下；排着队的
-   * 挪到最后），交给 AI 的是它们连起来的文字和带的文件。返回这一轮新增的 AI 消息。
-   * 群开一轮时给 brief：做这一轮的是 brief.key 这个 AI，交给它的是 brief 里的那段话。
+   * 开一轮（拿着 message 锁）：userMessages 是这一轮用户说的话（已存下；排队的挪到最后），连起来连同文件交给 AI；
+   * 群里给 brief：这一轮由 brief.key 做，交给它 brief 里的那段话。返回这一轮新增的 AI 消息。
    */
   async function begin(
     store: ConversationRepo,
@@ -275,8 +274,9 @@ export function createTurns(deps: TurnDeps) {
     // 打开对话时备好的地方记在这个 ID 名下（见 turn-prepare）；没备过就新起一个
     const runId = (await store.takeRunId(conversation.id)) ?? randomUUID();
     const roomId = roomOf(conversation);
-    const gathered = gather(userMessages);
-    const { attachments } = gathered;
+    const { attachments, ...gathered } = gather(userMessages);
+    // 用户打开「云端派送」发的：这一轮可以租云端机器（harness 的 /run/v1/machine）
+    const cloud = brief?.cloud ?? gathered.cloud;
     const revisingIds = brief?.revising ?? gathered.revisingIds;
     const text = brief?.text ?? gathered.text;
     for (const m of userMessages) {
@@ -323,6 +323,7 @@ export function createTurns(deps: TurnDeps) {
       return [await aiMessage('failed', {}, refused(err))];
     }
     const handed = merge(brief?.files, handOver(attachments, revising, sessionId));
+    const said = cloud ? withNote(text, CLOUD_NOTE) : text;
     // 任务名：往回看这一轮之前的话（确认的任务单、答的题）；群里用叫它的那句话
     const history = brief ? [] : await store.listMessages(roomId, TITLE_HISTORY);
     const own = new Set(userMessages.map((m) => m.id));
@@ -355,8 +356,9 @@ export function createTurns(deps: TurnDeps) {
     const body: StartRunBody = {
       runId,
       ...runSettings(conversation, route, brief),
-      prompt: withNote(text, handed.note),
+      prompt: withNote(said, handed.note),
       materials: handed.materials,
+      cloud,
     };
     try {
       try {
@@ -367,7 +369,7 @@ export function createTurns(deps: TurnDeps) {
         const { continueFrom: _continueFrom, ...rest } = body;
         const fresh = merge(brief?.allFiles, handOver(attachments, revising, undefined));
         await harness.json('POST', '/internal/runs', {
-          body: { ...rest, prompt: withNote(text, fresh.note), materials: fresh.materials },
+          body: { ...rest, prompt: withNote(said, fresh.note), materials: fresh.materials },
           requestId,
           schema: RunBody,
         });

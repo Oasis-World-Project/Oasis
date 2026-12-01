@@ -114,6 +114,9 @@ export function createDockerApi(socketPath: string) {
     pauseContainer: async (id: string) => {
       await readAll(await call('POST', `/containers/${id}/pause`));
     },
+    unpauseContainer: async (id: string) => {
+      await readAll(await call('POST', `/containers/${id}/unpause`));
+    },
     inspectContainer: (id: string) =>
       json<{
         State: { Running: boolean; Paused: boolean; FinishedAt: string };

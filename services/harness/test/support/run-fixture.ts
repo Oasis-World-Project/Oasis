@@ -150,6 +150,7 @@ export const repo: RunsRepo = {
       ...run,
       conversationId: run.conversationId ?? null,
       actorId: run.actorId ?? null,
+      cloud: run.cloud ?? false,
       status: 'queued',
       error: null,
       containerId: null,

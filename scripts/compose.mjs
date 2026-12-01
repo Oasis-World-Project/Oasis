@@ -51,7 +51,12 @@ const options = {
     ...process.env,
     GIT_COMMIT: commit,
     // 全套在容器里跑时，沙箱入口代理直接转给容器里的 model-gateway（本机开发时转给宿主机）
-    ...(withServices ? { SANDBOX_INGRESS_UPSTREAM: 'http://model-gateway:4108' } : {}),
+    ...(withServices
+      ? {
+          SANDBOX_INGRESS_UPSTREAM: 'http://model-gateway:4108',
+          SANDBOX_INGRESS_HARNESS: 'http://harness:4107',
+        }
+      : {}),
   },
 };
 

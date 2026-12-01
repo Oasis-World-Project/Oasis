@@ -9,7 +9,7 @@ import { registerGroupRoutes } from '../src/api/group-routes.ts';
 import { createGroupRepo } from '../src/repo/group-repo.ts';
 import { createConfirmations } from '../src/service/confirmations.ts';
 import { createGroupPlace } from '../src/service/group-place.ts';
-import { befriend, humanGroups, NEW_GROUP } from './support/group-fixture.ts';
+import { befriend, humanGroups, NEW_GROUP, purgedRemote } from './support/group-fixture.ts';
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)('6.1 真实数据库、权限与事件连接', () => {
   const schema = 'groups_test_' + randomUUID().replaceAll('-', '');
@@ -191,7 +191,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('6.1 真实数据库、权限与
     await expect(groups.get(outsider, group.id)).rejects.toMatchObject({ statusCode: 404 });
     await groups.send(owner, group.id, 'cleanup', randomUUID(), []);
     expect((await groups.addMember(owner, group.id, member, 'r')).memberCount).toBe(2);
+    // 早先（一个群一份会话以前）成员的家、云端任务那几行：解散时一起清它们在别的服务里的东西
+    const { rows: old } = await pool.query<{ id: string }>(
+      "insert into conversations(kind,owner_id,title,model_key,parent_id) values('home',$1,'家','deepseek',$2),('task',$1,'海报','deepseek',$2) returning id",
+      [owner, group.id],
+    );
     await groups.destroy(owner, group.id, 'r');
+    expect(purgedRemote).toEqual(expect.arrayContaining([group.id, ...old.map((row) => row.id)]));
     for (const table of ['messages', 'group_members'])
       expect(
         (

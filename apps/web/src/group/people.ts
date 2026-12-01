@@ -21,11 +21,8 @@ export function aiLook(models: Map<string, ModelEntry>, key: string, fallback = 
   };
 }
 
-/** 这个 AI 现在在做的每一轮：群（私聊）这份会话的，和私聊里派到云端的任务的 */
-export const runsOf = (ai: GroupAi) => [
-  ...(ai.runId ? [{ runId: ai.runId, callers: ai.callers }] : []),
-  ...ai.tasks,
-];
+/** 这个 AI 现在在做的那一轮（群、私聊都一次只有一轮），没有就是空的 */
+export const runsOf = (ai: GroupAi) => (ai.runId ? [{ runId: ai.runId, callers: ai.callers }] : []);
 /** 这个 AI 在忙：有一轮在做 */
 export const working = (ai: GroupAi) => runsOf(ai).length > 0;
 

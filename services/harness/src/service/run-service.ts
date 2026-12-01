@@ -151,6 +151,7 @@ export function createRunService(deps: RunDeps) {
             sessionId,
             continueFrom: previous?.id ?? null,
             workplace: workplace.kind === 'device' ? workplace : null,
+            cloud: body.cloud,
           },
           { body },
         );
@@ -202,6 +203,7 @@ export function createRunService(deps: RunDeps) {
             sessionId: host.workspaceId,
             workplace: host.workplace,
           } as Run);
+      await deps.machines?.purge(conversationId);
       await repo.removeMany(rows.map((row) => row.id));
       if (rows.length)
         logger.info({ conversationId, runs: rows.length }, '对话的运行和工作目录已清理');

@@ -1,5 +1,5 @@
 // 一个群就是一份会话：群这一行自己开一轮，一次一个 AI，换了 AI 接着同一份会话；有一轮在做时没 @ 谁、@ 它的
-// 话作为插话送进去，@ 别的 AI 的排着、做完接着做；作为任务发布、编辑任务也是这份会话里的一轮；群在哪干活
+// 话作为插话送进去，@ 别的 AI 的排着、做完接着做；云端派送、编辑任务也是这份会话里的一轮；群在哪干活
 // 由群主定，谁叫 AI 都在那里做。真实数据库 + 假 harness / agent / model-gateway / canvas。
 import { randomUUID } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
@@ -150,7 +150,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的 AI：一个群一份�
       scene: 'group',
     });
     await say(owner, group.id, '预算按 60 人算', 'claude');
-    const { prompt: _prompt, materials: _materials, actorId, ...settings } = fake.starts[0]!;
+    const {
+      prompt: _prompt,
+      materials: _materials,
+      cloud: _cloud,
+      actorId,
+      ...settings
+    } = fake.starts[0]!;
     const { actorId: preparedFor, ...prepared } = fake.prepares[0]!;
     expect(prepared).toEqual(settings);
     expect([actorId, preparedFor]).toEqual([owner, member]);
@@ -280,18 +286,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的 AI：一个群一份�
     await idle(group.id);
   });
 
-  it('作为任务发布、编辑任务：都是这份会话里的一轮；有一轮在做时排着', async () => {
+  it('派到云端、编辑任务：都是这份会话里的一轮（派到云端的这一轮能租云端机器）；有一轮在做时排着', async () => {
     const group = await setup();
-    await groups.send(owner, group.id, '做一张海报', randomUUID(), [], {
+    await groups.send(owner, group.id, '渲染一段动画', randomUUID(), [], {
       attachments: [],
       refs: [],
-      task: true,
+      cloud: true,
     });
     const first = fake.starts[0]!;
-    expect(first.conversationId).toBe(group.id);
-    expect(String(first.prompt)).toContain(
-      '把一件事作为任务发到了群里，判断下来你最对口，由你先出来负责',
-    );
+    expect(first).toMatchObject({ conversationId: group.id, cloud: true });
+    expect(String(first.prompt)).toContain('把一件事派到云端做，判断下来你最对口，由你先出来负责');
+    expect(String(first.prompt)).toContain('「云端派送」：重活放到租来的云端机器上做');
     // 正在做的时候让它改海报：整句排着，这一轮做完由它接着改
     await groups.send(owner, group.id, '标题再大一点', randomUUID(), mentionsOf(['claude']), {
       attachments: [],

@@ -47,8 +47,8 @@ export function EditPanel({
   maker: string | undefined;
   /** 群里的 AI 做的：发进这个群，@ 做它的那个 AI */
   group?: { id: string; title: string; key: string } | undefined;
-  /** 私聊里的 AI 做的：发进这个私聊；seat 是派到云端的那个任务的会话（接着它改） */
-  home: { id: string; seat?: string };
+  /** 私聊里的 AI 做的：发进这个私聊 */
+  home: { id: string };
   /** 做它的 AI 正在做一轮：做完之前不能再让它改 */
   busy: boolean;
 }) {
@@ -75,7 +75,6 @@ export function EditPanel({
           content,
           attachments: [],
           artifacts: [artifact.id],
-          ...(home.seat ? { seat: home.seat } : {}),
         });
       return sendGroupMessage(
         group.id,

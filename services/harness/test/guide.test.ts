@@ -14,6 +14,7 @@ describe('给主 AI 的说明和技能', () => {
     expect(guide.skills.map((s) => s.name)).toEqual([
       '3d',
       'audio',
+      'cloud',
       'data-dashboards',
       'deep-research',
       'digital-human',
@@ -39,6 +40,7 @@ describe('给主 AI 的说明和技能', () => {
       'tool-api.ts',
       'batch.ts',
       'tool-files.ts',
+      'cloud.ts',
       'services/harness/sandbox/oasis-op.ts',
       'packages/contracts/src/ops.ts',
       'packages/contracts/src/tool-args.ts',
@@ -46,7 +48,8 @@ describe('给主 AI 的说明和技能', () => {
     const tool = files[0]!.content.toString();
     expect(tool).toContain("from './tool-files.ts'");
     expect(tool).toContain("from './tool-api.ts'");
-    expect(files[4]!.content.toString()).toContain("'../../../packages/contracts/src/ops.ts'");
+    expect(tool).toContain("from './cloud.ts'");
+    expect(files[5]!.content.toString()).toContain("'../../../packages/contracts/src/ops.ts'");
     // dsh 组合和两个插件放在 dsh 用户目录的 oasis 组合里（插件按组合目录的相对路径找，云端和电脑上一样）；
     // 不给整条路由设默认思考档（不会思考的型号会被拒绝）
     expect(dsh!.dir).toBe('/home/node/.dsh');

@@ -122,7 +122,7 @@ export function createGroupService(deps: {
   });
 
   /**
-   * 对全体 AI 说的话（@ 了全体，或作为任务发到群里又没点名）谁先出来负责：判断模型挑最对口的那个；
+   * 对全体 AI 说的话（@ 了全体，或派到云端又没点名）谁先出来负责：判断模型挑最对口的那个；
    * 挑不出来就按进群先后
    */
   async function pickLead(groupId: string): Promise<string | undefined> {
@@ -208,12 +208,12 @@ export function createGroupService(deps: {
 
     /** 解散群（真删除）：正在做的一轮取消，群这份会话、工作目录、成果、工具结果都删掉，再删群和消息 */
     async destroy(userId: string, id: string, requestId: string) {
-      const { seats: ais } = await repo.toPurge(userId, id);
+      const { children } = await repo.toPurge(userId, id);
       const group = await store.find(id);
       if (group) await deps.purge.cancelTurn(group);
       await deps.purge.remote(id, userId, requestId);
-      // 2026-12-01 以前群里的 AI 各有会话：画布里记在它们名下的成果也删掉
-      for (const ai of ais) await deps.purge.remote(ai.id, userId, requestId);
+      // 2026-12-01 以前群里的 AI、成员的家、云端任务各有会话：它们的工作目录、画布里记在它们名下的成果也删掉
+      for (const child of children) await deps.purge.remote(child.id, userId, requestId);
       await deps.files.purge(id, requestId);
       // 金库里剩下的按各人存入的比例退回各自的钱包；退不成就先不删群（钱不能丢），可以再点一次
       const { refunds } = await deps.vault.dissolve(id);
@@ -249,17 +249,17 @@ export function createGroupService(deps: {
       files: {
         attachments: string[];
         refs: string[];
-        task?: boolean;
+        cloud?: boolean;
         artifacts?: string[];
       } = {
         attachments: [],
         refs: [],
       },
     ) {
-      // 先核对是成员；引用群文件、作为任务发布、让 AI 改成果只有群里能用
+      // 先核对是成员；引用群文件、派到云端、让 AI 改成果只有群里能用（私聊发话走 dm-service）
       const room = await repo.get(userId, id, NO_MESSAGES);
       const inGroup = room.kind === 'group';
-      const task = inGroup && files.task === true;
+      const cloud = inGroup && files.cloud === true;
       if (!inGroup && (files.refs.length || files.artifacts?.length))
         throw new HttpError(400, 'file_not_found', '引用的文件已经不在群文件里');
       const uploads = await deps.files.resolve(userId, files.attachments, requestId);
@@ -268,7 +268,7 @@ export function createGroupService(deps: {
       const sent = await repo.send(userId, id, content, requestId, mentions, {
         attachments: uploads.map(toAttachment),
         refs,
-        task,
+        cloud,
         artifacts,
       });
       if (sent.seq === undefined) return seen(sent.snapshot);
@@ -276,8 +276,8 @@ export function createGroupService(deps: {
       await deps.files.uploaded(id, userId, uploads, requestId);
       if (!room.aiCount) return seen(await repo.get(userId, id, { after: sent.seq - 1 }));
       const named = mentions.some((m) => m.kind === 'ai');
-      // 对全体说的（@ 了全体，或作为任务发布又没点名）：挑一个先出来负责，记在这句话上
-      if (mentions.some((m) => m.kind === 'all') || (task && !named)) {
+      // 对全体说的（@ 了全体，或派到云端又没点名）：挑一个先出来负责，记在这句话上
+      if (mentions.some((m) => m.kind === 'all') || (cloud && !named)) {
         const lead = await pickLead(id);
         if (lead) await deps.assign?.setLead(id, sent.seq, lead);
       }
@@ -289,7 +289,7 @@ export function createGroupService(deps: {
           : groupTurns.next(locked, group, requestId);
       });
       // 没叫到哪个 AI、也没送进正在做的一轮：等群里安静一会儿，看有没有 AI 想接话
-      if (!handled && !named && !task && !artifacts.length) deps.speak.nudge(id);
+      if (!handled && !named && !cloud && !artifacts.length) deps.speak.nudge(id);
       return seen(await repo.get(userId, id, { after: sent.seq - 1 }));
     },
 
@@ -326,11 +326,7 @@ export function createGroupService(deps: {
         owner: group.ownerId === userId,
         change,
       });
-      await repo.send(userId, id, said, randomUUID(), [], {
-        attachments: [],
-        refs: [],
-        task: false,
-      });
+      await repo.send(userId, id, said, randomUUID(), []);
       deps.assign.schedule(id);
     },
 
@@ -338,14 +334,9 @@ export function createGroupService(deps: {
      * 停下正在做的一轮（已经做出来的会存下）：群这份会话的，和 AI 的私聊里是它自己的那一轮。
      * 群主（私聊的主人）和引来这一轮的人可以。
      */
-    /** 停下这一轮：群（私聊）自己的，或私聊里派到云端的一个任务的 */
     async stopRun(userId: string, id: string, runId: string) {
       const room = await repo.get(userId, id, NO_MESSAGES);
-      const own = await store.find(id);
-      const session =
-        own?.turn?.runId === runId
-          ? own
-          : (await store.tasksOf(id)).find((task) => task.turn?.runId === runId);
+      const session = await store.find(id);
       if (session?.turn?.runId !== runId) return;
       if (room.ownerId !== userId && !(session.turn.callers ?? []).includes(userId))
         throw new HttpError(403, 'stop_not_allowed', '只有群主和叫它做这件事的人可以停下');

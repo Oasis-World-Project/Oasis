@@ -1,6 +1,6 @@
 // 删掉我的最后一句（编辑也是先删）：这句话、AI 对它的回复、随它发的文件真删除，AI 的记忆退回这句话之前
-//（harness 撤回那一轮），之后接着它之前的那一轮；任务卡和成果留着。不是最后一句、派到云端的、一轮还在做、
-// 之前的记忆没存下来的删不了。
+//（harness 撤回那一轮），之后接着它之前的那一轮；任务卡和成果留着。不是最后一句、一轮还在做、
+// 之前的记忆没存下来的删不了。派到云端的也是这份会话的一轮，一样能删。
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
@@ -73,23 +73,40 @@ describe('删掉我的最后一句', () => {
     expect((await repo.find(conversation.id))?.lastRunId).toBe(second);
 
     fake.undoError = undefined;
-    await send('另外做一张海报', { task: true });
-    await expect(remove('另外做一张海报')).rejects.toMatchObject({
-      statusCode: 409,
-      code: 'not_retractable',
-    });
+    // 派到云端的也是这份会话的一轮：一样撤回
+    const cloud = await turn('渲染一段动画', '渲染好了', { cloud: true });
+    fake.undoTo = second;
+    await remove('渲染一段动画');
+    expect(fake.undone).toContain(cloud);
+    expect(said()).toEqual(['第一句', '好', '第二句', '好的']);
   });
 
-  it('云端任务说的话不算 AI 对这句话的回复：留着', async () => {
+  it('早先的云端任务（2026-12-02 前另开的会话）说的话不算 AI 对这句话的回复：留着', async () => {
     const first = await turn('第一句', '好');
-    const cloud = String((await send('做一张海报', { task: true })).messages.at(-1)?.data.runId);
-    await turn('第二句', '好的');
-    fake.events.set(cloud, [event(1, 'assistant_text', { text: '海报在做了' })]);
-    await until(() => repo.messages.find((m) => m.content === '海报在做了'));
-
+    const second = await turn('第二句', '好的');
+    // 那份会话挂在私聊下面，它说的话写在私聊里
+    const old = randomUUID();
+    const task = randomUUID();
+    repo.conversations.set(task, {
+      ...structuredClone(repo.conversations.get(conversation.id)!),
+      id: task,
+      kind: 'task',
+      parentId: conversation.id,
+      turn: null,
+      lastRunId: old,
+    });
+    await repo.insertMessage({
+      conversationId: conversation.id,
+      authorKind: 'ai',
+      authorId: 'deepseek',
+      content: '海报在做了',
+      status: 'complete',
+      kind: 'text',
+      data: { runId: old },
+    });
     fake.undoTo = first;
-    await expect(remove('做一张海报')).rejects.toMatchObject({ code: 'not_retractable' });
     await remove('第二句');
-    expect(said()).toEqual(['第一句', '好', '做一张海报', '海报在做了']);
+    expect(fake.undone).toContain(second);
+    expect(said()).toEqual(['第一句', '好', '海报在做了']);
   });
 });

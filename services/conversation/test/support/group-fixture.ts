@@ -129,6 +129,9 @@ export function fakeVault() {
   };
 }
 
+/** 解散群时清过的对话（群和挂在下面的每一行） */
+export const purgedRemote: string[] = [];
+
 export const humanGroups = (pool: pg.Pool, messagesPerMinute: number) =>
   createGroupService({
     repo: createGroupRepo(pool, { members: 3, groups: 20, messagesPerMinute, ais: 8 }),
@@ -140,7 +143,10 @@ export const humanGroups = (pool: pg.Pool, messagesPerMinute: number) =>
     profiles: fakeProfiles(),
     files: groupFiles(pool),
     speak: { nudge: () => undefined },
-    purge: { cancelTurn: async () => undefined, remote: async () => undefined },
+    purge: {
+      cancelTurn: async () => undefined,
+      remote: async (id: string) => void purgedRemote.push(id),
+    },
     vault: fakeVault(),
     logger: pino({ level: 'silent' }),
   });

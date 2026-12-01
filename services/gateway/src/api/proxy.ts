@@ -1,6 +1,7 @@
 // 只转发 /api/<服务>/v1/* → <服务>/v1/*；上游的 /health、/ready、/internal/* 从外面访问不到。
-// 另有两条给「在用户电脑上干活」：桌面版连 harness（/api/harness/v1/devices，WebSocket，照常认人），
-// 电脑上的 dsh 调模型和工具（/api/run/v1 → model-gateway /run/v1，只认这一轮的临时 Key）。
+// 另有几条给「在用户电脑上干活」：桌面版连 harness（/api/harness/v1/devices，WebSocket，照常认人），
+// 电脑上的 dsh 调模型和工具（/api/run/v1 → model-gateway /run/v1，只认这一轮的临时 Key），
+// 「云端派送」的那一轮用云端机器（/api/run/v1/machine → harness，同一把 Key；E2B 上的沙箱也走这里）。
 import httpProxy from '@fastify/http-proxy';
 import { OASIS_HEADERS } from '@oasis/contracts/common';
 import { errorBody, type ServiceApp } from '@oasis/service-kit';
@@ -94,6 +95,16 @@ export async function registerProxies(
   await proxy(
     'model-gateway',
     { upstream: config.MODEL_GATEWAY_URL, prefix: RUN_PREFIX, rewritePrefix: '/run/v1' },
+    { undici: { headersTimeout: RUN_TIMEOUT_MS, bodyTimeout: RUN_TIMEOUT_MS } },
+  );
+  // 「云端派送」的那一轮里 oasis-tool cloud 用云端机器：同一把临时 Key，由 harness 管
+  await proxy(
+    'harness',
+    {
+      upstream: config.HARNESS_URL,
+      prefix: `${RUN_PREFIX}/machine`,
+      rewritePrefix: '/run/v1/machine',
+    },
     { undici: { headersTimeout: RUN_TIMEOUT_MS, bodyTimeout: RUN_TIMEOUT_MS } },
   );
 

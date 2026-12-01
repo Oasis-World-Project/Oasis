@@ -7,6 +7,7 @@
 //   oasis-tool video.generate --prompt "…" --out out/视频.mp4   长任务：提交后自己等，等不到就给任务号
 //   oasis-tool video.generate … --wait false                    只提交、马上给任务号（几段一起交）
 //   oasis-tool wait <任务号> [<任务号> …]                        一起等，各存到交的时候写的 --out
+//   oasis-tool cloud start|put|run|wait|get|stop …              「云端派送」的那一轮用云端机器（cloud.ts）
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { createWriteStream, createReadStream } from 'node:fs';
@@ -15,6 +16,7 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import { runBatch } from './batch.ts';
+import { cloud } from './cloud.ts';
 import { confirmed, openRequest, request, say, waitSeconds } from './tool-api.ts';
 import {
   appFiles,
@@ -434,11 +436,13 @@ export async function main(argv: string[]): Promise<void> {
   const [command, ...rest] = argv;
   if (!command || command === 'help' || command === '--help') {
     say(
-      '用法：oasis-tool list | oasis-tool <工具名> --参数 值 … [--out 路径] [--wait false] | oasis-tool wait <任务号> [<任务号> …]',
+      '用法：oasis-tool list | oasis-tool <工具名> --参数 值 … [--out 路径] [--wait false] | oasis-tool wait <任务号> [<任务号> …] | oasis-tool cloud …（「云端派送」时用云端机器）',
     );
     return;
   }
   if (command === 'list') return list();
+  // 「云端派送」的那一轮用云端机器
+  if (command === 'cloud') return cloud(rest);
   if (rest.includes('--help') || rest.includes('-h')) return list(command);
   if (command === 'cancel') {
     const [id] = rest;
