@@ -133,6 +133,8 @@ export function createDeviceHub(deps: {
       else if (message.type === 'progress') run?.notify?.(message.status);
       else if (message.type === 'exit' && run) {
         connection.runs.delete(message.runId);
+        // 退出码记进 stderr：起不来时报错里看得到
+        run.stderr.write(`（dsh 退出了，退出码 ${message.code ?? '无（被结束）'}）`);
         run.stdout.end();
         run.stderr.end();
       }
@@ -191,7 +193,10 @@ export function createDeviceHub(deps: {
           stderr: new PassThrough({ encoding: 'utf8' }),
           ...(spec.notify ? { notify: spec.notify } : {}),
         };
-        connection.runs.set(spec.runId, run);
+        // 电脑上的每个 dsh 进程一个新号（不用这一轮的号）：打开对话时备好的那个和第一轮是同一个运行号，
+        // 设置变了要收掉重起时，旧进程迟到的「退出了」会被当成新进程退出（12-02 群里自己起话头就这样报错）
+        const handle = randomUUID();
+        connection.runs.set(handle, run);
         try {
           const files = await Promise.all(
             spec.files.map(async ({ dir, tar }) => ({
@@ -204,7 +209,7 @@ export function createDeviceHub(deps: {
             {
               type: 'start',
               id: randomUUID(),
-              runId: spec.runId,
+              runId: handle,
               folder,
               workspaceId: spec.workspaceId,
               env: spec.env,
@@ -214,7 +219,7 @@ export function createDeviceHub(deps: {
           );
           if (!reply.ok) throw new Error(reply.error ?? '你的电脑没能起 dsh');
         } catch (err) {
-          connection.runs.delete(spec.runId);
+          connection.runs.delete(handle);
           throw err;
         }
         let stopped = false;
@@ -222,16 +227,16 @@ export function createDeviceHub(deps: {
           if (stopped) return;
           stopped = true;
           if (connections.get(keyOf(userId, deviceId)) === connection)
-            send(connection, { type: 'stop', runId: spec.runId });
+            send(connection, { type: 'stop', runId: handle });
         };
         const sandbox: Sandbox = {
-          id: `device-${deviceId}-${spec.runId}`,
+          id: `device-${deviceId}-${handle}`,
           stdin: new Writable({
             decodeStrings: false,
             write(chunk: string | Buffer, _encoding, done) {
               if (connection.socket.readyState !== connection.socket.OPEN)
                 return done(new Error(DISCONNECTED));
-              send(connection, { type: 'stdin', runId: spec.runId, data: String(chunk) });
+              send(connection, { type: 'stdin', runId: handle, data: String(chunk) });
               done();
             },
           }),

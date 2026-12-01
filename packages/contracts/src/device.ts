@@ -20,8 +20,9 @@ const Name = z.string().regex(/^[\w-]{1,64}$/);
 /** harness → 桌面版 */
 export const HarnessMessage = z.discriminatedUnion('type', [
   /**
-   * 起 dsh：先把文件放好（dir 带 {project} 或 {home}），再按 env 起进程；起好了回 reply。runId 是起它的
-   * 这一轮，之后这个进程的输入输出都按这个号走——同一份会话后面几轮接着用它，直到 stop
+   * 起 dsh：先把文件放好（dir 带 {project} 或 {home}），再按 env 起进程；起好了回 reply。runId 是 harness
+   * 给这个进程的号（每起一个换一个，不是哪一轮的号），之后这个进程的输入输出都按这个号走——同一份会话
+   * 后面几轮接着用它，直到 stop
    */
   z.object({
     type: z.literal('start'),
