@@ -75,7 +75,7 @@ export function CardButton({
   );
 }
 
-/** 不可撤销的操作（取消任务等）点两下：先问一句再做 */
+/** 不可撤销的操作（取消任务等）点两下：点了换成「确定」「取消」（要说明的前面加一句，放不下就换行）再做 */
 export function ConfirmButton({
   label,
   question,
@@ -85,7 +85,7 @@ export function ConfirmButton({
   tone = 'text',
 }: {
   label: string;
-  question: string;
+  question?: string;
   confirmLabel: string;
   onConfirm: () => void;
   disabled?: boolean;
@@ -100,8 +100,12 @@ export function ConfirmButton({
     );
   }
   return (
-    <span role="group" aria-label={question} className="inline-flex items-center gap-1.5">
-      <span className="whitespace-nowrap text-[13px] text-ink-muted">{question}</span>
+    <span
+      role="group"
+      aria-label={question ?? label}
+      className="inline-flex flex-wrap items-center gap-1.5"
+    >
+      {question && <span className="text-[13px] text-ink-muted">{question}</span>}
       <CardButton
         tone="accent"
         onClick={() => {
@@ -113,7 +117,7 @@ export function ConfirmButton({
         {confirmLabel}
       </CardButton>
       <CardButton tone="text" onClick={() => setAsking(false)}>
-        算了
+        取消
       </CardButton>
     </span>
   );

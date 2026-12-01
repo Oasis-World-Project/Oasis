@@ -112,8 +112,7 @@ function RoomMenu({ onClose, onLeft }: { onClose: () => void; onLeft: () => void
         {owner ? (
           <ConfirmButton
             label="解散群"
-            question="删除群及全部消息？金库里剩下的按各人存入的比例退回。此操作无法恢复。"
-            confirmLabel="解散群"
+            confirmLabel="确定"
             disabled={busy}
             onConfirm={() =>
               void act(() => deleteGroup(group.id)).then((done) => {
@@ -124,8 +123,7 @@ function RoomMenu({ onClose, onLeft }: { onClose: () => void; onLeft: () => void
         ) : (
           <ConfirmButton
             label="退出群"
-            question="退出这个群？"
-            confirmLabel="退出"
+            confirmLabel="确定"
             disabled={busy}
             onConfirm={() =>
               void act(() => removeGroupMember(group.id, me)).then((done) => {
