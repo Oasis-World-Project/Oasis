@@ -51,11 +51,12 @@ else if(st.isDirectory())for(const e of fs.readdirSync(p).sort())walk(path.join(
 walk(root,'');process.stdout.write(JSON.stringify(out))`;
 
 /**
- * 命令放进它自己的进程组跑（setsid），号记在文件里：停下时整组一起结束（AI 起的子进程也不留）。
+ * 命令放进它自己的进程组跑（setsid；-w：它要另起一个进程才能自成一组时也等那个进程跑完、带回退出码），
+ * 号记在文件里：停下时整组一起结束（AI 起的子进程也不留）。
  * pidFile 在 /tmp 下，机器删了就没了。
  */
 export const wrapCommand = (command: string, pidFile: string) =>
-  `setsid bash -c ${quote(`echo $$ > ${pidFile}; cd ${MACHINE_WORKDIR} && ${command}`)}`;
+  `setsid -w bash -c ${quote(`echo $$ > ${pidFile}; cd ${MACHINE_WORKDIR} && ${command}`)}`;
 export const killCommand = (pidFile: string) =>
   `[ -f ${pidFile} ] && kill -KILL -- -$(cat ${pidFile}) 2>/dev/null; rm -f ${pidFile}; true`;
 
