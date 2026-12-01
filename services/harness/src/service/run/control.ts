@@ -55,6 +55,7 @@ export function createControl(ctx: RunContext, hosts: Hosts) {
       status: latest === 'cancel' ? 'cancelled' : 'stopped',
       error: latest === 'cancel' ? '已取消' : '已停止',
       outputs: saved.outputs?.filter((f) => !isPrivateOutput(f.path)) ?? row.outputs,
+      ...(saved.changes ? { changes: saved.changes } : {}),
       summary: row.summary,
     });
     state.controlRequests.delete(row.id);

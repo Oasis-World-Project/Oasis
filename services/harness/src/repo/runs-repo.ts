@@ -28,6 +28,7 @@ type RunPatch = Partial<
 >;
 export type RunOutcome = Pick<Run, 'status' | 'error' | 'outputs' | 'summary'> & {
   finishedAt: Date;
+  changes?: Run['changes'];
 };
 
 const UNFINISHED = ['queued', 'starting', 'running'] as const;

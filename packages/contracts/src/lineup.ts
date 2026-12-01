@@ -9,6 +9,8 @@
 export const LINEUP_CHECKED = '2026-11-30';
 
 export type Tier = 'fast' | 'balanced' | 'strong' | 'max';
+/** 档位给人看的名字（「AI 们」里、群里给 AI 的介绍里一样） */
+export const TIER_NAMES = { fast: '快速', balanced: '均衡', strong: '强力', max: '最强' } as const;
 
 /** 一个 AI 的一档：上游型号、给人看的名字、档位、每百万 token 的大概单价（美元）、量过的说明 */
 export interface ChatOption {

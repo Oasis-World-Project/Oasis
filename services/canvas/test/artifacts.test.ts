@@ -30,6 +30,22 @@ import {
 } from './artifacts-fixture.ts';
 
 describe('登记一轮做好的成果', () => {
+  it('用户电脑上项目里改了的文件：从项目里取，路径相对项目文件夹，和 out/ 里的分开存', async () => {
+    files['project:out/摊位表.xlsx'] = 'xlsx-bytes';
+    const [artifact] = await service.registerRun(
+      run(R3, [], { outputs: [{ path: 'out/摊位表.xlsx', root: 'project' }] }),
+    );
+    expect(artifact).toMatchObject({
+      path: 'out/摊位表.xlsx',
+      name: '摊位表.xlsx',
+      category: 'data',
+    });
+    expect(fetched).toContain('project:out/摊位表.xlsx');
+    expect(strFromU8(objects.objects.get(`artifacts/${S1}/project/out/摊位表.xlsx`)!.body)).toBe(
+      'xlsx-bytes',
+    );
+  });
+
   it('复制这一轮交出的文件，按任务放进同步文件夹；返回登记的成果；什么也没交出就不登记', async () => {
     const response = await app.inject({
       method: 'POST',

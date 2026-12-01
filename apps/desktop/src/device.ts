@@ -12,10 +12,12 @@ import type { DesktopDevice, DesktopProjectFolder } from '@oasis/contracts/deskt
 import { HarnessMessage, type DeviceMessage } from '@oasis/contracts/device';
 import { WebSocket } from 'ws';
 import {
+  changedFiles,
   extractTar,
   listFiles,
   packPath,
   placePath,
+  readablePath,
   resolvePlace,
   type Place,
 } from './device-files.ts';
@@ -221,13 +223,23 @@ export function createDeviceClient(deps: {
       case 'read':
         return reply(message.id, async () => {
           const place = placeOf(message.folder, message.workspaceId);
-          const data = await packPath(placePath(message.path, place));
+          const data = await packPath(readablePath(message.path, place));
           return data ? { data: data.toString('base64') } : { ok: false };
         });
       case 'list':
         return reply(message.id, async () => {
           const place = placeOf(message.folder, message.workspaceId);
           return { data: JSON.stringify(await listFiles(placePath(message.path, place))) };
+        });
+      case 'changed':
+        return reply(message.id, async () => {
+          if (!state.folders.some((chosen) => sameFolder(chosen, message.folder)))
+            throw new Error(`这个文件夹没在这台电脑的 Oasis 里选过：${message.folder}`);
+          return {
+            data: JSON.stringify(
+              await changedFiles(path.resolve(message.folder), Date.now() - message.withinMs),
+            ),
+          };
         });
       case 'exists':
         return reply(message.id, async () => ({

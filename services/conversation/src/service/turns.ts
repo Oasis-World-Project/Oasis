@@ -8,7 +8,6 @@ import { ModelRoute } from '@oasis/contracts/agent';
 import { ArtifactLookupResult } from '@oasis/contracts/canvas';
 import type { TaskFile } from '@oasis/contracts/conversation';
 import { RunBody, RunEventList, type StartRunBody } from '@oasis/contracts/harness';
-import { GENERATION_TOOLS } from '@oasis/contracts/model-gateway';
 import { HttpError, type Logger, type ServiceClient } from '@oasis/service-kit';
 import {
   accountOf,
@@ -22,6 +21,7 @@ import type { Turn } from '../repo/schema.ts';
 import { CLOUD_NOTE, gather, handOver, withNote } from './hand-over.ts';
 import type { SeatBrief } from './group-hearing.ts';
 import { createTaskCards } from './task-cards.ts';
+import { tasksNote, unfinishedTask } from './task-identity.ts';
 import { taskTitle } from './task-title.ts';
 import { createPrepare, runSettings, SESSION_GONE } from './turn-prepare.ts';
 import {
@@ -29,7 +29,6 @@ import {
   definite,
   failure,
   refused,
-  mainOf,
   segmentOf,
   settleSteps,
   terminal,
@@ -106,9 +105,9 @@ export function createTurns(deps: TurnDeps) {
     const status = run?.status ?? 'failed';
     const notices: string[] = [];
     let files: TaskFile[] = turn.files ?? [];
-    if (run?.outputs.length && status !== 'cancelled') {
+    if ((run?.outputs.length || run?.changes.length) && status !== 'cancelled') {
       try {
-        files = await cards.register(conversation, turn, run, run.outputs);
+        files = await cards.register(conversation, turn, run, cards.outputsOf(run));
       } catch (err) {
         logger.warn({ err, runId: turn.runId }, '成品登记进画布失败');
         notices.push('成品没能登记进画布，文件还在工作目录里，可以让 AI 再交一次');
@@ -143,18 +142,7 @@ export function createTurns(deps: TurnDeps) {
         },
       });
     }
-    if (turn.cardId || files.length || spend.tools.some((tool) => GENERATION_TOOLS.includes(tool)))
-      await cards.save(store, conversation, turn, {
-        runId: turn.runId,
-        ...(turn.title ? { title: turn.title } : {}),
-        status: status === 'succeeded' ? 'done' : status === 'failed' ? 'failed' : 'stopped',
-        startedAt: turn.startedAt,
-        finishedAt: run?.finishedAt ?? new Date().toISOString(),
-        spentMicro: spend.spentMicro,
-        files,
-        // 主成果：AI 收尾时自己写明的那个文件
-        ...(mainOf(said, files) ? { main: mainOf(said, files) } : {}),
-      });
+    await cards.close(store, conversation, turn, { run, status, said, files, spend });
     // 和用户的操作错开：拿到 message 锁再收尾，免得用户这时发的话两头落空
     for (let attempt = 0; ; attempt += 1) {
       try {
@@ -340,6 +328,9 @@ export function createTurns(deps: TurnDeps) {
       );
     const segment = await aiMessage('streaming', { parts: [], title });
     const startedAt = new Date().toISOString();
+    const revised = await cards.revised(store, conversation, revisingIds);
+    // 上一个任务没做完：这一轮动手了就接着算在它上面（task-identity.ts）
+    const follows = revised ? undefined : await unfinishedTask(store, conversation);
     const turn: Turn = {
       runId,
       startedAt,
@@ -347,7 +338,8 @@ export function createTurns(deps: TurnDeps) {
       cursor: -1,
       segmentId: segment.id,
       ...(brief ? { callers: brief.callers, key: brief.key } : {}),
-      ...(await cards.revised(store, conversation, revisingIds)),
+      ...revised,
+      ...(follows ? { follows } : {}),
     };
     if (!(await store.startTurn(conversation.id, turn))) {
       await store.deleteMessage(segment.id);
@@ -356,7 +348,7 @@ export function createTurns(deps: TurnDeps) {
     const body: StartRunBody = {
       runId,
       ...runSettings(conversation, route, brief),
-      prompt: withNote(said, handed.note),
+      prompt: withNote(withNote(said, handed.note), await tasksNote(store, conversation)),
       materials: handed.materials,
       cloud,
     };

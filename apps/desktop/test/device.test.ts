@@ -2,7 +2,7 @@
 // 转发输入输出、只认选过的文件夹、环境变量只收 OASIS_ 和 DSH_ 开头的、结束、断开。
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { DeviceMessage, type HarnessMessage } from '@oasis/contracts/device';
@@ -10,7 +10,14 @@ import { extract, pack } from 'tar-stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { createDeviceClient } from '../src/device.ts';
-import { extractTar, packPath, placePath, resolvePlace } from '../src/device-files.ts';
+import {
+  changedFiles,
+  extractTar,
+  packPath,
+  placePath,
+  readablePath,
+  resolvePlace,
+} from '../src/device-files.ts';
 import { nodeProblem } from '../src/dsh-runtime.ts';
 
 let root: string;
@@ -39,7 +46,7 @@ async function namesIn(data: Buffer): Promise<string[]> {
 }
 
 describe('电脑上的位置和文件', () => {
-  it('{project}、{home}、{origin} 换成实际的；平台只碰项目的 .oasis/ 和会话的家目录', () => {
+  it('{project}、{home}、{origin} 换成实际的；平台只写项目的 .oasis/ 和会话的家目录，读整个项目', () => {
     const place = {
       project: path.join(root, 'blog'),
       home: path.join(root, 'dsh', 's1'),
@@ -52,6 +59,12 @@ describe('电脑上的位置和文件', () => {
     expect(placePath('{home}/tools', place)).toBe(path.join(place.home, 'tools'));
     for (const bad of ['{project}/src', '{project}/.oasis/../secret', '{home}/../s2', '/etc'])
       expect(() => placePath(bad, place)).toThrow('平台不能碰这个位置');
+    // 读：整个项目文件夹都行（AI 改了的文件取去画布），出了项目还是不行
+    expect(readablePath('{project}/out/表.xlsx', place)).toBe(
+      path.join(place.project, 'out', '表.xlsx'),
+    );
+    for (const bad of ['{project}/../other', '{home}/../s2', '/etc'])
+      expect(() => readablePath(bad, place)).toThrow('平台不能碰这个位置');
   });
 
   it('放进来的包不能跳出目录；取回时条目以被取的名字开头', async () => {
@@ -68,6 +81,35 @@ describe('电脑上的位置和文件', () => {
     ]);
     expect(await namesIn((await packPath(path.join(dir, 'in', 'a.txt')))!)).toEqual(['a.txt']);
     expect(await packPath(path.join(dir, 'nope'))).toBeUndefined();
+  });
+
+  it('一轮里改了哪些文件：按修改时间，跳过依赖、版本库和 Oasis 自己的目录', async () => {
+    const write = async (name: string) => {
+      await mkdir(path.dirname(path.join(root, name)), { recursive: true });
+      await writeFile(path.join(root, name), name);
+    };
+    await write('旧.md');
+    const since = Date.now() + 1000;
+    for (const name of [
+      'src/app.ts',
+      'out/表.xlsx',
+      'node_modules/x/index.js',
+      '.oasis/out/a.png',
+      '.git/HEAD',
+    ])
+      await write(name);
+    for (const name of [
+      'src/app.ts',
+      'out/表.xlsx',
+      'node_modules/x/index.js',
+      '.oasis/out/a.png',
+      '.git/HEAD',
+    ])
+      await utimes(path.join(root, name), (since + 5000) / 1000, (since + 5000) / 1000);
+    expect(await changedFiles(root, since)).toEqual([
+      { path: 'out/表.xlsx', size: Buffer.byteLength('out/表.xlsx') },
+      { path: 'src/app.ts', size: Buffer.byteLength('src/app.ts') },
+    ]);
   });
 
   it('Node 版本：没装、太旧的说清楚；22.19 以上的 22 版和 24 以上能用', () => {
@@ -241,7 +283,14 @@ describe('连上 Oasis 接活', () => {
         });
         const read = await reply('r1');
         expect(await namesIn(Buffer.from(read.data!, 'base64'))).toEqual(['in/', 'in/a.txt']);
-        oasis.send({ type: 'read', id: 'r2', folder: project, workspaceId, path: '{project}/src' });
+        // 项目里的文件能读（AI 改了的取去画布），出了项目不行
+        oasis.send({
+          type: 'read',
+          id: 'r2',
+          folder: project,
+          workspaceId,
+          path: '{project}/../别处',
+        });
         expect(await reply('r2')).toMatchObject({
           ok: false,
           error: expect.stringContaining('不能碰'),

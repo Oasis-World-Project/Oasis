@@ -222,13 +222,17 @@ export const RegisterRunArtifactsBody = z.object({
   /** 任务名：这一轮第一次有成果时，用它给电脑上的文件夹起名 */
   task: z.string().trim().min(1).max(200),
   models: z.array(z.string().max(200)).max(10),
-  /** out/ 里的文件：进行中登记的没有大小和摘要（从沙箱里读）；结束时是 harness 的产出清单 */
+  /**
+   * out/ 里的文件：进行中登记的没有大小和摘要（从沙箱里读）；结束时是 harness 的产出清单。
+   * root 是 project 的：用户电脑上项目里改了的文件（路径相对项目文件夹）
+   */
   outputs: z
     .array(
       z.object({
         path: z.string().min(1).max(500),
         size: z.number().int().nonnegative().optional(),
         sha256: Sha256.optional(),
+        root: z.literal('project').optional(),
       }),
     )
     .max(2000),

@@ -137,10 +137,12 @@ export const TaskFile = z.object({
 export type TaskFile = z.infer<typeof TaskFile>;
 
 /**
- * 任务卡：调用了生图、视频、配音这类工具，或交了文件的那一轮。进行中实时更新状态、花费和登记进画布的
- * 成果（做好一个进一个），结束时写上用时、花费和全部成果。
- * 一个任务不止一轮：用户让 AI 改这个任务的成果，那一轮也算在这张卡上（runs 多一轮、revision 加一），
- * 卡回到进行中，做完成果原地换新，花费累加。
+ * 任务卡：一件有成果或明确在做的事（用户 2026-12-02 定）——这一轮交了成果、用了生图视频这类工具、列了待办、
+ * 写了或改了文件，就是一个任务；只聊天、只看了看的不是。进行中实时更新状态、花费和登记进画布的成果
+ * （做好一个进一个），结束时写上用时、花费和全部成果。
+ * 一个任务不止一轮：没做完（出错、停下、在等用户回答、待办没做完）后接着做的、做完后修改的（画布里编辑、
+ * 聊天里让它改），都算在这张卡上（runs 多一轮；修改时 revision 加一），卡回到进行中，做完原地换新，花费累加。
+ * AI 收尾时在 oasis-deliver 里写明这一轮是哪个任务，按它的。
  */
 export const TaskCard = z.object({
   /** 最近的一轮（看过程看的是它） */
@@ -165,6 +167,11 @@ export const TaskCard = z.object({
   finishedAt: z.iso.datetime().nullable(),
   spentMicro: z.number().int().nonnegative(),
   files: z.array(TaskFile),
+  /**
+   * 在用户电脑上改了、新建了项目里的哪些文件（相对项目文件夹，最多 200 个）：代码这类不进画布，只在任务里
+   * 列出来；能直接看的（文档、表格、图片、音视频、3D）同时登记进画布、在 files 里
+   */
+  changed: z.array(z.string()).max(200).optional(),
 });
 export type TaskCard = z.infer<typeof TaskCard>;
 
@@ -348,8 +355,15 @@ export type AssignBlock = z.infer<typeof AssignBlock>;
 /** ```oasis-decline 代码块：分工单里交给自己的那一项不接，写明原因 */
 export const DeclineBlock = z.object({ reason: z.string().trim().max(500).default('') });
 
-/** ```oasis-deliver 代码块：AI 收尾时写明这一轮的主成果是哪个文件（out/ 下的路径）；不显示在话里 */
-export const DeliverBlock = z.object({ main: z.string().trim().min(1).max(500) });
+/** ```oasis-deliver 代码块：AI 收尾时写明这一轮是哪个任务、主成果是哪个文件（out/ 下的路径）；不显示在话里 */
+export const DeliverBlock = z
+  .object({
+    /** 主成果：out/ 下的路径 */
+    main: z.string().trim().min(1).max(500).optional(),
+    /** 这一轮做的是哪个任务：接着做或修改的写原来的名字，新的事起的名字 */
+    task: z.string().trim().min(1).max(100).optional(),
+  })
+  .refine((block) => block.main !== undefined || block.task !== undefined);
 
 /** ```oasis-plan 代码块：大活开工前给用户看的任务单，用户确认后照着做 */
 export const PlanBlock = z.object({

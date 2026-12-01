@@ -186,6 +186,8 @@ export const RunBody = z.object({
   resumable: z.boolean().optional(),
   error: z.string().nullable(),
   outputs: z.array(RunOutputFile),
+  /** 在用户电脑上：这一轮里改了、新建了项目里的哪些文件（相对项目文件夹，不含 .oasis 等，最多 200 个） */
+  changes: z.array(RunOutputFile).default([]),
   /** AI 最后说的一段话 */
   summary: z.string().nullable(),
   createdAt: z.iso.datetime(),

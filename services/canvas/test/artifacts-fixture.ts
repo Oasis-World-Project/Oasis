@@ -43,7 +43,9 @@ export const failFiles = (times: number) => {
 };
 const harness = Fastify();
 harness.get('/internal/runs/:runId/files/*', async (request, reply) => {
-  const path = (request.params as { '*': string })['*'];
+  // 用户电脑上项目里改了的文件带 ?root=project：记成「project:路径」
+  const { root } = request.query as { root?: string };
+  const path = `${root ? `${root}:` : ''}${(request.params as { '*': string })['*']}`;
   fetched.push(path);
   if (fileFailures > 0) {
     fileFailures -= 1;

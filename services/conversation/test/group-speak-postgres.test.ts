@@ -180,7 +180,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('没人 @ 时谁接话', () => {
     );
     await speak.sweep(30_000);
     expect(fake.starts).toHaveLength(1);
-    expect(String(fake.starts[0]!.prompt)).toContain('不要自己开始做任务');
+    expect(String(fake.starts[0]!.prompt)).toContain('这一轮只说话、不动手做事');
     clock = Date.now();
   });
 });

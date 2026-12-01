@@ -156,6 +156,7 @@ export const repo: RunsRepo = {
       containerId: null,
       runKeyId: null,
       outputs: [],
+      changes: [],
       summary: null,
       sessionId: run.sessionId ?? null,
       continueFrom: run.continueFrom ?? null,

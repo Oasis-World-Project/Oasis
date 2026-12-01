@@ -5,6 +5,7 @@ import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { confirmTurn, editAssign, stopRun } from '../../api/queries.ts';
+import { ChangedFiles } from '../../chat/ChangedFiles.tsx';
 import { ConfirmationCards } from '../../chat/ConfirmationCards.tsx';
 import { ProcessBody } from '../../chat/Process.tsx';
 import { elapsedText, useNow } from '../../chat/task-status.ts';
@@ -257,6 +258,7 @@ export function TaskDialog({
               </span>
             </section>
           )}
+          {task.changed && <ChangedFiles paths={task.changed} heading="m-0 text-sm font-medium" />}
           {plan && editable && (
             <PlanActions key={`${plan.messageId}:${plan.item.id}`} plan={plan} />
           )}

@@ -31,6 +31,9 @@ export const SANDBOX_PATHS = {
   cache: '/cache',
 } as const;
 
+/** 用户电脑上的项目文件夹本身（只读：一轮里改了的文件取去画布）；云端沙箱里没有 */
+export const PROJECT_DIR = '/project';
+
 /**
  * 在用户电脑上，沙箱里的这些目录对应哪里（{project}、{home} 由桌面版换成实际的）：平台放的文件在项目里的
  * .oasis/ 下；dsh 的家目录（说明、技能、组合、会话）和 Oasis 的命令在桌面版自己的数据目录里，按会话分开。
@@ -39,6 +42,7 @@ export const DEVICE_PATHS: [sandbox: string, device: string][] = [
   [SANDBOX_PATHS.dshHome, DEVICE_ROOTS.home],
   [SANDBOX_PATHS.tools, `${DEVICE_ROOTS.home}/tools`],
   [SANDBOX_PATHS.workdir, `${DEVICE_ROOTS.project}/.oasis`],
+  [PROJECT_DIR, DEVICE_ROOTS.project],
 ];
 
 /** 给沙箱里 AI 的平台说明和技能（技能是各类活的经验，AI 需要时自己读） */

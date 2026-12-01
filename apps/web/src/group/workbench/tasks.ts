@@ -1,6 +1,6 @@
 // 工作台「任务」页签上的任务，四栏：待开始、进行中、已完成、修改中。
-// 群里 AI 动过手（有步骤）、交过文件，或在等人回答的每一轮是一条；让 AI 改一个任务的成果，那几轮算在同一条上
-// （改的时候在「修改中」，改完回「已完成」）；分工单里还没开工的每一项也是一条（在「待开始」）。
+// 有任务卡的每一件事是一条（交了文件、列了待办、写了改了文件的才有卡，只聊天的没有）；接着做、让 AI 改，
+// 那几轮算在同一条上（改的时候在「修改中」，改完回「已完成」）；分工单里还没开工的每一项也是一条（在「待开始」）。
 // 从群消息里拼出来：AI 的话（带步骤、待办）和它的任务卡（任务名、花费、交的文件、做过的每一轮）。
 import type { AssignItem, MessagePart, TaskFile, TodoItem } from '@oasis/contracts/conversation';
 import type { GroupMessage } from '@oasis/contracts/group';
@@ -35,6 +35,8 @@ export interface RoomTask {
   files: TaskFile[];
   /** 主成果的路径：AI 收尾时自己写明的；没写就没有 */
   main?: string;
+  /** 用户电脑上项目里改了的文件（相对项目）；能直接看的另外在 files 里 */
+  changed?: string[];
   spentMicro: number;
   startedAt: string;
   finishedAt: string | null;
@@ -142,29 +144,36 @@ export function tasksOf(messages: GroupMessage[]): RoomTask[] {
     const steps = parts.filter((part) => part.type === 'step');
     const newest = last !== undefined && latest.get(last.authorId) === last.id;
     const answering = last !== undefined && newest && asks(last);
-    if (!steps.length && !card && !answering) continue;
+    if (!card) continue;
     const live = texts.some((message) => message.status === 'streaming');
-    const running = live || card?.data.status === 'running';
-    const failed = last?.status === 'failed' || card?.data.status === 'failed';
-    const stopped = Boolean(last?.data.stopped) || card?.data.status === 'stopped';
+    const running = live || card.data.status === 'running';
+    const failed = last?.status === 'failed' || card.data.status === 'failed';
+    const stopped = Boolean(last?.data.stopped) || card.data.status === 'stopped';
     // 问了人还没等到回答的，这件事还没完：留在进行中
     const column: TaskColumn =
-      running || answering ? (card?.data.revision ? 'fixing' : 'doing') : 'done';
+      running || answering ? (card.data.revision ? 'fixing' : 'doing') : 'done';
     const resumable = !running && newest && (failed || stopped);
-    const asking = answering || Boolean(running && card?.data.asking);
+    const asking = answering || Boolean(running && card.data.asking);
     const todos = texts.findLast((message) => message.data.todos?.length)?.data.todos;
     const doing = steps.findLast((step) => step.status === 'running');
-    const files = card?.data.files ?? [];
-    const did = `做了 ${steps.length} 步${files.length ? `，交了 ${files.length} 个文件` : ''}`;
+    const { files } = card.data;
+    const changed = card.data.changed ?? [];
+    const did = [
+      `做了 ${steps.length} 步`,
+      files.length ? `交了 ${files.length} 个文件` : '',
+      changed.length ? `改了 ${changed.length} 个文件` : '',
+    ]
+      .filter(Boolean)
+      .join('，');
     tasks.push({
       runId,
-      key: (last ?? card)!.authorId,
-      title: card?.data.title ?? texts.find((message) => message.data.title)?.data.title ?? '任务',
+      key: (last ?? card).authorId,
+      title: card.data.title ?? texts.find((message) => message.data.title)?.data.title ?? '任务',
       column,
       note: answering
         ? '在等人回答它的问题'
         : running
-          ? card?.data.asking
+          ? card.data.asking
             ? '在等确认'
             : (doing?.label ?? '正在想…')
           : failed
@@ -184,11 +193,11 @@ export function tasksOf(messages: GroupMessage[]): RoomTask[] {
       parts,
       ...(todos ? { todos } : {}),
       files,
-      ...(card?.data.main ? { main: card.data.main } : {}),
-      spentMicro:
-        card?.data.spentMicro ?? texts.reduce((sum, m) => sum + (m.data.spentMicro ?? 0), 0),
-      startedAt: card?.data.startedAt ?? texts[0]?.createdAt ?? card!.createdAt,
-      finishedAt: running ? null : (card?.data.finishedAt ?? null),
+      ...(card.data.main ? { main: card.data.main } : {}),
+      ...(changed.length ? { changed } : {}),
+      spentMicro: card.data.spentMicro,
+      startedAt: card.data.startedAt,
+      finishedAt: running ? null : card.data.finishedAt,
       live: Boolean(running),
     });
   }

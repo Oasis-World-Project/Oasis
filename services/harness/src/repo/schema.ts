@@ -30,6 +30,8 @@ export const runs = pgTable('runs', {
   containerId: text('container_id'),
   runKeyId: uuid('run_key_id'),
   outputs: jsonb('outputs').$type<RunOutputFile[]>().notNull().default([]),
+  /** 在用户电脑上：这一轮里项目中改了、新建了的文件（相对项目文件夹） */
+  changes: jsonb('changes').$type<RunOutputFile[]>().notNull().default([]),
   summary: text('summary'),
   sessionId: text('session_id'),
   continueFrom: uuid('continue_from'),

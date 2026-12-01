@@ -124,6 +124,16 @@ export function memoryRepo(): ConversationRepo & {
       );
       return row ? structuredClone(row) : undefined;
     },
+    recentTaskCards: async (conversationId, limit) => {
+      // 在做的（没有结束时间）在前，其余按结束时间从新到旧
+      const at = (m: Message) => String(m.data.finishedAt ?? '9999');
+      return structuredClone(
+        messages
+          .filter((m) => m.conversationId === conversationId && m.kind === 'task')
+          .sort((a, b) => (at(a) < at(b) ? 1 : at(a) > at(b) ? -1 : b.seq - a.seq))
+          .slice(0, limit),
+      );
+    },
     pendingMessages: async (conversationId) =>
       structuredClone(
         messages.filter(

@@ -49,28 +49,34 @@ const NOTICES: Record<string, string> = {
 /** 生图、视频这类工具通常要多久（秒，按调用记录）：工具名和点名的型号（没点名用默认的）；不知道为 undefined */
 export type Durations = (tool: string, model: string | undefined) => number | undefined;
 
-/** AI 收尾时写明主成果的代码块（harness 给 AI 的说明里有写法）；有的模型把它写在一行里 */
+/** AI 收尾时写明这一轮是哪个任务、主成果是哪个的代码块（harness 给 AI 的说明里有写法）；有的模型写在一行里 */
 const DELIVER = /```oasis-deliver\b([\s\S]*?)```/g;
 
+/** AI 最后那段话里的 oasis-deliver 代码块；没写、写得不对都是空的 */
+export function deliverOf(said: string): { main?: string; task?: string } {
+  const body = [...said.matchAll(DELIVER)].at(-1)?.[1];
+  if (!body) return {};
+  try {
+    const parsed = DeliverBlock.safeParse(
+      JSON.parse(body.slice(body.indexOf('{'), body.lastIndexOf('}') + 1)),
+    );
+    return parsed.success ? parsed.data : {};
+  } catch {
+    return {};
+  }
+}
+
 /**
- * 这一轮的主成果：AI 最后那段话里的 oasis-deliver 代码块写的路径（out/ 下的），得是这一轮任务里的文件。
+ * 这一轮的主成果：oasis-deliver 里写的路径（out/ 下的），得是这一轮任务里的文件。
  * 没写、写得不对、对不上文件都算没有。
  */
 export function mainOf(said: string, files: Pick<TaskFile, 'path'>[]): string | undefined {
-  const body = [...said.matchAll(DELIVER)].at(-1)?.[1];
-  if (!body) return undefined;
-  let parsed;
-  try {
-    parsed = DeliverBlock.safeParse(
-      JSON.parse(body.slice(body.indexOf('{'), body.lastIndexOf('}') + 1)),
-    );
-  } catch {
-    return undefined;
-  }
-  if (!parsed.success) return undefined;
-  // 用户电脑上 out/ 是 .oasis/out/，Windows 上可能写成反斜杠
-  const path = parsed.data.main.replaceAll('\\', '/').replace(/^(\.\/)?(\.oasis\/)?(out\/)?/, '');
-  return files.find((file) => file.path === path)?.path;
+  const { main } = deliverOf(said);
+  if (!main) return undefined;
+  // 用户电脑上 out/ 是 .oasis/out/，Windows 上可能写成反斜杠；项目里改了的文件写的是项目里的路径
+  const written = main.replaceAll('\\', '/').replace(/^\.\//, '');
+  const path = written.replace(/^(\.oasis\/)?(out\/)?/, '');
+  return files.find((file) => file.path === path || file.path === written)?.path;
 }
 
 /** 工具目录（各型号通常要多久）多久重新拉一次 */
@@ -230,22 +236,34 @@ function deliveredFiles(segment: Segment, events: RunEventBody[]): string[] {
   );
 }
 
-/** 把一段事件写进这条 AI 消息（room：消息在哪个对话里），返回这段里做好的 out/ 里的文件 */
+/**
+ * 动手做了：写了、存下了文件（不只是看），或列了待办。这样的一轮是一个任务（只聊天、只看了看的不是）
+ */
+const worked = (segment: Segment) =>
+  Boolean(segment.todos?.length) ||
+  segment.parts.some(
+    (part) => part.type === 'step' && part.status === 'done' && part.files?.length,
+  );
+
+/**
+ * 把一段事件写进这条 AI 消息（room：消息在哪个对话里），返回这段里做好的 out/ 里的文件，和这条消息里
+ * 动没动手
+ */
 async function append(
   store: ConversationRepo,
   room: string,
   segmentId: string,
   events: RunEventBody[],
   durations: Durations | undefined,
-): Promise<string[]> {
+): Promise<{ files: string[]; worked: boolean }> {
   const message = events.length ? await store.findMessage(room, segmentId) : undefined;
-  if (!message) return [];
+  if (!message) return { files: [], worked: false };
   const next = applyEvents(segmentOf(message), events, durations);
   await store.updateMessage(message.id, {
     content: contentOf(next),
     data: { ...message.data, parts: next.parts, ...(next.todos ? { todos: next.todos } : {}) },
   });
-  return deliveredFiles(next, events);
+  return { files: deliveredFiles(next, events), worked: worked(next) };
 }
 
 /**
@@ -306,8 +324,10 @@ export async function writeEvents(
       let { segmentId, unheard = 0 } = turn;
       const room = roomOf(conversation);
       const delivering = [...(turn.delivering ?? [])];
-      const deliver = (paths: string[]) => {
-        for (const path of paths) if (!delivering.includes(path)) delivering.push(path);
+      let did = turn.worked === true;
+      const deliver = ({ files, worked }: { files: string[]; worked: boolean }) => {
+        for (const path of files) if (!delivering.includes(path)) delivering.push(path);
+        did ||= worked;
       };
       let pending: RunEventBody[] = [];
       for (const event of events) {
@@ -329,6 +349,7 @@ export async function writeEvents(
         segmentId,
         unheard,
         ...(delivering.length ? { delivering } : {}),
+        ...(did ? { worked: true } : {}),
       });
       return true;
     });

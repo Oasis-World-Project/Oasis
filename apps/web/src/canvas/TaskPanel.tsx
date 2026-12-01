@@ -1,5 +1,6 @@
 // 一个任务的页面里的任务框（画布上点开一个任务）：框顶是任务名、状态、开始时间、用时、花费、做它的 AI，
-// 可以看过程（在做时是看进度）、回到私聊、打包下载；框里分「成品」「素材」两排，素材小一号。
+// 可以看过程（在做时是看进度）、回到私聊、打包下载；框里分「成品」「素材」两排，素材小一号；在用户电脑上
+// 改了项目文件的，下面列着改了哪些。
 // 群里的任务（只有群主的画布里有）写着来自哪个群：看过程去群的工作台，回到群；做完的可以删掉。
 // 群解散了留下的成果：只能看、打包下载。
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,6 +9,7 @@ import { Activity, Download, MessageCircle } from 'lucide-react';
 import { ApiError } from '../api/client.ts';
 import { deleteGroupTask, dmsQuery, taskArchiveUrl, tasksQuery } from '../api/queries.ts';
 import { aiName, useModelMap } from '../api/use-model-map.ts';
+import { ChangedFiles } from '../chat/ChangedFiles.tsx';
 import { ConfirmButton, StatusTag } from '../chat/parts.tsx';
 import { elapsedText, taskStatus } from '../chat/task-status.ts';
 import { aiLook } from '../group/people.ts';
@@ -189,7 +191,8 @@ export function TaskPanel({ group, maker, now }: { group: TaskGroup; maker?: Mak
           </div>
         </div>
       )}
-      {count === 0 && (
+      {task?.changed && <ChangedFiles paths={task.changed} heading={label} />}
+      {count === 0 && !task?.changed && (
         <p className="m-0 text-[13px] text-ink-muted">
           {running ? '还在做，做好一个就放到这里。' : '这个任务没有留下成果。'}
         </p>

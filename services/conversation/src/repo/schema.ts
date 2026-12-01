@@ -20,11 +20,21 @@ export interface Turn {
   unheard?: number;
   /** 任务卡消息：这一轮用了生图、视频这类工具或交了文件才有；改一个任务的那一轮一开始就是那个任务的卡 */
   cardId?: string;
-  /** 这一轮是在改一个已有的任务：那张卡在这一轮之前的样子（名字、做过的每一轮、成果、已经花的） */
-  revises?: Pick<TaskCard, 'title' | 'spentMicro' | 'files' | 'main'> & {
+  /**
+   * 这一轮算在一个已有的任务上（修改它，或接着做没做完的）：那张卡在这一轮之前的样子（名字、做过的每一轮、
+   * 成果、已经花的）。before 是那张卡原来的全部内容（AI 收尾时说这一轮不是这个任务，就照它放回去）；
+   * continues：是程序按「上一件没做完」接上的（不是用户在画布里点了改它）
+   */
+  revises?: Pick<TaskCard, 'title' | 'spentMicro' | 'files' | 'main' | 'changed'> & {
     runs: string[];
     revision: number;
+    before?: TaskCard;
+    continues?: boolean;
   };
+  /** 这一轮动手做了（写了、存下了文件，或列了待办）：这样的一轮是一个任务 */
+  worked?: boolean;
+  /** 开这一轮时最近那个没做完的任务（卡的消息 ID）：这一轮动手了就接着算在它上面 */
+  follows?: string;
   /** 这一轮在等用户点的确认卡（跟进时从 model-gateway 拿来） */
   confirmations?: Confirmation[];
   /** 做好了、还没登记进画布的文件（out/ 下，相对工作目录）：跟进时登记，做好一个进一个 */

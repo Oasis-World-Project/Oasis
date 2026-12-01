@@ -33,6 +33,10 @@ const WorkspaceFiles = z.array(
     sha256: z.string().regex(/^[0-9a-f]{64}$/),
   }),
 );
+/** 项目里改了的文件：只有路径和大小 */
+const ChangedFiles = z.array(
+  z.object({ path: z.string().min(1).max(2000), size: z.number().int().nonnegative() }),
+);
 
 type Reply = Extract<DeviceMessage, { type: 'reply' }>;
 interface DeviceRun {
@@ -272,6 +276,18 @@ export function createDeviceHub(deps: {
       async readWorkspace(workspaceId, path) {
         const connection = connections.get(keyOf(userId, deviceId));
         return connection ? read(connection, folder, workspaceId, path) : undefined;
+      },
+      async changedSince(since) {
+        // 给时长不给时刻（电脑的钟和服务器的不一定对得上），多算 2 秒的路上耽搁
+        const reply = await ask(connected(), {
+          type: 'changed',
+          id: randomUUID(),
+          folder,
+          withinMs: Math.max(0, Date.now() - since.getTime()) + 2000,
+        });
+        if (!reply.ok || !reply.data)
+          throw new HttpError(502, 'device_failed', reply.error ?? '你的电脑没能列出改了的文件');
+        return ChangedFiles.parse(JSON.parse(reply.data));
       },
       async listWorkspace(workspaceId, path) {
         const reply = await ask(connected(), {

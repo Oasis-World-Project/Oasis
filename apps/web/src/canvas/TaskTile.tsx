@@ -39,7 +39,13 @@ export function TaskTile({ group, maker, now }: { group: TaskGroup; maker?: Make
         {covers.length === 0 && (
           <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-ink-muted">
             <FolderOpen size={30} aria-hidden="true" />
-            <span className="text-xs">{running ? '还在做，做好一个就放进来' : '没有留下成果'}</span>
+            <span className="text-xs">
+              {running
+                ? '还在做，做好一个就放进来'
+                : task?.changed
+                  ? `改了 ${task.changed.length} 个项目文件`
+                  : '没有留下成果'}
+            </span>
           </span>
         )}
       </span>

@@ -161,6 +161,19 @@ export function seatBrief(
   };
 }
 
+/** 任务名里不要「@谁」（@ 写在话里，2026-12-02 起） */
+function unmentioned(text: string, roster: Roster): string {
+  const names = [
+    '全体 AI',
+    ...roster.ais.map((ai) => ai.name),
+    ...roster.members.map((m) => m.displayName),
+  ];
+  return names
+    .sort((a, b) => b.length - a.length)
+    .reduce((rest, name) => rest.replaceAll(`@${name} `, '').replaceAll(`@${name}`, ''), text)
+    .trim();
+}
+
 /**
  * 有人叫 key 这个 AI 时交给它的一轮：最后一行写明谁叫的它、怎么叫的；这些话里没有叫它的返回 undefined。
  * heard：群里的新消息，按先后；skipped：更早还有多少条没取出来。
@@ -188,7 +201,7 @@ export function calledBrief(
       heard,
       skipped,
       `轮到你了：${names} ${how}。`,
-      taskTitle([], last.content),
+      taskTitle([], unmentioned(last.content, roster) || last.content),
     ),
     callers: [...new Set(mine.map((message) => message.authorId))],
     ...(last.revising?.length ? { revising: last.revising } : {}),

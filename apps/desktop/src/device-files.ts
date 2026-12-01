@@ -7,7 +7,7 @@ import { lstat, mkdir, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { DEVICE_ROOTS } from '@oasis/contracts/device';
+import { CHANGED_MAX, CHANGED_SKIP, DEVICE_ROOTS } from '@oasis/contracts/device';
 import { extract as tarExtract, pack as tarPack } from 'tar-stream';
 
 export interface Place {
@@ -39,10 +39,18 @@ function within(root: string, target: string): boolean {
   return relative === '' || (relative.split(path.sep)[0] !== '..' && !path.isAbsolute(relative));
 }
 
-/** 平台能碰的两个地方：项目里的 .oasis/ 和这个会话的 dsh 家目录；别处一律不认 */
+/** 平台能写的两个地方：项目里的 .oasis/ 和这个会话的 dsh 家目录；别处一律不认 */
 export function placePath(value: string, place: Place): string {
   const target = path.resolve(resolvePlace(value, place));
   if (![path.join(place.project, '.oasis'), place.home].some((root) => within(root, target)))
+    throw new Error(`平台不能碰这个位置：${value}`);
+  return target;
+}
+
+/** 平台能读的地方：整个项目文件夹（一轮里 AI 改了的文件要能取去画布）和这个会话的 dsh 家目录 */
+export function readablePath(value: string, place: Place): string {
+  const target = path.resolve(resolvePlace(value, place));
+  if (![place.project, place.home].some((root) => within(root, target)))
     throw new Error(`平台不能碰这个位置：${value}`);
   return target;
 }
@@ -133,4 +141,29 @@ export async function listFiles(
   };
   await walk(target, '');
   return files;
+}
+
+/**
+ * 项目文件夹里从 since（毫秒）起改了、新建了的文件（相对项目文件夹）：跳过依赖、构建产物、版本库和 Oasis
+ * 自己的目录，不跟链接；最多 CHANGED_MAX 个，按路径排
+ */
+export async function changedFiles(
+  root: string,
+  since: number,
+): Promise<{ path: string; size: number }[]> {
+  const skip = new Set<string>(CHANGED_SKIP);
+  const found: { path: string; size: number }[] = [];
+  const walk = async (dir: string, prefix: string) => {
+    for (const name of (await readdir(dir).catch(() => [])).sort()) {
+      if (found.length >= CHANGED_MAX) return;
+      const file = path.join(dir, name);
+      const info = await lstat(file).catch(() => undefined);
+      if (info?.isDirectory()) {
+        if (!skip.has(name)) await walk(file, `${prefix}${name}/`);
+      } else if (info?.isFile() && info.mtimeMs >= since)
+        found.push({ path: prefix + name, size: info.size });
+    }
+  };
+  await walk(root, '');
+  return found;
 }

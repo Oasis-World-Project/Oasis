@@ -22,7 +22,7 @@ const START_AFTER_MS = 180_000;
 const CHIME =
   '没人 @ 你。你看了群里这些话，自己想接一句：回答、补充、不同意都可以，话不用多；没叫你做的事不做。';
 const START =
-  '群里安静了一阵，没人 @ 你。你想起个话头就说一句（闲聊、问问进展、提个想法都行），简短；不要自己开始做任务。';
+  '群里安静了一阵，没人 @ 你。这是群里的闲聊时间：想起个话头就说一句（闲聊、问问进展、提个想法），这一轮只说话、不动手做事。';
 const Completion = z.looseObject({
   choices: z.array(z.looseObject({ message: z.looseObject({ content: z.string().nullable() }) })),
 });

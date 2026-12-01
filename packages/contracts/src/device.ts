@@ -16,6 +16,25 @@ export const DSH_VERSION = '0.2.1-rc.5';
 const RunId = z.uuid();
 /** 设备号、会话号：只用字母数字和 - _ */
 const Name = z.string().regex(/^[\w-]{1,64}$/);
+/** 一轮结束时最多报多少个改了的文件；扫项目时跳过的目录（依赖、构建产物、版本库、Oasis 自己的） */
+export const CHANGED_MAX = 200;
+export const CHANGED_SKIP = [
+  '.oasis',
+  '.git',
+  '.hg',
+  '.svn',
+  'node_modules',
+  '__pycache__',
+  '.venv',
+  'venv',
+  '.next',
+  '.nuxt',
+  '.turbo',
+  '.cache',
+  'target',
+  'dist',
+  'build',
+] as const;
 
 /** harness → 桌面版 */
 export const HarnessMessage = z.discriminatedUnion('type', [
@@ -63,6 +82,17 @@ export const HarnessMessage = z.discriminatedUnion('type', [
     folder: z.string().min(1).max(1000),
     workspaceId: Name,
     path: z.string().min(1).max(2000),
+  }),
+  /**
+   * 一轮结束时问：项目文件夹里最近 withinMs 毫秒内改了、新建了哪些文件（相对项目文件夹，不看 .oasis、
+   * .git、node_modules 这类目录）。给的是时长不是时刻：电脑和服务器的钟不一定对得上。
+   * 回 reply.data：JSON 数组 [{ path, size }]，最多 CHANGED_MAX 个
+   */
+  z.object({
+    type: z.literal('changed'),
+    id: z.string(),
+    folder: z.string().min(1).max(1000),
+    withinMs: z.number().int().nonnegative(),
   }),
   /** 这个会话的 dsh 记录还在不在（接着原会话做之前问） */
   z.object({ type: z.literal('exists'), id: z.string(), workspaceId: Name }),

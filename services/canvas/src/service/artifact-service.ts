@@ -99,15 +99,17 @@ export function createArtifactService(deps: {
     run: RegisterRunArtifactsBody,
     file: RunOutput,
   ): Promise<Omit<NewArtifact, 'syncPath' | 'replacesSha256'>> {
+    // root 是 project：用户电脑上项目里改了的文件（路径相对项目文件夹），和 out/ 里的分开放
+    const project = file.root === 'project';
     const response = await harness.stream(
       'GET',
-      `/internal/runs/${run.runId}/files/${file.path.split('/').map(encodeURIComponent).join('/')}`,
+      `/internal/runs/${run.runId}/files/${file.path.split('/').map(encodeURIComponent).join('/')}${project ? '?root=project' : ''}`,
       { signal: AbortSignal.timeout(deps.transferTimeoutMs ?? 600_000) },
     );
     if (!response.body) throw new Error('成果文件没有内容流');
     const contentType = contentTypeOf(file.path);
     // 键由话题和路径决定：后来的一轮改了它、重复登记时都覆盖同一个对象，不会留下孤儿
-    const objectKey = `artifacts/${run.sessionId}/${file.path}`;
+    const objectKey = `artifacts/${run.sessionId}/${project ? 'project/' : ''}${file.path}`;
     const saved = await store.putStream(objectKey, Readable.fromWeb(response.body), contentType, {
       maxBytes: deps.maxFileBytes ?? 512 * 1024 * 1024,
       ...(response.headers.get('content-length')

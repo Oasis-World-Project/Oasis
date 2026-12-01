@@ -1,6 +1,7 @@
 // 一个 AI 的设置页（照原型 AiSettings）：用哪一档、名字、性别、人格描述、其他要它记住的，存好后从下一轮起
 // 带进它的每一次私聊。技能和连接器、知识库、自己的音源、自带 Key 先把位置放上，标着「即将开放」。
 import type { AiProfile, ModelEntry, ModelTier, Thinking } from '@oasis/contracts/agent';
+import { TIER_NAMES } from '@oasis/contracts/lineup';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 import { ChevronLeft, Mic, Play, Plus, Upload } from 'lucide-react';
@@ -12,12 +13,6 @@ import { EmptyHint } from '../ui/Panel.tsx';
 
 const route = getRouteApi('/shell/ais/$key');
 
-const TIER_NAMES: Record<ModelTier, string> = {
-  fast: '快速',
-  balanced: '均衡',
-  strong: '强力',
-  max: '最强',
-};
 const VOICES = { male: '默认男声', female: '默认女声' } as const;
 /** 每百万 token 的标价：两位小数，太便宜的多留一位 */
 const usd = (price: number) => `$${price.toFixed(price > 0 && price < 0.1 ? 3 : 2)}`;

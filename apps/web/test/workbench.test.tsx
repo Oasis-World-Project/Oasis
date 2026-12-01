@@ -79,10 +79,11 @@ afterEach(() => {
 });
 
 describe('工作台上的任务是怎么从消息里拼出来的', () => {
-  it('动过手的一轮是一张卡：在做的在「进行中」，做完的在「完成」；只聊天的一轮不算', () => {
+  it('有任务卡的才是一条（交了文件、列了待办、写了改了文件）：在做的在「进行中」，做完的在「完成」；只聊天的不算', () => {
     const tasks = tasksOf([
       aiSays(1, oldRun, [{ type: 'text', text: '好' }, step('1'), step('2')]),
-      card(2, oldRun),
+      // 在用户电脑上还改了项目里的文件
+      card(2, oldRun, { changed: ['src/a.ts'] }),
       aiSays(3, uuid(9), [{ type: 'text', text: '你好呀' }]),
       aiSays(4, run, [step('1'), step('2', 'running')], {
         status: 'streaming',
@@ -96,11 +97,13 @@ describe('工作台上的任务是怎么从消息里拼出来的', () => {
           ],
         },
       }),
+      card(5, run, { title: '算预算', status: 'running', finishedAt: null, files: [] }),
     ]);
     expect(tasks.map((task) => [task.title, task.column, task.note])).toEqual([
       ['算预算', 'doing', '第 2 步'],
-      ['排发布会流程', 'done', '做了 2 步，交了 1 个文件'],
+      ['排发布会流程', 'done', '做了 2 步，交了 1 个文件，改了 1 个文件'],
     ]);
+    expect(tasks[1]!.changed).toEqual(['src/a.ts']);
     expect(tasks[0]).toMatchObject({ percent: 50, live: true });
     expect(tasks[1]!.parts).toHaveLength(3);
   });
@@ -108,16 +111,21 @@ describe('工作台上的任务是怎么从消息里拼出来的', () => {
   it('它最新的话里有没答的问卷：还在「进行中」，亮着在等人；出错了、停下了算「已完成」，还能让它继续；后面又说了话的旧任务不再能继续', () => {
     const question =
       '```oasis-questions\n{"questions":[{"id":"a","text":"抽奖放哪","options":["开头","结尾"]}]}\n```';
-    const asking = tasksOf([aiSays(1, run, [], { content: question })]);
+    // 只问了问、还没动手：不是任务
+    expect(tasksOf([aiSays(1, run, [], { content: question })])).toEqual([]);
+    const asking = tasksOf([card(1, run), aiSays(2, run, [], { content: question })]);
     expect(asking).toMatchObject([{ column: 'doing', note: '在等人回答它的问题', asking: true }]);
-    const failed = aiSays(1, oldRun, [step('1')], { status: 'failed' });
-    expect(tasksOf([failed])[0]).toMatchObject({
+    const failed = [
+      aiSays(1, oldRun, [step('1')], { status: 'failed' }),
+      card(2, oldRun, { status: 'failed', files: [] }),
+    ];
+    expect(tasksOf(failed)[0]).toMatchObject({
       column: 'done',
       note: '出错了，可以让它继续',
       resumable: true,
     });
     // 之后它又开了一轮：旧的那轮不再等人
-    const later = tasksOf([failed, aiSays(2, run, [step('1')])]);
+    const later = tasksOf([...failed, aiSays(3, run, [step('1')]), card(4, run, { files: [] })]);
     expect(later.map((task) => [task.column, task.note, task.resumable])).toEqual([
       ['done', '做了 1 步', undefined],
       ['done', '出错了', undefined],
@@ -158,6 +166,7 @@ describe('分工单在工作台和聊天里', () => {
         },
       ]),
       { ...aiSays(2, run, [step('1', 'running')], { status: 'streaming' }), authorId: 'glm' },
+      { ...card(3, run, { status: 'running', finishedAt: null }), authorId: 'glm' },
     ]);
     expect(tasks.map((task) => [task.key, task.title, task.column, task.note])).toEqual([
       ['kimi', '做海报', 'done', '没接：不会画'],
@@ -307,7 +316,11 @@ describe('工作台', () => {
     await room(
       group({
         ais: [{ key: 'claude', role: '', runId: run, startedAt: at, callers: [me] }],
-        messages: [card(2, oldRun), working],
+        messages: [
+          card(2, oldRun),
+          working,
+          card(4, run, { title: '算预算', status: 'running', finishedAt: null, files: [] }),
+        ],
       }),
     );
     // 聊天里：它开工前说的话、收成一行的过程（点开才看得到步骤）
@@ -328,8 +341,8 @@ describe('工作台', () => {
     const done = within(bench).getByRole('region', { name: '已完成' });
     await waitFor(() => expect(within(done).getAllByRole('button')).toHaveLength(1));
     const doing = within(bench).getByRole('region', { name: '进行中' });
-    fireEvent.click(within(doing).getByRole('button', { name: 'Claude：排发布会流程' }));
-    const process = screen.getByRole('dialog', { name: '排发布会流程' });
+    fireEvent.click(within(doing).getByRole('button', { name: 'Claude：算预算' }));
+    const process = screen.getByRole('dialog', { name: '算预算' });
     expect(within(process).getAllByText(/第 \d 步/)).toHaveLength(2);
     expect(within(process).getByRole('button', { name: '停下' })).toBeTruthy();
     fireEvent.click(within(process).getByRole('button', { name: '关闭' }));

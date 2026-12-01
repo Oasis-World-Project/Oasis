@@ -47,6 +47,7 @@ export function registerDevices(app: ServiceApp, devices: DeviceHub): void {
 const RunParams = z.object({ runId: z.uuid() });
 const ConversationParams = z.object({ conversationId: z.uuid() });
 const FileParams = RunParams.extend({ '*': z.string().min(1).max(500) });
+const FileQuery = z.object({ root: z.literal('project').optional() });
 const EventsQuery = z.object({
   after: z.coerce.number().int().min(-1).default(-1),
   limit: z.coerce.number().int().positive().max(1000).default(200),
@@ -80,10 +81,11 @@ export function registerRoutes(app: ServiceApp, runs: RunService): void {
     return { events: await runs.events(runId, after, limit, wait) };
   });
 
-  /** 读一个产出文件（out/ 下的相对路径）：画布登记成果时复制 */
+  /** 读一个产出文件（out/ 下的相对路径；?root=project 是用户电脑上项目里改了的）：画布登记成果时复制 */
   app.get('/internal/runs/:runId/files/*', async (request, reply) => {
     const { runId, '*': path } = parseWith(FileParams, request.params);
-    const file = await runs.fileStream(runId, path);
+    const { root } = parseWith(FileQuery, request.query);
+    const file = await runs.fileStream(runId, path, root);
     return reply.type(file.contentType).header('content-length', file.size).send(file.content);
   });
 

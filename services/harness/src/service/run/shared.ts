@@ -16,7 +16,7 @@ import type { ModelCapabilities } from '@oasis/contracts/model-gateway';
 import type { Logger, ServiceClient, StreamFile } from '@oasis/service-kit';
 import type { AgentConnection, AgentGuide, SandboxPackages } from '../../adapter/dsh.ts';
 import type { DeviceHub } from '../../executor/device.ts';
-import type { Executor, Sandbox, WorkspaceFile } from '../../executor/executor.ts';
+import type { ChangedFile, Executor, Sandbox, WorkspaceFile } from '../../executor/executor.ts';
 import type { Run, RunOutcome, RunsRepo } from '../../repo/runs-repo.ts';
 import type { Machines } from '../machines.ts';
 import type { SandboxFiles } from '../guide.ts';
@@ -119,9 +119,10 @@ export const newLiveRun = (nextSeq: number, sessionId: string): LiveRun => ({
   sessionId,
 });
 
-/** 一轮结束时 out/ 里有什么（清单；文件留在工作目录里） */
+/** 一轮结束时 out/ 里有什么（清单；文件留在工作目录里），用户电脑上还有项目里改了的文件 */
 export interface Saved {
   outputs?: WorkspaceFile[];
+  changes?: ChangedFile[];
 }
 
 /** 取消、停止、超时、服务关闭时中止运行的原因 */
@@ -136,6 +137,7 @@ export class StopRun extends Error {
 /** 存下来的产出 → 运行结局里的字段 */
 export const savedOutcome = (saved: Saved) => ({
   outputs: saved.outputs?.filter((f) => !isPrivateOutput(f.path)) ?? [],
+  ...(saved.changes ? { changes: saved.changes } : {}),
 });
 
 /** 这一轮替谁做的：他的电脑、他名下的文件 */
@@ -154,6 +156,7 @@ export function toRunBody(run: Run, resumable: boolean): RunBody {
     resumable,
     error: run.error,
     outputs: run.outputs,
+    changes: run.changes,
     summary: run.summary,
     createdAt: run.createdAt.toISOString(),
     startedAt: run.startedAt?.toISOString() ?? null,

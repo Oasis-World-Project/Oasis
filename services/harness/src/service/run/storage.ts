@@ -84,8 +84,21 @@ export function createStorage(
         .catch((err: unknown) =>
           deps.logger.warn({ runId: row.id, err }, '这一轮结束时的会话记录没存下来'),
         );
-      if (executor.listWorkspace)
-        return { outputs: await executor.listWorkspace(workspaceId, SANDBOX_PATHS.outputs) };
+      if (executor.listWorkspace) {
+        // 用户电脑上：项目里这一轮改了哪些文件（桌面版太旧、没答上来就不记）
+        const since = row.startedAt ?? (await deps.repo.get(row.id))?.startedAt;
+        const changes =
+          executor.changedSince && since
+            ? await executor.changedSince(since).catch((err: unknown) => {
+                deps.logger.warn({ runId: row.id, err }, '没问到电脑上改了哪些文件');
+                return [];
+              })
+            : undefined;
+        return {
+          outputs: await executor.listWorkspace(workspaceId, SANDBOX_PATHS.outputs),
+          ...(changes ? { changes } : {}),
+        };
+      }
       const archive = await executor.readWorkspace(workspaceId, SANDBOX_PATHS.outputs);
       return { outputs: archive ? await scanArchive(archive, deps.outputMaxBytes) : [] };
     },

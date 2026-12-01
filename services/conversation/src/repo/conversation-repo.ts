@@ -68,6 +68,8 @@ export interface ConversationRepo {
   findMessage(conversationId: string, id: string): Promise<Message | undefined>;
   /** 这段对话里交过这些成果之一的那张任务卡（最近的一张） */
   findTaskCard(conversationId: string, artifactIds: string[]): Promise<Message | undefined>;
+  /** 这段对话里最近的几张任务卡：在做的在前，其余按最后一次结束的先后 */
+  recentTaskCards(conversationId: string, limit: number): Promise<Message[]>;
   /** AI 干活时用户发来、还排着队的话（这一轮做完接着开下一轮），按发的先后 */
   pendingMessages(conversationId: string): Promise<Message[]>;
   /** 排着队的话交给 AI 时挪到最后：聊天里按交给 AI 的先后排。消息不在了返回 undefined */
@@ -308,6 +310,14 @@ export function createConversationRepo(
         .limit(1);
       return row;
     },
+
+    recentTaskCards: (conversationId, limit) =>
+      db
+        .select()
+        .from(messages)
+        .where(and(eq(messages.conversationId, conversationId), eq(messages.kind, 'task')))
+        .orderBy(sql`${messages.data}->>'finishedAt' desc nulls first`, desc(messages.seq))
+        .limit(limit),
 
     pendingMessages: (conversationId) =>
       db

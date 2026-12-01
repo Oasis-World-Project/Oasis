@@ -71,12 +71,20 @@ export interface Executor {
    * 内容不用搬过来；没有这一项的由调用方取出来扫一遍
    */
   listWorkspace?(sessionId: string, path: string): Promise<WorkspaceFile[]>;
+  /** 用户电脑上：项目文件夹里从 since 起改了、新建了的文件（相对项目文件夹）；云端没有 */
+  changedSince?(since: Date): Promise<ChangedFile[]>;
 }
 
 export interface WorkspaceFile {
   path: string;
   size: number;
   sha256: string;
+}
+
+/** 用户电脑上项目里改了的一个文件 */
+export interface ChangedFile {
+  path: string;
+  size: number;
 }
 
 const LABEL_COMPONENT = 'oasis.component=harness-sandbox';

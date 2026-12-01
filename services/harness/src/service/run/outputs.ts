@@ -3,7 +3,7 @@
 import { Readable } from 'node:stream';
 import type { RunEventBody } from '@oasis/contracts/harness';
 import { contentTypeOf, HttpError, onlyFile } from '@oasis/service-kit';
-import { SANDBOX_PATHS } from '../../adapter/dsh.ts';
+import { PROJECT_DIR, SANDBOX_PATHS } from '../../adapter/dsh.ts';
 import { isPrivateOutput, type RunContext } from './shared.ts';
 
 /** 进度页预览的文件最大多少 */
@@ -41,11 +41,14 @@ export function createOutputs(ctx: RunContext) {
 
   type Row = Awaited<ReturnType<typeof owned>>;
 
-  /** 这一轮工作目录里的一个文件，相对 /workspace；读不到（不在了、电脑没连上）返回 undefined */
-  async function workFile(row: Row, path: string, maxBytes: number) {
+  /**
+   * 这一轮工作目录里的一个文件，相对 /workspace（absolute：path 本身就是沙箱里的绝对路径）；读不到（不在了、
+   * 电脑没连上）返回 undefined
+   */
+  async function workFile(row: Row, path: string, maxBytes: number, absolute = false) {
     const live = await ctx
       .executorOf(row)
-      .readWorkspace(row.sessionId ?? row.id, `${SANDBOX_PATHS.workdir}/${path}`)
+      .readWorkspace(row.sessionId ?? row.id, absolute ? path : `${SANDBOX_PATHS.workdir}/${path}`)
       .catch(() => undefined);
     if (!live) return undefined;
     const file = await onlyFile(unstalled(live), maxBytes).catch((err: unknown) => {
@@ -56,10 +59,18 @@ export function createOutputs(ctx: RunContext) {
 
   /**
    * out/ 里的一个文件（路径相对 out/），从工作目录里现读：一轮还在做时做好一个画布就登记一个；收尾后
-   * 画布按这一轮的清单来取内容变了的
+   * 画布按这一轮的清单来取内容变了的。root 是 project：用户电脑上这一轮在项目里改了的文件（相对项目文件夹，
+   * 只认这一轮记下的那些）
    */
-  async function fileStream(id: string, path: string) {
+  async function fileStream(id: string, path: string, root?: 'project') {
     const row = await owned(id);
+    if (root === 'project') {
+      if (!row.changes.some((file) => file.path === path))
+        throw new HttpError(404, 'file_not_found', '没有这个文件');
+      const file = await workFile(row, `${PROJECT_DIR}/${path}`, FILE_MAX_BYTES, true);
+      if (!file) throw new HttpError(404, 'file_not_found', '没有这个文件');
+      return file;
+    }
     const finished = !['queued', 'starting', 'running'].includes(row.status);
     if (isPrivateOutput(path) || (finished && !row.outputs.some((file) => file.path === path)))
       throw new HttpError(404, 'file_not_found', '没有这个文件');

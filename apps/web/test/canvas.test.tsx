@@ -175,6 +175,24 @@ describe('画布', () => {
     expect(within(price).getByRole('link', { name: '看进度' })).toBeTruthy();
   });
 
+  it('在你电脑上改了项目代码的任务：没有成果，小窗口写着改了几个文件，任务页列着改了哪些', async () => {
+    const fix = '00000000-0000-4000-8000-0000000000e1';
+    const changed = ['src/login.ts', 'src/auth.ts'];
+    fakeCanvas(ARTIFACTS, [...TASKS, { ...TASKS[1], runId: fix, title: '修登录', changed }]);
+    await open('/canvas');
+    const tile = await screen.findByRole('link', { name: '打开任务 修登录' });
+    expect(tile.textContent).toContain('改了 2 个项目文件');
+    cleanup();
+    await open(`/canvas/tasks/${fix}`);
+    const panel = await screen.findByRole('region', { name: '修登录' });
+    const list = within(panel).getByRole('region', { name: '改了的文件' });
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(changed);
+  });
+
   it('群里的任务（自己是群主）：写着来自哪个群、哪个 AI 做的；看过程去群的工作台，回到群；删掉后回到画布', async () => {
     const GROUP = '00000000-0000-4000-8000-0000000000d1';
     const SEAT = '00000000-0000-4000-8000-0000000000d2';

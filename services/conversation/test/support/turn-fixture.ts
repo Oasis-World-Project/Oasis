@@ -58,6 +58,7 @@ export const run = (id: string, patch: Partial<RunBody> = {}): RunBody => ({
   resumable: true,
   error: null,
   outputs: [],
+  changes: [],
   summary: null,
   createdAt: new Date().toISOString(),
   startedAt: new Date().toISOString(),
