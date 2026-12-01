@@ -39,7 +39,7 @@ const group = (patch = {}) => ({
     { userId: me, displayName: '我', joinedAt: at },
     { userId: friend, displayName: '阿杰', joinedAt: at },
   ],
-  ais: [{ key: 'claude', role: '', runId: null, startedAt: null, callers: [], heardSeq: 0 }],
+  ais: [{ key: 'claude', role: '', runId: null, startedAt: null, callers: [] }],
   messages: [] as GroupMessage[],
   filesRev: 1,
   ...patch,
@@ -306,7 +306,7 @@ describe('工作台', () => {
     ]);
     await room(
       group({
-        ais: [{ key: 'claude', role: '', runId: run, startedAt: at, callers: [me], heardSeq: 0 }],
+        ais: [{ key: 'claude', role: '', runId: run, startedAt: at, callers: [me] }],
         messages: [card(2, oldRun), working],
       }),
     );

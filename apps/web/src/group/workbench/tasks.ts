@@ -16,7 +16,7 @@ export const TASK_COLUMNS: { id: TaskColumn; title: string }[] = [
 
 export interface RoomTask {
   runId: string;
-  /** 做它的那份会话（云端任务的、席位的）：让它继续、让它改时点名交给它；私聊家里做的没有 */
+  /** 做它的那份会话（卡上记着的：群，或私聊派到云端的任务）：私聊里让云端任务继续时点名交给它 */
   seat?: string;
   /** 哪个 AI 的 */
   key: string;

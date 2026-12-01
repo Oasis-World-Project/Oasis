@@ -151,8 +151,11 @@ export function createDeviceHub(deps: {
     });
   }
 
-  /** 这个人这台电脑、这个项目文件夹上的执行器（电脑没连上时报 409 device_offline） */
-  function executor(userId: string, workplace: DeviceWorkplace): Executor {
+  /**
+   * 这个人这台电脑、这个项目文件夹上的执行器（电脑没连上时报 409 device_offline）。
+   * others：是别人在用这个人的电脑（群里的活都在建群的人选的文件夹里做）
+   */
+  function executor(userId: string, workplace: DeviceWorkplace, others = false): Executor {
     const { deviceId, folder } = workplace;
     const connected = () => {
       const connection = connections.get(keyOf(userId, deviceId));
@@ -160,7 +163,9 @@ export function createDeviceHub(deps: {
         throw new HttpError(
           409,
           DEVICE_OFFLINE,
-          '你的电脑没连上 Oasis：在那台电脑上打开 Oasis 桌面版（登录同一个账号），再发一次',
+          others
+            ? '群的文件夹在建群的人的电脑上，那台电脑没连上 Oasis：等他打开 Oasis 桌面版再发'
+            : '你的电脑没连上 Oasis：在那台电脑上打开 Oasis 桌面版（登录同一个账号），再发一次',
         );
       return connection;
     };

@@ -7,9 +7,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createConversationRepo } from '../src/repo/conversation-repo.ts';
 import { registerGroupRoutes } from '../src/api/group-routes.ts';
 import { createGroupRepo } from '../src/repo/group-repo.ts';
-import { createGroupSessions } from '../src/repo/group-sessions.ts';
 import { createConfirmations } from '../src/service/confirmations.ts';
-import { createGroupHomes } from '../src/service/group-homes.ts';
+import { createGroupPlace } from '../src/service/group-place.ts';
 import { befriend, humanGroups, NEW_GROUP } from './support/group-fixture.ts';
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)('6.1 真实数据库、权限与事件连接', () => {
@@ -60,9 +59,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('6.1 真实数据库、权限与
     registerGroupRoutes(
       app,
       groups,
-      createGroupHomes({
+      createGroupPlace({
         repo: createGroupRepo(pool, { members: 3, groups: 20, messagesPerMinute: 30, ais: 8 }),
-        sessions: createGroupSessions(pool),
         store,
         confirmations: createConfirmations({ repo: store, modelGateway: {} as ServiceClient }),
         logger: pino({ level: 'silent' }),
@@ -104,10 +102,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('6.1 真实数据库、权限与
   });
   it('成员不能管理其他人、不能拉人、不能解散群；拉人的接口要给用户 ID', async () => {
     const group = await setup();
-    await expect(groups.remove(member, group.id, owner, 'r')).rejects.toMatchObject({
+    await expect(groups.remove(member, group.id, owner)).rejects.toMatchObject({
       statusCode: 409,
     });
-    await expect(groups.remove(member, group.id, outsider, 'r')).rejects.toMatchObject({
+    await expect(groups.remove(member, group.id, outsider)).rejects.toMatchObject({
       statusCode: 403,
     });
     await expect(groups.addMember(member, group.id, outsider, 'r')).rejects.toMatchObject({
@@ -176,7 +174,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('6.1 真实数据库、权限与
     expect(response.status).toBe(200);
     const reader = response.body!.getReader();
     expect(new TextDecoder().decode((await reader.read()).value)).toContain('snapshot');
-    await groups.remove(owner, group.id, member, 'r');
+    await groups.remove(owner, group.id, member);
     let text = '';
     const until = Date.now() + 5000;
     while (Date.now() < until) {

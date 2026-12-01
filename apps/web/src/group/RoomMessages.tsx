@@ -1,13 +1,13 @@
 // 聊天里的消息（群、好友、和 AI 的私聊同一套）。照原型 ②：每句话都有头像和名字，别人的在左、我的在右；
 // 时间分隔、话带的文件、AI 的话（气泡带它的光色；干活的过程收成一行，点开看）、任务（和工作台里是同一条）。
-// 群里 @ 了的 AI 还在忙时，话下面写着它忙完就看，可以「现在告诉它」。和 AI 的私聊里排着队还没交给它的话
+// 群里一次只有一个 AI 在做：排着等这一轮做完的话，下面写着轮到谁。和 AI 的私聊里排着队还没交给它的话
 // 不在这里（在输入框上面），开新话题的地方有一条分隔。
 import type { Mention, MessageArtifact, MessageAttachment } from '@oasis/contracts/conversation';
-import type { GroupAi, GroupMessage } from '@oasis/contracts/group';
+import type { GroupMessage, GroupSnapshot } from '@oasis/contracts/group';
 import { Link } from '@tanstack/react-router';
 import { PencilLine } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { groupAttachmentUrl, steerGroupMessage } from '../api/queries.ts';
+import { groupAttachmentUrl } from '../api/queries.ts';
 import { uploadUrl } from '../api/upload.ts';
 import { AiBody } from '../chat/AiMessage.tsx';
 import { FileChip } from '../chat/FileChip.tsx';
@@ -58,16 +58,9 @@ function Row({
   );
 }
 
-/** 我说的这句话 @ 了的 AI 里，我和它的家还在忙、没看到这句的（别人的话在别人家里，各管各的） */
-function waitingFor(message: TextMessage, ais: GroupAi[], me: string): GroupAi[] {
-  if (message.authorId !== me) return [];
-  const mentions = message.data.mentions ?? [];
-  const everyone = mentions.some((m) => m.kind === 'all');
-  const keys = new Set(mentions.flatMap((m) => (m.kind === 'ai' ? [m.key] : [])));
-  return ais.filter(
-    (ai) => (everyone || keys.has(ai.key)) && ai.runId && ai.heardSeq < message.seq,
-  );
-}
+/** 这句话排着等群这一轮做完：轮到哪几个 AI（按先后） */
+const queuedFor = (message: TextMessage, group: GroupSnapshot) =>
+  group.queue.filter((item) => item.seq === message.seq).map((item) => item.key);
 
 function Mentions({ mentions, mine }: { mentions: Mention[]; mine: boolean }) {
   const room = useRoom();
@@ -156,10 +149,11 @@ function UserMessage({
   /** 我的最后一句：能编辑、删除 */
   retractable: boolean;
 }) {
-  const { group, me, owner, models, busy, act } = useRoom();
+  const { group, me, models } = useRoom();
   const mine = message.authorId === me;
   const mentions = message.data.mentions ?? [];
-  const waiting = waitingFor(message, group.ais, me);
+  const queued = queuedFor(message, group);
+  const running = group.ais.find((ai) => ai.runId);
   // 只发了文件、没写字，也没 @ 谁：不画空气泡
   const said = message.content.length > 0 || mentions.length > 0;
   // 对全体说的话（@ 了全体，或作为任务发布）：写明挑了谁先出来负责
@@ -209,24 +203,11 @@ function UserMessage({
       {message.content.length > 0 && (
         <MessageActions text={message.content} retract={retractable ? message.id : undefined} />
       )}
-      {waiting.length > 0 && (
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-1 text-xs text-ink-muted">
-          {waiting.map((ai) => (
-            <span key={ai.key} className="flex items-center gap-1.5">
-              {aiLook(models, ai.key).name} 在忙，忙完就看
-              {(mine || owner) && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void act(() => steerGroupMessage(group.id, message.id, ai.key))}
-                  className="cursor-pointer border-0 bg-transparent p-0 text-xs font-medium text-ink underline underline-offset-4 disabled:opacity-45"
-                >
-                  现在告诉它
-                </button>
-              )}
-            </span>
-          ))}
-        </div>
+      {queued.length > 0 && (
+        <p className="m-0 px-1 text-xs text-ink-muted">
+          {running ? `${aiLook(models, running.key).name} 做完这一轮就` : '马上'}轮到{' '}
+          {queued.map((key) => aiLook(models, key).name).join('、')}
+        </p>
       )}
     </Row>
   );

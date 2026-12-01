@@ -1,5 +1,6 @@
-// 分工：对全体说的话挑一个先出来负责；AI 发分工单，没有上游的同时开工、上游交了的自动接着开；
-// 被派的 AI 可以不接；有人没接、没做成，或者都结束了，轮到发单的 AI。真实数据库 + 假 harness / agent / canvas。
+// 分工：对全体说的话挑一个先出来负责；AI 发分工单，各项是被派的 AI 在群这份会话里的一轮，一项做完下一项
+// （上游做完了才轮到）；被派的 AI 可以不接；有人没接、没做成，或者都结束了，轮到发单的 AI。
+// 真实数据库 + 假 harness / agent / canvas。
 import { randomUUID } from 'node:crypto';
 import { pino } from 'pino';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -8,7 +9,6 @@ import type { AssignEditBody } from '@oasis/contracts/group';
 import { createConversationRepo } from '../src/repo/conversation-repo.ts';
 import { createGroupRepo } from '../src/repo/group-repo.ts';
 import { createGroupSeats } from '../src/repo/group-seats.ts';
-import { createGroupSessions } from '../src/repo/group-sessions.ts';
 import { createGroupService, type GroupService } from '../src/service/group-service.ts';
 import { createPurge } from '../src/service/purge.ts';
 import { createTurns, type Turns } from '../src/service/turns.ts';
@@ -18,7 +18,7 @@ import {
   fakeVault,
   groupAssign,
   groupFiles,
-  groupTasks,
+  groupTurnsOf,
 } from './support/group-fixture.ts';
 import { scratchSchema } from './support/schema.ts';
 import { client, event, fake, harnessUrl, othersUrl, until } from './support/turn-fixture.ts';
@@ -34,7 +34,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的分工', () => {
     nudge: (id: string, force = false) => void speak.nudged.push([id, force]),
     lead: async () => speak.pick,
   };
-  let turns: Turns, groups: GroupService;
+  let turns: Turns, groups: GroupService, groupTurns: ReturnType<typeof groupTurnsOf>;
   beforeAll(async () => {
     await create();
     const harness = client('harness', harnessUrl),
@@ -43,17 +43,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的分工', () => {
       agent = client('agent', othersUrl),
       logger = pino({ level: 'silent' });
     turns = createTurns({ repo: store, agent, harness, canvas, modelGateway, logger, pollMs: 20 });
+    groupTurns = groupTurnsOf(pool, { store, turns });
     groups = createGroupService({
       repo: createGroupRepo(pool, { members: 5, groups: 20, messagesPerMinute: 60, ais: 3 }),
       seats: createGroupSeats(pool),
-      sessions: createGroupSessions(pool),
       store,
       turns,
+      groupTurns,
       agent,
       profiles: fakeProfiles(new Map([[owner, '阿杰']])),
       files: groupFiles(pool),
-      assign: groupAssign(pool, { store, turns, speak }),
-      tasks: groupTasks(pool, { store, turns }),
+      assign: groupAssign(pool, { store, turns, groupTurns, speak }),
       speak,
       purge: createPurge({ harness, modelGateway, canvas }),
       vault: fakeVault(),
@@ -85,11 +85,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的分工', () => {
       refs: [],
       task,
     });
-  /** 这个 AI 现在在做的一轮：席位的，或它名下的云端任务（分工单的一项、作为任务发布的） */
-  const runOf = async (id: string, key: string) => {
-    const ai = (await groups.get(owner, id)).ais.find((item) => item.key === key)!;
-    return ai.runId ?? ai.tasks[0]?.runId ?? null;
-  };
+  /** 这个 AI 现在在做的一轮（群里一次只有一轮） */
+  const runOf = async (id: string, key: string) =>
+    (await groups.get(owner, id)).ais.find((item) => item.key === key)!.runId;
   /** 让这个 AI 正在做的一轮说完这句话 */
   async function finish(id: string, key: string, text: string) {
     const runId = (await runOf(id, key))!;
@@ -122,7 +120,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的分工', () => {
     expect(fake.starts).toHaveLength(1);
     expect(await runOf(id, 'glm')).toBe(fake.starts[0]!.runId);
     expect(lastPrompt()).toContain(
-      '轮到你了：阿杰 把一件事作为任务发到了群里，判断下来你最对口，由你先出来负责（别的 AI 在等你说完）。',
+      '轮到你了：阿杰 把一件事作为任务发到了群里，判断下来你最对口，由你先出来负责。',
     );
     await finish(id, 'glm', '这件事我自己做完了。');
     // 收尾在它空下来之后才做：等一下
@@ -137,7 +135,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的分工', () => {
     expect(lastPrompt()).toContain('轮到你了：阿杰 @ 了你，这件事是作为任务发到群里的，由你负责。');
   });
 
-  it('分工单：没有上游的马上开工，上游交了的自动接着开；有人没接、都结束了，轮到发单的 AI', async () => {
+  it('分工单：各项在群这份会话里一项一项做，上游做完了才轮到；有人没接、都结束了，轮到发单的 AI', async () => {
     const id = await setup();
     await say(id, '做竞品 A 的分析：一份报告、一份图表', 'claude');
     const plan = block('assign', {
@@ -151,54 +149,43 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的分工', () => {
     });
     const leaderRun = await finish(id, 'claude', `资料我整理好了。\n\n${plan}\n\n报告我自己写。`);
     // 分工单是群里的一条消息：写给自己的那项不算；找不到的那项记成没做成
-    const opened = await until(async () => {
-      const found = await card(id);
-      return found?.items[0]?.status === 'running' ? found : undefined;
-    });
+    const opened = await until(async () => await card(id));
     expect(opened).toMatchObject({ runId: leaderRun, title: '竞品 A 分析', status: 'open' });
-    expect(opened.items.map((item) => [item.id, item.key, item.status, item.after])).toEqual([
-      ['1', 'glm', 'running', []],
-      ['2', 'kimi', 'waiting', ['1']],
-      ['4', '不存在', 'failed', []],
+    expect(opened.items.map((item) => [item.id, item.key, item.after])).toEqual([
+      ['1', 'glm', []],
+      ['2', 'kimi', ['1']],
+      ['4', '不存在', []],
     ]);
-    // 第 1 项马上开工，交给它的话里写着是谁的分工单、第几项；第 2 项等着
-    const first = fake.starts.find((start) => start.runId === opened.items[0]!.runId)!;
+    // 有一项没做成：先轮到发单的 AI，告诉它哪一项、为什么
+    await until(async () => (await runOf(id, 'claude')) ?? undefined);
+    expect(lastPrompt()).toContain('你发的分工单「竞品 A 分析」有进展：');
+    expect(lastPrompt()).toContain('第 4 项（不存在）：没做成——群里没有叫这个名字的 AI');
+    await finish(id, 'claude', '海报不做了。');
+    // 第 1 项开工：在群这份会话里接着做，交给它的话里写着是谁的分工单、第几项
+    await until(async () => (await runOf(id, 'glm')) ?? undefined);
+    const first = fake.starts.at(-1)!;
     expect(String(first.prompt)).toContain(
       '发了分工单「竞品 A 分析」，把第 1 项交给你：按 资料.md 做图表，存成 图表.md',
     );
     expect(String(first.prompt)).toContain('不接就只回一个 oasis-decline 代码块');
-    // 每一项是一个云端任务：有自己的会话（不是它的席位），花金库的钱
-    const { rows: sessions } = await pool.query<{ kind: string; options: { room?: string } }>(
-      'select kind,options from conversations where id=$1',
-      [first.conversationId],
+    expect(first).toMatchObject({ conversationId: id, payerId: id, scene: 'group' });
+    expect(first.continueFrom).toBeTruthy();
+    // 被派了活：它的「越聊越低」从这里重新算（开工之后记上）
+    const assigned = await until(
+      async () =>
+        (
+          await pool.query<{ options: { assignedSeq?: number } }>(
+            "select options from conversations where parent_id=$1 and kind='seat' and model_key='glm'",
+            [id],
+          )
+        ).rows[0]!.options.assignedSeq,
     );
-    expect(sessions).toMatchObject([{ kind: 'task', options: { room: 'group' } }]);
-    expect(first).toMatchObject({ payerId: id, scene: 'group' });
-    expect(first.continueFrom).toBeUndefined();
-    expect(await runOf(id, 'kimi')).toBeNull();
-    // 被派了活：它的「越聊越低」从这里重新算
-    const { rows } = await pool.query<{ options: { assignedSeq?: number } }>(
-      "select options from conversations where parent_id=$1 and kind='seat' and model_key='glm'",
-      [id],
-    );
-    expect(rows[0]!.options.assignedSeq).toBeGreaterThan(0);
-    // 有一项没做成：马上轮到发单的 AI，告诉它哪一项、为什么
-    await until(async () => (await runOf(id, 'claude')) ?? undefined);
-    expect(lastPrompt()).toContain('你发的分工单「竞品 A 分析」有进展：');
-    expect(lastPrompt()).toContain('第 4 项（不存在）：没做成——群里没有叫这个名字的 AI');
-    expect(lastPrompt()).toContain('有人没接或没做成');
-    await finish(id, 'claude', '海报不做了。');
-    // 第 1 项交了：第 2 项自动开工，话里写着它等的那一项已经交了
+    expect(assigned).toBeGreaterThan(0);
+    // 第 1 项交了：第 2 项接着开工，话里写着它等的那一项已经做完了
     await finish(id, 'glm', '图表交了。');
     await until(async () => (await runOf(id, 'kimi')) ?? undefined);
     expect(lastPrompt()).toContain('把第 2 项交给你：照图表写英文摘要');
-    expect(lastPrompt()).toContain('它要等的第 1 项已经交了');
-    // 开工后才把这一项记成在做：等它记上
-    const going = await until(async () => {
-      const found = await card(id);
-      return found?.items[1]?.status === 'running' ? found : undefined;
-    });
-    expect(going.items.map((item) => item.status)).toEqual(['done', 'running', 'failed']);
+    expect(lastPrompt()).toContain('它要等的第 1 项已经做完了');
     // 第 2 项没接：都结束了，轮到发单的 AI 收口；分工单关上
     await finish(id, 'kimi', block('decline', { reason: '我不擅长英文' }));
     await until(async () => (await runOf(id, 'claude')) ?? undefined);
@@ -219,7 +206,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的分工', () => {
     expect(fake.starts.filter((start) => String(start.prompt).includes('分工单'))).toHaveLength(4);
   });
 
-  it('上游没做成：等它的那一项不开工，结束时记成没开工；发单的 AI 在忙时等它忙完再收口', async () => {
+  it('上游没做成：等它的那一项不开工，结束时记成没开工；群正忙（有人叫了发单的 AI）时等它做完再收口', async () => {
     const id = await setup();
     await say(id, '做图表和摘要', 'claude');
     // 有的模型把整个代码块写在一行里：照样认
@@ -231,12 +218,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的分工', () => {
     }).replaceAll('\n', ' ');
     await finish(id, 'claude', `我来派： ${inline} 等你们的结果。`);
     await until(async () => (await runOf(id, 'glm')) ?? undefined);
-    // 发单的 AI 这时又被叫去做别的
+    // 发单的 AI 这时又被叫去做别的：排着
     await say(id, '顺便看看标题', 'claude');
     await finish(id, 'glm', block('decline', { reason: '没有数据' }).replaceAll('\n', ' '));
-    // 它在忙：先不打扰，分工单还开着
-    await until(async () => ((await card(id))!.items[0]!.status === 'declined' ? true : undefined));
-    expect((await card(id))!.status).toBe('open');
+    // 先做被叫的那件，分工单还开着
+    await until(async () => (await runOf(id, 'claude')) ?? undefined);
+    expect(lastPrompt()).toContain('顺便看看标题');
+    expect((await card(id))!).toMatchObject({
+      status: 'open',
+      items: [{ status: 'declined' }, {}],
+    });
     await finish(id, 'claude', '标题没问题。');
     await until(async () => ((await card(id))!.status === 'closed' ? true : undefined));
     expect(lastPrompt()).toContain('第 a 项（DeepSeek）：没接——没有数据');
@@ -244,28 +235,29 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的分工', () => {
       status: 'stopped',
       note: '上游没做成，没有开工',
     });
-    expect(await runOf(id, 'kimi')).toBeNull();
   });
+
   it('开两份服务：几处同时推进同一个群，一项只开一次工；收尾那一下没记上的一项，下一遍按它说的话补记', async () => {
     const id = await setup();
     /** 另一份服务：自己的仓库对象，连的是同一个库 */
-    const other = groupAssign(pool, { store: createConversationRepo(pool), turns, speak });
-    // 被派的 AI 正忙着别的：这一项先等着
-    await say(id, '先看看标题', 'glm');
+    const other = groupAssign(pool, {
+      store: createConversationRepo(pool),
+      turns,
+      groupTurns,
+      speak,
+    });
     await say(id, '做图表', 'claude');
-    await finish(
-      id,
-      'claude',
-      block('assign', { title: '图表', items: [{ id: 'a', to: 'glm', task: '做图表' }] }),
-    );
-    await until(async () => ((await card(id))?.items[0]?.status === 'waiting' ? true : undefined));
-    // 它忙完了：它自己收尾时会推进一次，另一份服务这时也推进两次
-    const busy = (await runOf(id, 'glm'))!;
-    fake.events.set(busy, [event(0, 'assistant_text', { text: '标题没问题。' })]);
-    Object.assign(fake.runs.get(busy)!, {
+    const leader = (await runOf(id, 'claude'))!;
+    fake.events.set(leader, [
+      event(0, 'assistant_text', {
+        text: block('assign', { title: '图表', items: [{ id: 'a', to: 'glm', task: '做图表' }] }),
+      }),
+    ]);
+    Object.assign(fake.runs.get(leader)!, {
       status: 'succeeded',
       finishedAt: new Date().toISOString(),
     });
+    // 它收尾时会推进一次，另一份服务这时也推进两次
     await Promise.all([other.sweep(), other.sweep()]);
     const going = await until(async () => {
       const found = await card(id);
@@ -275,13 +267,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的分工', () => {
     const handed = () =>
       fake.starts.filter((start) => String(start.prompt).includes('「图表」，把第 a 项交给你'));
     expect(handed()).toHaveLength(1);
-    // 收尾那一下没记上（服务正好重启）：这一项还记着在做，那个 AI 却已经不在这一轮里了
     await finish(id, 'glm', '图表交了。');
     await until(async () => ((await card(id))?.status === 'closed' ? true : undefined));
+    await finish(id, 'claude', '图表好了。');
+    // 收尾那一下没记上（服务正好重启）：这一项还记着在做，群却已经不在做那一轮了
     const message = (await groups.get(owner, id, { after: 0 })).messages.find(
       (m) => m.kind === 'assign',
     )!;
-    await finish(id, 'claude', '图表好了。');
     await pool.query('update messages set data = $2 where id = $1', [
       message.id,
       { ...going, status: 'open' },
@@ -289,11 +281,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的分工', () => {
     await other.sweep();
     const fixed = await until(async () => {
       const found = await card(id);
-      return found?.status === 'closed' ? found : undefined;
+      return found?.items[0]?.status === 'done' ? found : undefined;
     });
     expect(fixed.items[0]).toMatchObject({ status: 'done', runId: going.items[0]!.runId });
     expect(handed()).toHaveLength(1);
+    await until(async () => (await runOf(id, 'claude')) ?? undefined);
+    await finish(id, 'claude', '核对过了。');
   });
+
   it('人改分工单：改要求、改派、撤掉；正在做的先停下再改派；整份全部停下；不是群主也不是叫它的人不能改', async () => {
     const id = await setup();
     const plan = (items: unknown[]) => block('assign', { title: '竞品 A', items });
@@ -341,17 +336,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的分工', () => {
     await expect(edit({ op: 'drop', item: '2' }, member)).rejects.toMatchObject({
       code: 'assign_not_allowed',
     });
-    // 正在做的第 1 项改派：先停下原来那个 AI 的这一轮，新的 AI 开工时知道之前有人做过一部分
+    // 正在做的第 1 项改派：先停下原来那个 AI 的这一轮；它收尾后新的 AI 开工，知道之前有人做过一部分
     const stopped = (await runOf(id, 'glm'))!;
     await edit({ op: 'reassign', item: '1', key: 'kimi' });
     expect(fake.stops).toContain(stopped);
+    await finish(id, 'glm', '先停在这里。');
     await until(async () => ((await card(id))!.items[0]!.status === 'running' ? true : undefined));
     expect((await card(id))!.items[0]).toMatchObject({ key: 'kimi', from: 'glm' });
     expect(lastPrompt()).toContain('把第 1 项交给你：查价格');
-    expect(lastPrompt()).toContain('DeepSeek 之前做过一部分，它交的文件在群文件里。');
-    // 被停下的那一轮收尾时，这一项已经不算它的了
-    await finish(id, 'glm', '先停在这里。');
-    expect((await card(id))!.items[0]).toMatchObject({ key: 'kimi', status: 'running' });
+    expect(lastPrompt()).toContain('DeepSeek 之前做过一部分（在上面的会话记录里）。');
     // 撤掉第 2 项；第 1 项交了就都结束了：发单的 AI 收口时听得到哪一项是人撤掉的
     await edit({ op: 'drop', item: '2' });
     await finish(id, 'kimi', '价格查好了。');
@@ -360,7 +353,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的分工', () => {
     expect(lastPrompt()).toContain('第 2 项（DeepSeek）：人撤掉了');
     await until(async () => ((await card(id))?.status === 'closed' ? true : undefined));
     await expect(edit({ op: 'drop', item: '1' })).rejects.toMatchObject({ code: 'assign_closed' });
-    // 再发一份，两项同时在做：整份全部停下——都停下、单子关上，不再轮到发单的 AI
+    // 再发一份：第 1 项在做、第 2 项排着时整份全部停下——停下在做的、单子关上，不再轮到发单的 AI
     await finish(
       id,
       'claude',
@@ -370,17 +363,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的分工', () => {
       ]),
     );
     await until(async () =>
-      (await latestCard(id))?.items.every((item) => item.status === 'running') ? true : undefined,
+      (await latestCard(id))?.items[0]?.status === 'running' ? true : undefined,
     );
-    const running = [(await runOf(id, 'glm'))!, (await runOf(id, 'kimi'))!];
+    const running = (await runOf(id, 'glm'))!;
     await edit({ op: 'close' });
-    expect(fake.stops).toEqual(expect.arrayContaining(running));
+    expect(fake.stops).toContain(running);
     expect(await latestCard(id)).toMatchObject({
       status: 'closed',
       items: [{ status: 'dropped' }, { status: 'dropped' }],
     });
     await finish(id, 'glm', '停了。');
-    await finish(id, 'kimi', '停了。');
     expect(await runOf(id, 'claude')).toBeNull();
+    expect(await runOf(id, 'kimi')).toBeNull();
   });
 });

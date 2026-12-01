@@ -49,16 +49,23 @@ export async function registerProxies(
       replyOptions: {
         rewriteRequestHeaders: (request, headers) =>
           forwardHeaders(request, headers, Boolean(options.keepCookie)) as typeof headers,
-        // 推送连接一直开着：隔一会儿重验登录，会话无效了才断（不靠定时断开重连来验）
+        // 推送连接一直开着：隔一会儿重验登录，会话无效了才断（不靠定时断开重连来验）。只验靠登录会话
+        // 认人的连接：电脑上的 dsh 调模型（/api/run/v1）认的是这一轮的临时 Key，没有会话可验
         onResponse: (request, reply, res) => {
           const { stream, headers } = res as unknown as {
             stream: Readable;
             headers: Record<string, unknown>;
           };
-          if (String(headers['content-type'] ?? '').startsWith('text/event-stream')) {
+          if (
+            request.oasisUserId &&
+            String(headers['content-type'] ?? '').startsWith('text/event-stream')
+          ) {
             const timer = setInterval(() => {
               void stillSignedIn(request).then((ok) => {
-                if (!ok) stream.destroy();
+                if (ok) return;
+                // 两头都关：只断上游的话，中间再隔一层代理时客户端可能一直等着
+                stream.destroy();
+                reply.raw.destroy();
               });
             }, config.STREAM_RECHECK_MS);
             stream.once('close', () => clearInterval(timer));

@@ -52,7 +52,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('和 AI 的私聊当成一个房
         [dm, owner],
       )
     ).rows[0].id as string;
+    // 派到云端的一个任务也在做：有自己的会话，挂在私聊下面
+    const cloud = randomUUID();
+    await pool.query(
+      "insert into conversations(kind,owner_id,title,model_key,parent_id,turn) values('task',$1,'海报','deepseek',$2,$3)",
+      [owner, dm, { runId: cloud, startedAt: new Date().toISOString(), cursor: -1 }],
+    );
     const room = await groups.get(owner, dm);
+    expect(room.ais[0]!.tasks).toEqual([
+      { runId: cloud, startedAt: expect.any(String) as string, callers: [owner] },
+    ]);
     expect(room).toMatchObject({
       kind: 'dm',
       title: 'DeepSeek',

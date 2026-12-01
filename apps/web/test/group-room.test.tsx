@@ -1,4 +1,4 @@
-// 群页里的 AI：舞台、@ 谁谁回、AI 正在写的话原地换新、它忙着时「现在告诉它」、拉群时选光、AI 和好友。
+// 群页里的 AI：舞台、@ 谁谁回、AI 正在写的话原地换新、群在做一轮时排着的话写着轮到谁、拉群时选光、AI 和好友。
 import { createMemoryHistory } from '@tanstack/react-router';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -45,9 +45,7 @@ const group = (patch = {}) => ({
     { userId: me, displayName: '我', joinedAt: at },
     { userId: friend, displayName: '阿杰', joinedAt: at },
   ],
-  ais: [
-    { key: 'claude', role: '统筹、长文', runId: null, startedAt: null, callers: [], heardSeq: 0 },
-  ],
+  ais: [{ key: 'claude', role: '统筹、长文', runId: null, startedAt: null, callers: [] }],
   messages: [said(1, friend, '阿杰', '场地定在 B 栋天台')],
   ...patch,
 });
@@ -93,7 +91,7 @@ describe('群页里的 AI', () => {
 
   it('从「召唤谁来回答」里挑全体 AI，发出去的话带着 @；AI 正在写的话原地换新', async () => {
     const sent = group({
-      ais: [{ key: 'claude', role: '', runId: run, startedAt: at, callers: [me], heardSeq: 2 }],
+      ais: [{ key: 'claude', role: '', runId: run, startedAt: at, callers: [me] }],
       messages: [said(2, me, '我', '帮忙排个流程', { mentions: [{ kind: 'all' }] }), writing(3)],
     });
     const state = installFakeApi({
@@ -144,34 +142,39 @@ describe('群页里的 AI', () => {
     expect(screen.queryByText('流程初稿好了')).toBeNull();
   });
 
-  it('@ 的 AI 还在忙：话下面写着它忙完就看，点「现在告诉它」送进它这一轮', async () => {
-    const state = installFakeApi({
-      signedIn: true,
-      extra: (method, path) =>
-        method === 'POST' && path.endsWith('/steer')
-          ? new Response(null, { status: 204 })
-          : undefined,
+  it('群一次只有一个 AI 在做：@ 别的 AI 的话排着，下面写着谁做完这一轮就轮到它', async () => {
+    installFakeApi({ signedIn: true });
+    const waiting = said(4, friend, '阿杰', '再加一条抽奖', {
+      mentions: [{ kind: 'ai', key: 'ernie' }],
     });
-    const waiting = said(4, me, '我', '再加一条抽奖', {
-      mentions: [{ kind: 'ai', key: 'claude' }],
-    });
-    await room(
+    const stream = await room(
       group({
+        aiCount: 2,
         ais: [
-          { key: 'claude', role: '', runId: run, startedAt: at, callers: [friend], heardSeq: 2 },
+          { key: 'claude', role: '', runId: run, startedAt: at, callers: [friend] },
+          { key: 'ernie', role: '', runId: null, startedAt: null, callers: [] },
         ],
         messages: [writing(3), waiting],
+        queue: [{ key: 'ernie', seq: 4 }],
       }),
     );
-    expect(screen.getByText(/Claude 在忙，忙完就看/)).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '现在告诉它' }));
-    await waitFor(() =>
-      expect(
-        state.bodies.find((b) => b.path.endsWith(`/messages/${waiting.id}/steer`))?.body,
-      ).toEqual({
-        key: 'claude',
-      }),
+    expect(screen.getByText(/Claude 做完这一轮就轮到 文心/)).not.toBeNull();
+    // 轮到它了：不再排着
+    act(() =>
+      push(
+        stream,
+        group({
+          aiCount: 2,
+          ais: [
+            { key: 'claude', role: '', runId: null, startedAt: null, callers: [] },
+            { key: 'ernie', role: '', runId: run, startedAt: at, callers: [friend] },
+          ],
+          messages: [],
+          queue: [],
+        }),
+      ),
     );
+    expect(screen.queryByText(/轮到 文心/)).toBeNull();
   });
 
   it('拉群：挑一种光、叫上 AI，建好就进群', async () => {
@@ -329,15 +332,14 @@ describe('群页里的 AI', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
-  it('云端任务：AI 的席位空着也算在忙；点开任务按这一轮停下；让它继续时点名这个任务的会话', async () => {
-    const seat = '00000000-0000-4000-8000-000000000081';
+  it('群里的任务：点开按这一轮停下；停下后让它继续是 @ 它说一句（在群这份会话里接着做）', async () => {
     const task = (status: string, extra = {}) => ({
       ...said(4, 'claude', 'Claude', '任务进行中'),
       role: 'assistant',
       kind: 'task',
       data: {
         runId: run,
-        seat,
+        seat: id,
         title: '做一张海报',
         status,
         startedAt: at,
@@ -348,17 +350,7 @@ describe('群页里的 AI', () => {
       },
     });
     const doing = group({
-      ais: [
-        {
-          key: 'claude',
-          role: '',
-          runId: null,
-          startedAt: null,
-          callers: [],
-          heardSeq: 3,
-          tasks: [{ runId: run, startedAt: at, callers: [me] }],
-        },
-      ],
+      ais: [{ key: 'claude', role: '', runId: run, startedAt: at, callers: [me] }],
       messages: [said(2, me, '我', '做一张海报', { task: true }), writing(3), task('running')],
     });
     const state = installFakeApi({
@@ -378,7 +370,6 @@ describe('群页里的 AI', () => {
     await waitFor(() =>
       expect(state.requests).toContain(`POST /conversation/v1/groups/${id}/runs/${run}/stop`),
     );
-    // 停下了：席位和任务都空了，可以让它继续——这句话点名交给这个任务的会话
     act(() =>
       push(
         stream,
@@ -397,12 +388,13 @@ describe('群页里的 AI', () => {
       expect(state.bodies.at(-1)?.body).toMatchObject({
         content: '继续',
         mentions: [{ kind: 'ai', key: 'claude' }],
-        seat,
+        artifacts: [],
       }),
     );
+    expect(state.bodies.at(-1)?.body).not.toHaveProperty('seat');
   });
 
-  it('我在这个群的家：输入框里写着在哪干活；我叫的那一轮在等我点的确认卡就在输入框上面，点的是群的接口', async () => {
+  it('群在哪干活：群主的输入框里写着、能改；在等点的确认卡在群主输入框上面，点的是群的接口', async () => {
     const card = {
       id: '00000000-0000-4000-8000-000000000091',
       kind: 'command',
@@ -430,8 +422,6 @@ describe('群页里的 AI', () => {
             runId: run,
             startedAt: at,
             callers: [me],
-            heardSeq: 2,
-            tasks: [],
           },
         ],
         messages: [
@@ -450,5 +440,35 @@ describe('群页里的 AI', () => {
         body: { decision: 'once' },
       }),
     );
+  });
+  it('群在哪干活是群主定的：别人的输入框里写着「群主的电脑」，不能改', async () => {
+    installFakeApi({ signedIn: true });
+    await room(
+      group({
+        ownerId: friend,
+        home: {
+          workplace: {
+            kind: 'device',
+            deviceId: 'device-0001',
+            folder: 'D:\\Oasis\\发布会',
+            userId: friend,
+          },
+          permissions: { mode: 'manual' },
+        },
+      }),
+    );
+    const place = screen.getByTitle('这段对话在哪干活');
+    expect(place.textContent).toBe('群主的电脑 · 发布会');
+    for (const radio of within(
+      screen.getByRole('radiogroup', { name: '动手前问不问' }),
+    ).getAllByRole('radio'))
+      expect((radio as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('switch', { name: '联网搜索' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    fireEvent.click(place);
+    const panel = screen.getByRole('dialog', { name: '这段对话在哪干活' });
+    expect(panel.textContent).toContain('只有群主能换地方');
+    expect(within(panel).queryByRole('button')).toBeNull();
   });
 });

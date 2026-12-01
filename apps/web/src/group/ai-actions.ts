@@ -7,7 +7,7 @@ import { dmAct, type Room } from './room.ts';
 export function actionsFor(room: Room, key: string): ChatActions {
   const { group } = room;
   const dm = group.kind === 'dm';
-  // 它自己那份会话（群里的席位、私聊的家）正在做的一轮；云端任务的在任务那一条上停
+  // 它正在做的那一轮（群里一次只有一轮；私聊是这段私聊的）；私聊派到云端的任务在任务那一条上停
   const runId = group.ais.find((ai) => ai.key === key)?.runId;
   return {
     conversationId: group.id,

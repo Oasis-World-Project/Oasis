@@ -1,5 +1,6 @@
-// 没人 @ 时谁接话：只在被 @ 时的群不判断；「看情况」里掷中的那个开一轮（先听群聊），没掷中没人开口，
-// 同一句话只判断一次；「积极参与」的群安静久了、有人开着才会起话头。真实数据库 + 假 harness + 假判断模型。
+// 没人 @ 时谁接话：只在被 @ 时的群不判断；「看情况」里掷中的那个在群这份会话里开一轮（先听群聊），没掷中没人
+// 开口，同一句话只判断一次，群正忙时不判断；「积极参与」的群安静久了、有人开着才会起话头。
+// 真实数据库 + 假 harness + 假判断模型。
 import { randomUUID } from 'node:crypto';
 import { pino } from 'pino';
 import type { ServiceClient } from '@oasis/service-kit';
@@ -7,7 +8,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createConversationRepo } from '../src/repo/conversation-repo.ts';
 import { createGroupRepo } from '../src/repo/group-repo.ts';
 import { createGroupSeats } from '../src/repo/group-seats.ts';
-import { createGroupSessions } from '../src/repo/group-sessions.ts';
 import { createGroupTalk } from '../src/repo/group-talk.ts';
 import { createGroupService, type GroupService } from '../src/service/group-service.ts';
 import { createGroupSpeak, type GroupSpeak } from '../src/service/group-speak.ts';
@@ -18,7 +18,7 @@ import {
   fakeVault,
   groupAssign,
   groupFiles,
-  groupTasks,
+  groupTurnsOf,
 } from './support/group-fixture.ts';
 import { scratchSchema } from './support/schema.ts';
 import { client, fake, harnessUrl, othersUrl, until } from './support/turn-fixture.ts';
@@ -42,11 +42,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('没人 @ 时谁接话', () => {
       logger = pino({ level: 'silent' });
     const seats = createGroupSeats(pool);
     turns = createTurns({ repo: store, agent, harness, canvas, modelGateway, logger, pollMs: 20 });
+    const groupTurns = groupTurnsOf(pool, { store, turns });
     speak = createGroupSpeak({
       talk: createGroupTalk(pool),
-      seats,
-      store,
-      turns,
+      groupTurns,
       agent,
       modelGateway: {
         json: async (
@@ -65,7 +64,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('没人 @ 时谁接话', () => {
         },
       } as unknown as ServiceClient,
       logger,
-      files: groupFiles(pool),
       model: 'fast',
       quietMs: 0,
       watched: () => watched,
@@ -75,15 +73,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('没人 @ 时谁接话', () => {
     groups = createGroupService({
       repo: createGroupRepo(pool, { members: 5, groups: 20, messagesPerMinute: 30, ais: 2 }),
       seats,
-      sessions: createGroupSessions(pool),
       store,
       turns,
+      groupTurns,
       agent,
       profiles: fakeProfiles(new Map([[owner, '阿杰']])),
       files: groupFiles(pool),
       speak,
-      assign: groupAssign(pool, { store, turns, speak }),
-      tasks: groupTasks(pool, { store, turns }),
+      assign: groupAssign(pool, { store, turns, groupTurns, speak }),
       purge: createPurge({ harness, modelGateway, canvas }),
       vault: fakeVault(),
       logger,
@@ -137,8 +134,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('没人 @ 时谁接话', () => {
     const seat = (await createGroupSeats(pool).list(group.id)).find(
       (item) => item.model_key === 'claude',
     )!;
-    expect(fake.starts[0]).toMatchObject({ conversationId: seat.id, scene: 'group' });
+    // 在群这份会话里开一轮
+    expect(fake.starts[0]).toMatchObject({ conversationId: group.id, scene: 'group' });
     expect(Number(seat.options.warmth)).toBe(1);
+    // 群正有一轮在做：不判断（那时说的话作为插话送进去了）
+    await say(group.id, '顺便问下场地');
+    await settled();
+    expect(judge.asked).toHaveLength(1);
+    expect(fake.interjections.at(-1)?.text).toContain('顺便问下场地');
     // 这句已经判断过：再看一遍不会重复问
     await speak.sweep(30_000);
     expect(judge.asked).toHaveLength(1);

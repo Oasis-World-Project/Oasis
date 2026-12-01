@@ -14,7 +14,6 @@ import { ToolList, type ToolEntry } from '@oasis/contracts/model-gateway';
 import { HttpError, type Logger, type ServiceClient } from '@oasis/service-kit';
 import { z } from 'zod';
 import {
-  onlyFor,
   roomOf,
   type Conversation,
   type ConversationRepo,
@@ -281,7 +280,6 @@ async function afterInterjection(
       runId,
       parts: running,
       ...(before.todos ? { todos: before.todos } : {}),
-      ...onlyFor(conversation),
     },
   });
   return segment.id;

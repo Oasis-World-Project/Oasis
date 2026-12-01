@@ -1,19 +1,17 @@
 // 没人 @ 的时候，群里的 AI 谁开口。群设成「看情况」或「积极参与」才会：
-// 一句话进群（或一个 AI 说完）后等群里安静一会儿，让一个快的小模型看着最近的群聊和每个有空的 AI 的人设，
+// 一句话进群（或一个 AI 说完）后等群里安静一会儿，让一个快的小模型看着最近的群聊和每个 AI 的人设，
 // 给出「这时候它有多少值得说的、它平时有多爱说话、话题有多复杂」，再按概率掷骰子（speak-chance.ts）。
-// 掷中的开一轮，和被 @ 时是同一套：先听它没听过的群聊，再说话。「积极参与」的群安静久了，AI 还有很小的概率自己起话头。
+// 掷中的在群这份会话里开一轮（群正有一轮在做就不判断：那时说的话已经作为插话送进去了）。
+// 「积极参与」的群安静久了，AI 还有很小的概率自己起话头。
 // 程序不拦 AI：有人说「都别说了」，判断模型和 AI 自己都看得到。
 import { ModelRoute } from '@oasis/contracts/agent';
 import { GroupOptions } from '@oasis/contracts/group';
 import type { Logger, ServiceClient } from '@oasis/service-kit';
 import { z } from 'zod';
-import { withMessageLock, type ConversationRepo } from '../repo/conversation-repo.ts';
-import type { GroupSeats } from '../repo/group-seats.ts';
 import type { GroupTalk, TalkLine } from '../repo/group-talk.ts';
-import type { GroupFiles } from './group-files.ts';
-import { ownBrief } from './group-hearing.ts';
+import { seatBrief } from './group-hearing.ts';
+import type { GroupTurns } from './group-turns.ts';
 import { parseJudgment, pickSpeaker, startChance, type Judgment } from './speak-chance.ts';
-import type { Turns } from './turns.ts';
 
 /** 判断时看最近多少句、每句和每段人设最多多少字 */
 const LINES = 30;
@@ -34,20 +32,17 @@ const roundsOf = (lines: TalkLine[], since = 0) => {
   const human = lines.findLastIndex((line) => !line.ai || line.seq <= since);
   return lines.length - 1 - human;
 };
-const CHIME_INTRO = '下面几个 AI 现在有空，没有人 @ 它们。判断此刻它们各自会不会想接话：';
+const CHIME_INTRO = '下面是群里的几个 AI，没有人 @ 它们。判断此刻它们各自会不会想接话：';
 const LEAD_INTRO =
-  '群里最后那句话是对全体 AI 说的（@ 了全体，或作为任务发到群里）。下面几个 AI 现在有空，判断它们各自对这件事有多对口：';
+  '群里最后那句话是对全体 AI 说的（@ 了全体，或作为任务发到群里）。下面是群里的几个 AI，判断它们各自对这件事有多对口：';
 
 export function createGroupSpeak(deps: {
   talk: GroupTalk;
-  seats: GroupSeats;
-  store: ConversationRepo;
-  turns: Turns;
+  /** 在群这份会话里开一轮 */
+  groupTurns: Pick<GroupTurns, 'open'>;
   agent: ServiceClient;
   modelGateway: ServiceClient;
   logger: Logger;
-  /** 开一轮时带上群文件里它还没拿到的 */
-  files: Pick<GroupFiles, 'attach'>;
   /** 判断用的型号：要快 */
   model: string;
   /** 一句话之后群里安静多久再判断（等人把话说完） */
@@ -58,7 +53,7 @@ export function createGroupSpeak(deps: {
   random?: () => number;
   now?: () => number;
 }) {
-  const { talk, seats, logger } = deps;
+  const { talk, logger } = deps;
   const random = deps.random ?? Math.random;
   const now = deps.now ?? Date.now;
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -75,7 +70,7 @@ export function createGroupSpeak(deps: {
     return clip(route?.systemPrompt.trim() ?? '', PERSONA_CHARS);
   }
 
-  /** 问判断模型：有空的这几个 AI 各有多少值得说的。花的是群主的钱；问不出来这次就没人开口 */
+  /** 问判断模型：这几个 AI 各有多少值得说的。花的是群的金库；问不出来这次就没人开口 */
   async function judge(
     state: NonNullable<Awaited<ReturnType<GroupTalk['state']>>>,
     idle: { model_key: string; title: string; options: { role?: string } }[],
@@ -136,26 +131,11 @@ export function createGroupSpeak(deps: {
     }
   }
 
-  /** 让这个席位开一轮：先听它没听过的群聊，最后一行告诉它为什么轮到它。它已经在忙就算了 */
-  async function open(seatId: string, ending: string, requestId: string) {
-    await withMessageLock(deps.store, seatId, async (locked) => {
-      const seat = await locked.find(seatId);
-      if (!seat || seat.kind !== 'seat' || seat.turn || seat.options.removedAt) return;
-      const hearing = await seats.hearing(seatId, 200);
-      if (!hearing) return;
-      const last = hearing.heard.at(-1);
-      if (last) await seats.setHeard(seatId, last.seq);
-      await deps.turns.begin(
-        locked,
-        seat,
-        [],
-        requestId,
-        await deps.files.attach(
-          seat,
-          ownBrief(seat.modelKey ?? '', hearing.roster, hearing.heard, hearing.skipped, ending),
-        ),
-      );
-    });
+  /** 让这个 AI 在群这份会话里开一轮：先听群里新说的话，最后一行告诉它为什么轮到它。群正忙就算了 */
+  async function open(groupId: string, key: string, ending: string, requestId: string) {
+    await deps.groupTurns.open(groupId, requestId, (hearing) =>
+      seatBrief(key, hearing.roster, hearing.heard, hearing.skipped, ending),
+    );
   }
 
   /** 群里安静下来了：判断一次，掷中的那个开口 */
@@ -166,9 +146,10 @@ export function createGroupSpeak(deps: {
     const force = forced.delete(groupId);
     const speak = GroupOptions.parse(state.options).speak;
     if ((speak === 'mention' && !force) || !(await talk.claim(groupId, last.seq))) return;
-    // 「只在被 @ 时」的群里补话：按「积极参与」的概率算
+    // 「只在被 @ 时」的群里补话：按「积极参与」的概率算。群正有一轮在做：不判断（这时说的话已经送进去了）
     const tier = speak === 'mention' ? 'active' : speak;
-    const idle = state.seats.filter((seat) => !seat.turn);
+    if (state.busy) return;
+    const idle = state.seats;
     if (!idle.length) return;
     const rounds = roundsOf(state.lines);
     const judgment = await judge(state, idle, rounds);
@@ -187,7 +168,7 @@ export function createGroupSpeak(deps: {
     );
     logger.info({ groupId, tier, rounds, judgment, picked }, '群里谁想接话');
     const seat = picked && idle.find((item) => item.model_key === picked.key);
-    if (seat) await open(seat.id, CHIME, `speak:${groupId}:${last.seq}`);
+    if (seat) await open(groupId, seat.model_key, CHIME, `speak:${groupId}:${last.seq}`);
   }
 
   const settle = (groupId: string) =>
@@ -225,26 +206,27 @@ export function createGroupSpeak(deps: {
           continue;
         if (!(await deps.watched(groupId))) continue;
         const rounds = roundsOf(state.lines);
-        const starter = state.seats.find(
-          (seat) =>
-            !seat.turn && random() < startChance(seat.options.warmth ?? 0.5, rounds, elapsedMs),
-        );
+        const starter = state.busy
+          ? undefined
+          : state.seats.find(
+              (seat) => random() < startChance(seat.options.warmth ?? 0.5, rounds, elapsedMs),
+            );
         if (starter)
-          await open(starter.id, START, `start:${groupId}:${now()}`).catch((err: unknown) =>
-            logger.warn({ err, groupId }, '没能让 AI 起话头'),
+          await open(groupId, starter.model_key, START, `start:${groupId}:${now()}`).catch(
+            (err: unknown) => logger.warn({ err, groupId }, '没能让 AI 起话头'),
           );
       }
     },
     /**
-     * 对全体 AI 说的一句话（@ 了全体，或作为任务发布）让谁先出来负责：问判断模型，挑最对口的那个有空的 AI。
-     * 没有有空的、问不出来，返回 undefined（调用方按进群先后挑）。
+     * 对全体 AI 说的一句话（@ 了全体，或作为任务发布）让谁先出来负责：问判断模型，挑最对口的那个 AI。
+     * 问不出来返回 undefined（调用方按进群先后挑）。
      */
     async lead(groupId: string): Promise<string | undefined> {
       const state = await talk.state(groupId, LINES);
-      const idle = state?.seats.filter((seat) => !seat.turn) ?? [];
-      if (!state || !idle.length) return undefined;
-      if (idle.length === 1) return idle[0]!.model_key;
-      const judgment = await judge(state, idle, 0, LEAD_INTRO);
+      const ais = state?.seats ?? [];
+      if (!state || !ais.length) return undefined;
+      if (ais.length === 1) return ais[0]!.model_key;
+      const judgment = await judge(state, ais, 0, LEAD_INTRO);
       const best = judgment?.urges.toSorted((a, b) => b.relevance - a.relevance)[0];
       logger.info({ groupId, judgment, lead: best?.key }, '对全体说的话谁先出来');
       return best?.key;

@@ -38,6 +38,8 @@ export const fake = {
   events: new Map<string, ReturnType<typeof event>[]>(),
   interjections: [] as { runId: string; text: string }[],
   interjectStatus: 202,
+  /** 一轮进行中放进它工作目录的文件（群里人新传的） */
+  pushed: [] as { runId: string; paths: string[] }[],
   stops: [] as string[],
   cancels: [] as string[],
   purged: [] as string[],
@@ -108,6 +110,14 @@ harness.post('/internal/runs/:id/messages', async (request, reply) => {
     return reply.code(fake.interjectStatus).send(fail(409, 'run_not_active', '这一轮已经结束'));
   fake.interjections.push({ runId, text: (request.body as { text: string }).text });
   return reply.code(202).send();
+});
+harness.post('/internal/runs/:id/materials', async (request, reply) => {
+  const { materials } = request.body as { materials: { path: string }[] };
+  fake.pushed.push({
+    runId: (request.params as { id: string }).id,
+    paths: materials.map((m) => m.path),
+  });
+  return reply.code(204).send();
 });
 harness.post('/internal/runs/:id/stop', async (request, reply) => {
   fake.stops.push((request.params as { id: string }).id);
@@ -375,6 +385,7 @@ beforeEach(async () => {
     events: new Map(),
     interjections: [],
     interjectStatus: 202,
+    pushed: [],
     stops: [],
     cancels: [],
     purged: [],

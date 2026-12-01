@@ -142,7 +142,7 @@ export function ArtifactPage() {
   const roomId = task?.room ?? artifact?.conversationId;
   const dm = dms.find((item) => item.id === roomId);
   const seat = artifact && roomId !== artifact.conversationId ? artifact.conversationId : undefined;
-  const from = task?.group ? { ...task.group, seat: task.conversationId } : undefined;
+  const from = task?.group;
   const makerKey = from?.key ?? dm?.modelKey ?? undefined;
   const maker = makerKey ? models.get(makerKey) : undefined;
 

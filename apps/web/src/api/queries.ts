@@ -140,9 +140,6 @@ export const stopRun = (roomId: string, runId: string) =>
 /** 人改分工单：改派、改要求、撤掉一项（正在做的先停下），或整份全部停下 */
 export const editAssign = (id: string, messageId: string, change: AssignEditBody) =>
   apiVoid(`${groupPath(id)}/assigns/${messageId}`, { method: 'POST', body: change });
-/** 「现在告诉它」：@ 了这个 AI、它还没看到的一句，现在送进它正在做的一轮 */
-export const steerGroupMessage = (id: string, messageId: string, key: string) =>
-  apiVoid(`${groupPath(id)}/messages/${messageId}/steer`, { method: 'POST', body: { key } });
 /** 群主把一个好友直接拉进群 */
 export const addGroupMember = (id: string, userId: string) =>
   api(`${groupPath(id)}/members`, GroupSnapshot, { method: 'POST', body: { userId } });
@@ -169,14 +166,14 @@ export const deleteGroup = (id: string) =>
   apiVoid(`/conversation/v1/groups/${id}`, { method: 'DELETE' });
 /**
  * 发一句话；files：随这句发的文件（已经传到 canvas 的 id）、引用的群文件（路径）、是不是作为任务发布、
- * 是不是让 AI 接着做它的一个云端任务（seat：那个任务的会话）
+ * 要 AI 改的成果（画布里的 ID，任务卡上的「编辑」）
  */
 export const sendGroupMessage = (
   id: string,
   content: string,
   requestId: string,
   mentions: Mention[] = [],
-  files: { attachments?: string[]; refs?: string[]; task?: boolean; seat?: string } = {},
+  files: { attachments?: string[]; refs?: string[]; task?: boolean; artifacts?: string[] } = {},
 ) =>
   api(`${groupPath(id)}/messages`, GroupSnapshot, {
     method: 'POST',
@@ -187,13 +184,12 @@ export const sendGroupMessage = (
       attachments: files.attachments ?? [],
       refs: files.refs ?? [],
       task: files.task ?? false,
-      ...(files.seat ? { seat: files.seat } : {}),
+      artifacts: files.artifacts ?? [],
     },
   });
 
 /** 群文件；rev 是群上的记号（GroupSnapshot.filesRev），变了就重新读 */
-export const groupFiles = async (id: string) =>
-  (await api(`${groupPath(id)}/files`, GroupFileList)).files;
+const groupFiles = async (id: string) => (await api(`${groupPath(id)}/files`, GroupFileList)).files;
 export const groupFilesQuery = (id: string, rev: number) =>
   queryOptions({
     queryKey: ['group-files', id, rev],
@@ -294,11 +290,11 @@ export const newTopic = (conversationId: string) =>
 export const saveSetup = (conversationId: string, body: SetupBody) =>
   api(`${conversationPath(conversationId)}/setup`, SetupResult, { method: 'PUT', body });
 
-/** 改我在这个群的家：在哪干活、动手前问不问（各人各管各的），下一轮起生效 */
+/** 群主改群在哪干活、动手前问不问（所有人叫 AI 都在这里做），下一轮起生效 */
 export const saveGroupHome = (id: string, body: SetupBody) =>
   api(`${groupPath(id)}/home`, GroupSnapshot, { method: 'PUT', body });
 
-/** 点确认卡：允许一次 / 以后都允许 / 拒绝。room 是私聊或群；群里点的是我叫的那一轮在等我的 */
+/** 点确认卡：允许一次 / 以后都允许 / 拒绝。room 是私聊或群；群里是群主点（在他的电脑上做） */
 export const confirmTurn = (
   room: { id: string; kind: GroupSnapshot['kind'] },
   confirmationId: string,

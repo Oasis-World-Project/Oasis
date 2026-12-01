@@ -33,17 +33,18 @@ export interface Turn {
   files?: TaskFile[];
   /** 群里的一轮：是谁的话引来的（用户 ID）。他们和群主能停下这一轮 */
   callers?: string[];
+  /** 群里的一轮是哪个 AI 在做（一个群就是一份会话，每一轮可能是不同的 AI）；私聊没有，就是对话的 AI */
+  key?: string;
 }
 
 export const conversations = pgTable('conversations', {
   id: uuid('id').primaryKey().defaultRandom(),
   /**
-   * dm 和 AI 的私聊；group 群；seat 群里一个 AI 的席位（parentId 指向群，一轮和私聊的一样跑，消息写进群里）；
-   * direct 两个好友的私聊（两人都是成员，消息和推送用群的那一套）；task 一个云端任务自己的会话
-   *（parentId 指向群或和 AI 的私聊，一个任务一行，消息写进那个房间）；home 群里一个成员和一个 AI 的家
-   *（parentId 指向群，options.member 是这个成员；他 @ 这个 AI 时在这里做，过程只给他看）
+   * dm 和 AI 的私聊；group 群（一个群就是一份会话：群里的 AI 轮流在这一行开一轮）；seat 群里一个 AI（parentId
+   * 指向群，只是名单：名字、负责什么、移出时间，不是会话）；direct 两个好友的私聊（两人都是成员，消息和推送用群的
+   * 那一套）；task 和 AI 的私聊派到云端的任务自己的会话（parentId 指向那段私聊，消息写进那段私聊）
    */
-  kind: text('kind', { enum: ['dm', 'group', 'seat', 'direct', 'task', 'home'] }).notNull(),
+  kind: text('kind', { enum: ['dm', 'group', 'seat', 'direct', 'task'] }).notNull(),
   ownerId: uuid('owner_id').notNull(),
   modelKey: text('model_key'),
   title: text('title').notNull(),
@@ -58,11 +59,11 @@ export const conversations = pgTable('conversations', {
   workplace: jsonb('workplace').$type<Workplace>(),
   /** 权限：空按在哪干活的默认 */
   permissions: jsonb('permissions').$type<Permissions>(),
-  /** 席位挂在哪个群 */
+  /** 群里的 AI 挂在哪个群；私聊派到云端的任务挂在哪段私聊 */
   parentId: uuid('parent_id'),
-  /** 席位听到群里第几条消息了 */
+  /** 群这份会话听到群里第几条消息了（人说的话交给 AI 到哪了） */
   heardSeq: bigint('heard_seq', { mode: 'number' }).notNull().default(0),
-  /** 群：光色、发言方式、分工方式；席位：在群里负责什么、什么时候被移出 */
+  /** 群：光色、发言方式、排着等做的 AI；群里的 AI：在群里负责什么、什么时候被移出 */
   options: jsonb('options').$type<Record<string, unknown>>().notNull().default({}),
 });
 

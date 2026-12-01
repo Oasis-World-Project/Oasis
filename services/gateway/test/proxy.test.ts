@@ -40,6 +40,12 @@ upstream.get('/v1/stream', (_request, reply) => {
 upstream.get('/health', async () => ({ status: 'ok' }));
 upstream.get('/internal/secret', async () => ({ secret: true }));
 /** 扮演 model-gateway 给用户电脑上的 dsh 开的入口：回显收到的 Key 和头 */
+/** dsh 调模型的流式回复：一直开着 */
+upstream.post('/run/v1/stream', (_request, reply) => {
+  reply.hijack();
+  reply.raw.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' });
+  reply.raw.write('data: 1\n\n');
+});
 upstream.all('/run/v1/*', async (request) => ({
   url: request.url,
   authorization: request.headers.authorization ?? null,
@@ -211,6 +217,25 @@ describe('推送连接', () => {
     expect(waited).toBe('open');
     signedOut = true;
     expect(await next).toBe('ended');
+  });
+
+  it('电脑上的 dsh 调模型的流不重验登录：它认的是临时 Key，过了重验间隔也不断', async () => {
+    const app = await startGateway({ STREAM_RECHECK_MS: '40' });
+    const base = await app.listen({ port: 0, host: '127.0.0.1' });
+    const res = await fetch(`${base}/api/run/v1/stream`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer run-key' },
+    });
+    expect(res.status).toBe(200);
+    const reader = res.body!.getReader();
+    expect(new TextDecoder().decode((await reader.read()).value)).toBe('data: 1\n\n');
+    const next = reader.read().then(
+      () => 'ended',
+      () => 'ended',
+    );
+    const waited = await Promise.race([next, new Promise((r) => setTimeout(() => r('open'), 300))]);
+    expect(waited).toBe('open');
+    await reader.cancel();
   });
 });
 

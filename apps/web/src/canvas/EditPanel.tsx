@@ -1,14 +1,14 @@
 // 成果页进了「编辑」右边那一栏（照原型 ㉘）：要改的地方一条一条列着，和画面上的编号是同一样东西——点一条画面跳过去，
 // 能删；下面是「直接调」的参数、「整体还有什么要求」、交给谁，和「让 AI 改 · N 处」。
 // 发出去的是一段话（整体的要求、每处一行、参数），带着这份成果，发进做它的那段对话：私聊里直接发，群里的 AI 做的
-// 发进那个群、@ 它、引用群文件里的这一份。改好原地换新。
+// 发进那个群、@ 它（群就是一份会话，成果就在那个工作目录里）。改好原地换新。
 import type { Annotation, ArtifactBody } from '@oasis/contracts/canvas';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { X } from 'lucide-react';
 import { useState } from 'react';
 import { ApiError } from '../api/client.ts';
-import { dmsQuery, groupFiles, sendGroupMessage, sendMessage } from '../api/queries.ts';
+import { dmsQuery, sendGroupMessage, sendMessage } from '../api/queries.ts';
 import { useModelMap } from '../api/use-model-map.ts';
 import { AiAvatar } from '../ui/Avatar.tsx';
 import { reviewName, revisionText, whereOf } from './edits.ts';
@@ -45,8 +45,8 @@ export function EditPanel({
   overallHint: string;
   /** 做它的 AI（修改默认交给它） */
   maker: string | undefined;
-  /** 群里的 AI 做的：发进这个群，@ 做它的那个 AI；seat 是做它的那份会话（云端任务的就接着它改） */
-  group?: { id: string; title: string; key: string; seat?: string } | undefined;
+  /** 群里的 AI 做的：发进这个群，@ 做它的那个 AI */
+  group?: { id: string; title: string; key: string } | undefined;
   /** 私聊里的 AI 做的：发进这个私聊；seat 是派到云端的那个任务的会话（接着它改） */
   home: { id: string; seat?: string };
   /** 做它的 AI 正在做一轮：做完之前不能再让它改 */
@@ -77,16 +77,14 @@ export function EditPanel({
           artifacts: [artifact.id],
           ...(home.seat ? { seat: home.seat } : {}),
         });
-      // 引用群文件里现在就是这份成果的那一个（已经被别的 AI 换成新版的不引用）
-      const refs = (await groupFiles(group.id))
-        .filter((file) => file.artifactId === artifact.id)
-        .map((file) => file.path);
       return sendGroupMessage(
         group.id,
         content,
         crypto.randomUUID(),
         [{ kind: 'ai', key: group.key }],
-        { attachments: [], refs, ...(group.seat ? { seat: group.seat } : {}) },
+        {
+          artifacts: [artifact.id],
+        },
       );
     },
     onSuccess: async () => {

@@ -8,7 +8,7 @@ const MATERIALS = '素材/';
 
 export interface TaskGroup {
   runId: string;
-  /** 做它的那份会话（成果上记的也是它）：私聊自己，或派到云端的任务、群里的席位那一行 */
+  /** 做它的那份会话（成果上记的也是它）：私聊自己、派到云端的任务，或群（更早的群里是席位那一行） */
   conversationId: string;
   /** 聊天在哪：私聊或群的 ID */
   room: string;

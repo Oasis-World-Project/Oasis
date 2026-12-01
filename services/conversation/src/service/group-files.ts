@@ -1,18 +1,19 @@
-// 群文件：AI 交的和人传的，一个群里同一个路径只有一份，再交、再传就是新版本（旧的不留）。
-// 各个 AI 各有各的工作目录，靠群文件交接：开一轮时，别人交的新文件和新版本拷进它的 materials/group/。
+// 群文件：群里的人传的文件，一个群里同一个文件名只有一份，再传就是新版本（旧的不留）。一个群就是一份会话：
+// AI 做的文件本来就在同一个工作目录的 out/ 里（进画布、出任务卡），不进群文件；人传的文件在群这份会话开下
+// 一轮时拷进工作目录的 materials/group/，正有一轮在做时马上放进去。
 // 人和人的私聊里发的文件不进群文件，只跟着那条消息。文件本身都存在 canvas。
 import type { UploadBody } from '@oasis/contracts/canvas';
-import { UploadLookupResult } from '@oasis/contracts/canvas';
-import type { MessageAttachment } from '@oasis/contracts/conversation';
+import { ArtifactLookupResult, UploadLookupResult } from '@oasis/contracts/canvas';
+import type { MessageArtifact, MessageAttachment } from '@oasis/contracts/conversation';
 import type { GroupFile } from '@oasis/contracts/group';
 import type { StartRunBody } from '@oasis/contracts/harness';
 import { HttpError, type Logger, type ServiceClient } from '@oasis/service-kit';
 import type { Conversation } from '../repo/conversation-repo.ts';
-import type { FileRow, GroupFilesRepo } from '../repo/group-files-repo.ts';
+import type { FileRow, FileVersion, GroupFilesRepo } from '../repo/group-files-repo.ts';
 import type { SeatBrief } from './group-hearing.ts';
 
 type Materials = Required<StartRunBody>['materials'];
-/** 别人交的文件拷进席位工作目录的这个目录下 */
+/** 人传的文件拷进工作目录的这个目录下 */
 const GROUP_DIR = 'materials/group';
 /** 工作台「任务」页签看最近多少轮 */
 const WORK_RUNS = 40;
@@ -29,7 +30,7 @@ const pathOf = (name: string) => {
   return safe === '' || safe === '.' || safe === '..' ? '_' : safe;
 };
 
-/** viewer：谁在看。AI 交的那一版在画布里记在群主名下，只有他拿得到成果 ID（在画布里打开） */
+/** viewer：谁在看。早先 AI 交进群文件的那一版在画布里记在群主名下，只有他拿得到成果 ID（在画布里打开） */
 const toBody = (row: FileRow, viewer: string): GroupFile => ({
   id: row.id,
   path: row.path,
@@ -45,7 +46,7 @@ const toBody = (row: FileRow, viewer: string): GroupFile => ({
 export function createGroupFiles(deps: {
   repo: GroupFilesRepo;
   canvas: ServiceClient;
-  /** 群里别的 AI 正在干活时，新交的群文件直接放进它们的工作目录；不给就等它们下一轮再拿 */
+  /** 群正有一轮在做时，人新传的文件直接放进工作目录；不给就等下一轮再拿 */
   harness?: ServiceClient;
   logger: Logger;
   /** 一个群最多多少个群文件 */
@@ -61,7 +62,7 @@ export function createGroupFiles(deps: {
     return room;
   }
 
-  /** 被换下、被删掉的那一版是人传的：canvas 里那份也删掉（AI 交的还在它的工作目录里，跟着席位走） */
+  /** 被换下、被删掉的那一版是人传的：canvas 里那份也删掉（早先 AI 交进群文件的那几份是它的成果，不删） */
   async function drop(row: Pick<FileRow, 'source' | 'ref_id' | 'ref_owner'>, requestId?: string) {
     if (row.source !== 'upload') return;
     await canvas
@@ -73,32 +74,26 @@ export function createGroupFiles(deps: {
   }
 
   /**
-   * 新交的这一版放进群里正在干活的别的 AI 的工作目录（materials/group/ 下）：它们不用等下一轮。
-   * 不打断它们（说明里写了别人交的文件随时会出现在那里）；放不进去就算了，下一轮开工时照常拿到。
+   * 人新传的这一版放进群正在做的那一轮的工作目录（materials/group/ 下）：传文件的那句话会作为插话送进去。
+   * 放进去了就记下这份会话拿到了；放不进去就算了，下一轮开工时照常拿到。
    */
-  async function push(groupId: string, next: Parameters<GroupFilesRepo['put']>[1]) {
+  async function push(groupId: string, next: FileVersion, rev: number) {
     if (!deps.harness) return;
     const path = `${GROUP_DIR}/${next.path}`;
-    const material =
-      next.source === 'artifact'
-        ? { artifactId: next.refId, ownerId: next.refOwner, path }
-        : { uploadId: next.refId, ownerId: next.refOwner, path };
-    for (const runId of (await repo.people(groupId)).running) {
-      if (runId === next.runId) continue;
+    for (const runId of (await repo.people(groupId)).running)
       await deps.harness
-        .json('POST', `/internal/runs/${runId}/materials`, { body: { materials: [material] } })
+        .json('POST', `/internal/runs/${runId}/materials`, {
+          body: { materials: [{ uploadId: next.refId, ownerId: next.refOwner, path }] },
+        })
+        .then(() => repo.pushed(groupId, rev))
         .catch((err: unknown) => logger.debug({ err, runId, path }, '群文件没能放进正在跑的一轮'));
-    }
   }
 
-  async function put(
-    groupId: string,
-    next: Parameters<GroupFilesRepo['put']>[1],
-    requestId?: string,
-  ) {
+  async function put(groupId: string, next: FileVersion, requestId: string) {
     const result = await repo.put(groupId, next, deps.maxFiles);
     if (result.status === 'changed') await drop(result.replaced, requestId);
-    if (result.status === 'changed' || result.status === 'added') await push(groupId, next);
+    if (result.status === 'changed' || result.status === 'added')
+      await push(groupId, next, result.rev);
     if (result.status === 'full')
       logger.warn({ groupId, path: next.path }, '群文件已满，这个文件没进群文件');
     return result.status;
@@ -198,6 +193,27 @@ export function createGroupFiles(deps: {
       }
     },
 
+    /** 让 AI 改的成果（任务卡上的「编辑」）：群里 AI 做的成果在画布里记在群主名下，都得还在 */
+    async artifacts(ownerId: string, ids: string[], requestId: string): Promise<MessageArtifact[]> {
+      if (!ids.length) return [];
+      try {
+        const { artifacts } = await canvas.json('POST', '/internal/artifacts/lookup', {
+          body: { ownerId, ids },
+          requestId,
+          schema: ArtifactLookupResult,
+        });
+        return artifacts.map((a) => ({
+          id: a.id,
+          name: a.application ? a.application.root : a.name,
+          path: a.path,
+        }));
+      } catch (err) {
+        if (err instanceof HttpError && err.statusCode === 404)
+          throw new HttpError(400, 'artifact_not_found', '要改的成果找不到了，请刷新再试');
+        throw err;
+      }
+    },
+
     /** 一句话引用的群文件：都得还在群文件里 */
     async refs(groupId: string, paths: string[]) {
       const unique = [...new Set(paths)];
@@ -218,85 +234,45 @@ export function createGroupFiles(deps: {
             name: file.name,
             size: file.size,
             version: file.sha256 ?? `upload:${file.id}`,
-            source: 'upload',
             refId: file.id,
             refOwner: userId,
             by: { kind: 'user', id: userId },
-            runId: null,
           },
           requestId,
         );
     },
 
-    /** 群里的 AI 这一轮交了文件（已经登记进 canvas）：进群文件 */
-    async delivered(
-      seat: Pick<Conversation, 'parentId' | 'modelKey' | 'ownerId'>,
-      runId: string,
-      artifacts: {
-        id: string;
-        path: string;
-        name: string;
-        size: number;
-        sha256?: string | null | undefined;
-      }[],
-    ) {
-      if (!seat.parentId || !seat.modelKey) return;
-      for (const file of artifacts)
-        await put(seat.parentId, {
-          // 改别人的文件时有的 AI 会连目录一起照搬成 out/materials/group/a.md：还是算 a.md 的新版本
-          path: file.path.startsWith(`${GROUP_DIR}/`)
-            ? file.path.slice(GROUP_DIR.length + 1)
-            : file.path,
-          name: file.name,
-          size: file.size,
-          version: file.sha256 ?? `size:${file.size}`,
-          source: 'artifact',
-          refId: file.id,
-          refOwner: seat.ownerId,
-          by: { kind: 'ai', id: seat.modelKey },
-          runId,
-        });
-    },
-
     /**
-     * 给席位这一轮带上群文件：它没拿到过的、别人交的新文件和新版本（files）；原来的工作目录接不上、
-     * 要从头开始时是全部群文件（allFiles）。记下它拿到第几版了。
+     * 给群这一轮带上群文件：这份会话没拿到过的新文件和新版本（files）；原来的工作目录接不上、要从头开始时
+     * 是全部群文件（allFiles）。记下拿到第几版了。
      */
     async attach(
-      seat: Pick<Conversation, 'id' | 'parentId' | 'modelKey' | 'lastRunId' | 'options'>,
+      group: Pick<Conversation, 'id' | 'lastRunId' | 'options'>,
       brief: SeatBrief,
     ): Promise<SeatBrief> {
-      if (!seat.parentId) return brief;
-      const rows = await repo.list(seat.parentId);
+      const rows = await repo.list(group.id);
       if (!rows.length) return brief;
-      const { names } = await repo.people(seat.parentId);
-      const seen = seat.lastRunId ? Number(seat.options.filesSeen ?? 0) : 0;
-      const mine = (row: FileRow) =>
-        row.source === 'artifact' && row.changed_kind === 'ai' && row.changed_by === seat.modelKey;
-      const fresh = rows.filter((row) => Number(row.rev) > seen && !(seat.lastRunId && mine(row)));
-      await repo.setSeen(seat.id, Number(rows[0]!.rev));
+      const { names } = await repo.people(group.id);
+      const seen = group.lastRunId ? Number(group.options.filesSeen ?? 0) : 0;
+      const fresh = rows.filter((row) => Number(row.rev) > seen);
+      await repo.setSeen(group.id, Number(rows[0]!.rev));
       return { ...brief, files: handOver(fresh, names), allFiles: handOver(rows, names) };
     },
 
-    /**
-     * 从群文件里删掉一个：传它的人和群主可以，AI 交的只有群主可以。做它的 AI 那一轮还没结束时不能删
-     * （它收尾时会再交一遍）。人传的连 canvas 里那份一起删；AI 交的那份还在它的工作目录里。
-     */
+    /** 从群文件里删掉一个：传它的人和群主可以。人传的连 canvas 里那份一起删 */
     async remove(userId: string, groupId: string, fileId: string, requestId: string) {
       const room = await group(userId, groupId);
       const row = await repo.find(groupId, fileId);
       if (!row) return;
       if (room.ownerId !== userId && !(row.made_kind === 'user' && row.made_by === userId))
         throw new HttpError(403, 'file_delete_not_allowed', '只有传这个文件的人和群主可以删');
-      if (row.run_id && (await repo.people(groupId)).running.has(row.run_id))
-        throw new HttpError(409, 'file_in_use', '它还在做这个文件，等它这一轮做完再删');
       const removed = await repo.remove(groupId, fileId);
       if (removed) await drop(removed, requestId);
     },
 
     /**
-     * 删掉群里的一个任务（群主在画布里删）：任务卡、它交的成果（canvas 里的）、群文件里现在这一版是它交的
-     * 那些；聊天记录留着。还在做的不能删。先删 canvas 里的再删这边的，中途失败重来一遍就行。
+     * 删掉群里的一个任务（群主在画布里删）：任务卡、它交的成果（canvas 里的）、早先它交进群文件的那些；
+     * 聊天记录留着。还在做的不能删。先删 canvas 里的再删这边的，中途失败重来一遍就行。
      */
     async removeTask(userId: string, groupId: string, runId: string, requestId: string) {
       const room = await group(userId, groupId);
@@ -329,7 +305,7 @@ export function createGroupFiles(deps: {
     /** 工作台「任务」页签要的消息 */
     async work(userId: string, groupId: string) {
       await group(userId, groupId);
-      return { messages: await repo.work(groupId, WORK_RUNS, userId) };
+      return { messages: await repo.work(groupId, WORK_RUNS) };
     },
   };
 }

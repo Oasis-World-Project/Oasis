@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ModelRoute } from '@oasis/contracts/agent';
-import { ArtifactLookupResult, type ArtifactBody } from '@oasis/contracts/canvas';
+import { ArtifactLookupResult } from '@oasis/contracts/canvas';
 import type { TaskFile } from '@oasis/contracts/conversation';
 import { RunBody, RunEventList, type StartRunBody } from '@oasis/contracts/harness';
 import { GENERATION_TOOLS } from '@oasis/contracts/model-gateway';
@@ -13,7 +13,6 @@ import { HttpError, type Logger, type ServiceClient } from '@oasis/service-kit';
 import {
   accountOf,
   inGroup,
-  onlyFor,
   roomOf,
   type Conversation,
   type ConversationRepo,
@@ -49,16 +48,14 @@ export interface TurnDeps {
   pollMs?: number;
   /** 进行中多久看一次 model-gateway 那边（确认卡、花费） */
   spendMs?: number;
-  /** 群里的席位交了文件（已登记进画布）：进群文件 */
-  delivered?: (seat: Conversation, runId: string, files: ArtifactBody[]) => Promise<void>;
-  /** 群里的席位开一轮前：金库空了就不开（抛 402） */
+  /** 群开一轮前：金库空了就不开（抛 402） */
   funded?: (groupId: string) => Promise<void>;
   /** 房间里的消息变了：叫醒它开着的推送 */
   changed?: (roomId: string) => void;
 }
 
-/** 群里的一份会话（席位、云端任务）做完一轮（turn）、空下来了：席位还有叫它的话就接着开下一轮（调用方拿着这份会话的 message 锁） */
-type SeatIdle = (store: ConversationRepo, seat: Conversation, turn: Turn) => Promise<void>;
+/** 群做完一轮（turn）、空下来了：还有叫 AI 的话、排着的 AI、分工单的下一项就接着开（调用方拿着群的 message 锁） */
+type GroupIdle = (store: ConversationRepo, group: Conversation, turn: Turn) => Promise<void>;
 
 /** 一次拉多少条运行事件 */
 const EVENT_PAGE = 500;
@@ -66,6 +63,13 @@ const EVENT_PAGE = 500;
 const HANDOVER_MS = 60_000;
 /** 起任务名时往回看多少条消息 */
 const TITLE_HISTORY = 40;
+
+type Handed = ReturnType<typeof handOver>;
+/** 群里交给 AI 的群文件，再接上这一轮要改的成果（私聊没有群文件，就是后者） */
+const merge = (files: Handed | undefined, handed: Handed): Handed => ({
+  materials: [...(files?.materials ?? []), ...handed.materials],
+  note: [files?.note, handed.note].filter(Boolean).join('\n'),
+});
 
 export function createTurns(deps: TurnDeps) {
   const { harness, logger } = deps;
@@ -75,7 +79,7 @@ export function createTurns(deps: TurnDeps) {
   const following = new Map<string, Promise<void>>();
   const closing = new AbortController();
   const cards = createTaskCards(deps);
-  let seatIdle: SeatIdle | undefined;
+  let groupIdle: GroupIdle | undefined;
 
   async function getRun(runId: string): Promise<RunBody | undefined> {
     try {
@@ -155,16 +159,14 @@ export function createTurns(deps: TurnDeps) {
     for (let attempt = 0; ; attempt += 1) {
       try {
         await store.withLock('message', conversation.id, async (locked) => {
-          // 这一轮进行时席位被移出了群（forget 记着这一轮）：不留它的会话，再叫回来从头开始
-          const forgotten = (await locked.find(conversation.id))?.options.forget === turn.runId;
           const resume = run ? (run.resumable ? run.id : null) : conversation.lastRunId;
-          await locked.endTurn(conversation.id, turn.runId, forgotten ? null : resume);
+          await locked.endTurn(conversation.id, turn.runId, resume);
           await locked.touchConversation(roomOf(conversation));
           const latest = await locked.find(conversation.id);
           if (!latest || latest.turn) return;
           if (inGroup(latest)) {
-            await seatIdle?.(locked, latest, turn).catch((err: unknown) =>
-              logger.warn({ err, seatId: latest.id }, '席位空下来后没能接着开下一轮'),
+            await groupIdle?.(locked, latest, turn).catch((err: unknown) =>
+              logger.warn({ err, groupId: latest.id }, '群空下来后没能接着开下一轮'),
             );
             return;
           }
@@ -259,20 +261,23 @@ export function createTurns(deps: TurnDeps) {
   /**
    * 开一轮（调用方拿着这个对话的 message 锁）：userMessages 是这一轮用户说的话（已经存下；排着队的
    * 挪到最后），交给 AI 的是它们连起来的文字和带的文件。返回这一轮新增的 AI 消息。
-   * 群里的席位开一轮时给 brief：交给 AI 的是 brief 里的那段话，AI 的消息写进群里。
+   * 群开一轮时给 brief：做这一轮的是 brief.key 这个 AI，交给它的是 brief 里的那段话。
    */
   async function begin(
     store: ConversationRepo,
-    conversation: Conversation,
+    room: Conversation,
     userMessages: Message[],
     requestId: string,
     brief?: SeatBrief,
   ): Promise<Message[]> {
+    // 群里这一轮是哪个 AI：从这里起按它算（它的型号、人设，它说的话）
+    const conversation = brief ? { ...room, modelKey: brief.key } : room;
     // 打开对话时备好的地方记在这个 ID 名下（见 turn-prepare）；没备过就新起一个
     const runId = (await store.takeRunId(conversation.id)) ?? randomUUID();
-    const room = roomOf(conversation);
+    const roomId = roomOf(conversation);
     const gathered = gather(userMessages);
-    const { attachments, revisingIds } = gathered;
+    const { attachments } = gathered;
+    const revisingIds = brief?.revising ?? gathered.revisingIds;
     const text = brief?.text ?? gathered.text;
     for (const m of userMessages) {
       const { pending, ...data } = m.data;
@@ -281,13 +286,13 @@ export function createTurns(deps: TurnDeps) {
     }
     const aiMessage = (status: Message['status'], data: Record<string, unknown>, error?: string) =>
       store.insertMessage({
-        conversationId: room,
+        conversationId: roomId,
         authorKind: 'ai',
         authorId: conversation.modelKey ?? 'unknown',
         content: '',
         status,
         kind: 'text',
-        data: { runId, ...data, ...onlyFor(conversation) },
+        data: { runId, ...data },
         ...(error ? { error } : {}),
       });
     let route: ModelRoute;
@@ -314,12 +319,12 @@ export function createTurns(deps: TurnDeps) {
         { err, conversationId: conversation.id },
         '这一轮开不了：金库空了，或查不到 AI 的型号、要改的成果',
       );
-      await store.touchConversation(room);
+      await store.touchConversation(roomId);
       return [await aiMessage('failed', {}, refused(err))];
     }
-    const handed = brief?.files ?? handOver(attachments, revising, sessionId);
+    const handed = merge(brief?.files, handOver(attachments, revising, sessionId));
     // 任务名：往回看这一轮之前的话（确认的任务单、答的题）；群里用叫它的那句话
-    const history = brief ? [] : await store.listMessages(room, TITLE_HISTORY);
+    const history = brief ? [] : await store.listMessages(roomId, TITLE_HISTORY);
     const own = new Set(userMessages.map((m) => m.id));
     const first = history.findIndex((m) => own.has(m.id));
     const title =
@@ -340,7 +345,7 @@ export function createTurns(deps: TurnDeps) {
       title,
       cursor: -1,
       segmentId: segment.id,
-      ...(brief ? { callers: brief.callers } : {}),
+      ...(brief ? { callers: brief.callers, key: brief.key } : {}),
       ...(await cards.revised(store, conversation, revisingIds)),
     };
     if (!(await store.startTurn(conversation.id, turn))) {
@@ -360,7 +365,7 @@ export function createTurns(deps: TurnDeps) {
         if (!(err instanceof HttpError && SESSION_GONE.has(err.code))) throw err;
         // 原来的工作目录不在了：这一轮开新会话，AI 不记得之前的事；要改的成果都得拷进来
         const { continueFrom: _continueFrom, ...rest } = body;
-        const fresh = brief?.allFiles ?? handOver(attachments, revising, undefined);
+        const fresh = merge(brief?.allFiles, handOver(attachments, revising, undefined));
         await harness.json('POST', '/internal/runs', {
           body: { ...rest, prompt: withNote(text, fresh.note), materials: fresh.materials },
           requestId,
@@ -392,9 +397,9 @@ export function createTurns(deps: TurnDeps) {
         '开这一轮没收到答复，按 ID 跟进',
       );
     }
-    await store.touchConversation(room);
+    await store.touchConversation(roomId);
     follow(conversation.id);
-    return [(await store.findMessage(room, segment.id)) ?? segment];
+    return [(await store.findMessage(roomId, segment.id)) ?? segment];
   }
 
   /**
@@ -438,9 +443,9 @@ export function createTurns(deps: TurnDeps) {
     prepare: createPrepare(deps),
     follow,
     interject,
-    /** 群里的席位做完一轮后要做的事（接着开下一轮），由群那边登记 */
-    onSeatIdle(hook: SeatIdle) {
-      seatIdle = hook;
+    /** 群做完一轮后要做的事（接着开下一轮），由群那边登记 */
+    onGroupIdle(hook: GroupIdle) {
+      groupIdle = hook;
     },
 
     /**

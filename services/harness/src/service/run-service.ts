@@ -52,7 +52,8 @@ export function createRunService(deps: RunDeps) {
   const executorOf: RunContext['executorOf'] = ({ workplace, ...run }) => {
     if (workplace?.kind !== 'device') return deps.executor;
     if (!deps.devices) throw new HttpError(503, 'devices_unavailable', '这里不能在用户电脑上干活');
-    return deps.devices.executor(personOf(run), workplace);
+    const owner = workplace.userId ?? personOf(run);
+    return deps.devices.executor(owner, workplace, owner !== personOf(run));
   };
   const ctx = {
     deps,

@@ -1,16 +1,9 @@
-// 群文件的存储：一个群里同一个路径只有一份（group_files），指向 canvas 里的成果或上传文件。
-// 还有工作台要的那些消息、消息带的文件，和席位拿到第几版了。
+// 群文件的存储：一个群里同一个文件名只有一份（group_files），指向 canvas 里人传的文件（早先 AI 交进群文件的
+// 指向成果）。还有工作台要的那些消息、消息带的文件，和群这份会话拿到第几版了。
 import type pg from 'pg';
 import type { FileAuthor } from '@oasis/contracts/group';
 import { HttpError } from '@oasis/service-kit';
-import {
-  MEMBER_NAME,
-  MESSAGE_COLUMNS,
-  seatsOf,
-  sessionsOf,
-  toMessage,
-  type MessageRow,
-} from './group-rows.ts';
+import { MEMBER_NAME, MESSAGE_COLUMNS, seatsOf, toMessage, type MessageRow } from './group-rows.ts';
 import { inTransaction } from './tx.ts';
 
 export interface FileRow {
@@ -28,26 +21,23 @@ export interface FileRow {
   changed_by: string;
   run_id: string | null;
   rev: string;
-  seen: Record<string, string>;
   updated_at: Date;
 }
 
-/** 交上来的一版：在 canvas 里是哪一份、谁交的 */
+/** 人传上来的一版：canvas 里的哪个上传文件、谁传的 */
 export interface FileVersion {
   path: string;
   name: string;
   size: number;
-  /** 这一版内容的记号（sha256，没有时是大小） */
+  /** 这一版内容的记号（sha256，没有时是上传文件 ID） */
   version: string;
-  source: FileRow['source'];
   refId: string;
   refOwner: string;
   by: FileAuthor;
-  runId: string | null;
 }
 
 const COLUMNS =
-  'id,path,name,size,version,source,ref_id,ref_owner,made_kind,made_by,changed_kind,changed_by,run_id,rev,seen,updated_at';
+  'id,path,name,size,version,source,ref_id,ref_owner,made_kind,made_by,changed_kind,changed_by,run_id,rev,updated_at';
 const missing = () => new HttpError(404, 'group_not_found', '没有这个群，或你已不在群里');
 
 export function createGroupFilesRepo(pool: pg.Pool) {
@@ -99,8 +89,8 @@ export function createGroupFilesRepo(pool: pg.Pool) {
       ).rows;
     },
     /**
-     * 交上来一版。这个路径还没有就加一个；有了，内容和现在的不一样就换成这一版（返回被换下的那一行）。
-     * 同一来源的同一版再登记一遍、内容和现在的一样，都不算新版本。群文件满了（max）不再加。
+     * 传上来一版。这个文件名还没有就加一个；有了，内容和现在的不一样就换成这一版（返回被换下的那一行）。
+     * 内容一样不算新版本。群文件满了（max）不再加。返回这一版的记号 rev。
      */
     put(groupId: string, next: FileVersion, max: number) {
       return inTransaction(pool, async (db) => {
@@ -116,15 +106,7 @@ export function createGroupFilesRepo(pool: pg.Pool) {
             [groupId, next.path],
           )
         ).rows[0];
-        const source = `${next.source}:${next.refId}`;
-        const seen = JSON.stringify({ [source]: next.version });
-        if (old && (old.seen[source] === next.version || old.version === next.version)) {
-          await db.query('update group_files set seen=seen || $2::jsonb where id=$1', [
-            old.id,
-            seen,
-          ]);
-          return { status: 'same' as const };
-        }
+        if (old?.version === next.version) return { status: 'same' as const };
         if (!old) {
           const count = (
             await db.query<{ n: number }>(
@@ -136,30 +118,29 @@ export function createGroupFilesRepo(pool: pg.Pool) {
         }
         const rev = await nextRev(db);
         await db.query(
-          `insert into group_files(group_id,path,name,size,version,source,ref_id,ref_owner,made_kind,made_by,changed_kind,changed_by,run_id,rev,seen)
-           values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$9,$10,$11,$12,$13::jsonb)
+          `insert into group_files(group_id,path,name,size,version,source,ref_id,ref_owner,made_kind,made_by,changed_kind,changed_by,run_id,rev)
+           values($1,$2,$3,$4,$5,'upload',$6,$7,$8,$9,$8,$9,null,$10)
            on conflict (group_id,path) do update set name=excluded.name, size=excluded.size, version=excluded.version,
              source=excluded.source, ref_id=excluded.ref_id, ref_owner=excluded.ref_owner,
-             changed_kind=excluded.changed_kind, changed_by=excluded.changed_by, run_id=excluded.run_id,
-             rev=excluded.rev, seen=group_files.seen || excluded.seen, updated_at=now()`,
+             changed_kind=excluded.changed_kind, changed_by=excluded.changed_by, run_id=null,
+             rev=excluded.rev, updated_at=now()`,
           [
             groupId,
             next.path,
             next.name,
             next.size,
             next.version,
-            next.source,
             next.refId,
             next.refOwner,
             next.by.kind,
             next.by.id,
-            next.runId,
             rev,
-            seen,
           ],
         );
         await bump(db, groupId, rev);
-        return old ? { status: 'changed' as const, replaced: old } : { status: 'added' as const };
+        return old
+          ? { status: 'changed' as const, replaced: old, rev: Number(rev) }
+          : { status: 'added' as const, rev: Number(rev) };
       });
     },
     /** 从群文件里拿掉一个；不在了返回 undefined */
@@ -185,7 +166,7 @@ export function createGroupFilesRepo(pool: pg.Pool) {
         )
       ).rows[0];
     },
-    /** 删任务：任务卡那条消息，和群文件里现在这一版是这一轮交的那些（卡上记着的成果也算） */
+    /** 删任务：任务卡那条消息，和早先这一轮交进群文件、现在还是它那一版的（卡上记着的成果也算） */
     removeTask(groupId: string, card: { id: string; artifacts: string[] }, runId: string) {
       return inTransaction(pool, async (db) => {
         const files = await db.query(
@@ -200,15 +181,28 @@ export function createGroupFilesRepo(pool: pg.Pool) {
         if (files.rowCount) await bump(db, groupId, await nextRev(db));
       });
     },
-    /** 这份会话（席位或云端任务）拿到群文件的第几版了（只往后挪） */
-    async setSeen(seatId: string, rev: number) {
+    /** 群这份会话拿到群文件的第几版了（只往后挪） */
+    async setSeen(groupId: string, rev: number) {
       await pool.query(
         `update conversations set options=options || jsonb_build_object('filesSeen',
            greatest(coalesce((options->>'filesSeen')::bigint,0), $2::bigint)) where id=$1`,
-        [seatId, rev],
+        [groupId, rev],
       );
     },
-    /** 群里的人和 AI 叫什么（AI 的 key、用户 ID → 名字；退群的人、被移出的 AI 也算），和正在进行的那几轮 */
+    /**
+     * 第 rev 版放进了正在做的那一轮：它前面的都已经拿到了，就记成拿到第 rev 版；前面还有没拿到的（放进去
+     * 失败了）就不挪，下一轮开工时一起拿
+     */
+    async pushed(groupId: string, rev: number) {
+      await pool.query(
+        `update conversations c set options=c.options || jsonb_build_object('filesSeen', $2::bigint)
+          where c.id=$1 and coalesce((c.options->>'filesSeen')::bigint,0) < $2
+            and not exists (select 1 from group_files f where f.group_id=$1 and f.rev < $2
+                              and f.rev > coalesce((c.options->>'filesSeen')::bigint,0))`,
+        [groupId, rev],
+      );
+    },
+    /** 群里的人和 AI 叫什么（AI 的 key、用户 ID → 名字；退群的人、被移出的 AI 也算），和群正在做的那一轮 */
     async people(groupId: string) {
       const seats = await seatsOf(pool, groupId, true);
       const members = (
@@ -223,7 +217,12 @@ export function createGroupFilesRepo(pool: pg.Pool) {
           ...members.map((member) => [member.user_id, member.name] as const),
         ]),
         running: new Set(
-          (await sessionsOf(pool, groupId)).flatMap((row) => (row.turn ? [row.turn.runId] : [])),
+          (
+            await pool.query<{ run_id: string }>(
+              "select turn->>'runId' as run_id from conversations where id=$1 and turn is not null",
+              [groupId],
+            )
+          ).rows.map((row) => row.run_id),
         ),
       };
     },
@@ -251,9 +250,9 @@ export function createGroupFilesRepo(pool: pg.Pool) {
     },
     /**
      * 工作台「任务」页签要的消息：最近 limit 轮里动过手（有步骤）或带着问卷、任务单的 AI 的话，
-     * 和这些轮的任务卡，按先后。别人家里做的那几轮，viewer 读到的没有步骤。
+     * 和这些轮的任务卡，按先后
      */
-    async work(groupId: string, limit: number, viewer: string) {
+    async work(groupId: string, limit: number) {
       const rows = (
         await pool.query<MessageRow>(
           `with runs as (
@@ -271,7 +270,7 @@ export function createGroupFilesRepo(pool: pg.Pool) {
       const names = new Map(
         (await seatsOf(pool, groupId, true)).map((seat) => [seat.model_key, seat.title] as const),
       );
-      return rows.map((row) => toMessage(row, names, viewer));
+      return rows.map((row) => toMessage(row, names));
     },
   };
 }

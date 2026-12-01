@@ -1,4 +1,4 @@
-// 群里现在在聊什么：判断「谁想接话」时要看的东西（群的设置、有空的 AI、最近的话），和判断到第几条了。
+// 群里现在在聊什么：判断「谁想接话」时要看的东西（群的设置、群里的 AI、群正忙不忙、最近的话），和判断到第几条了。
 import type pg from 'pg';
 import { MEMBER_NAME, MESSAGE_COLUMNS, nameOf, seatsOf, type MessageRow } from './group-rows.ts';
 
@@ -13,11 +13,16 @@ export interface TalkLine {
 
 export function createGroupTalk(pool: pg.Pool) {
   return {
-    /** 群的设置、群里的席位（没被移出的）、最近的 limit 句话（只算说完了的）；群不在了返回 undefined */
+    /** 群的设置、群里的 AI（没被移出的）、群正有一轮在做没有、最近的 limit 句话（只算说完了的）；群不在了返回 undefined */
     async state(groupId: string, limit: number) {
       const group = (
-        await pool.query<{ owner_id: string; title: string; options: Record<string, unknown> }>(
-          "select owner_id,title,options from conversations where id=$1 and kind='group'",
+        await pool.query<{
+          owner_id: string;
+          title: string;
+          options: Record<string, unknown>;
+          busy: boolean;
+        }>(
+          "select owner_id,title,options,turn is not null as busy from conversations where id=$1 and kind='group'",
           [groupId],
         )
       ).rows[0];
@@ -44,6 +49,7 @@ export function createGroupTalk(pool: pg.Pool) {
         ownerId: group.owner_id,
         title: group.title,
         options: group.options,
+        busy: group.busy,
         seats,
         lines: rows.map((row): TalkLine => ({
           seq: Number(row.seq),

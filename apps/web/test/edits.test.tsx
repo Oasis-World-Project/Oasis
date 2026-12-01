@@ -98,6 +98,7 @@ function artifact(id: string, path: string, extra: Partial<ArtifactBody> = {}): 
   };
 }
 
+const GROUP = '00000000-0000-4000-8000-0000000000e1';
 const DM = {
   id: CONVERSATION,
   kind: 'dm',
@@ -108,13 +109,18 @@ const DM = {
   turn: null,
 };
 
-/** 一个假画布：记着成果，PUT 要改的地方就改它；发进私聊的话记下来 */
-function fakeCanvas(item: ArtifactBody, others: ArtifactBody[] = []) {
+/** 一个假画布：记着成果，PUT 要改的地方就改它；发进私聊、群里的话记下来 */
+function fakeCanvas(item: ArtifactBody, others: ArtifactBody[] = [], tasks: unknown[] = []) {
   const state = { item, sent: [] as unknown[] };
   const api = installFakeApi({
     signedIn: true,
     dms: [DM],
+    tasks,
     extra: (method, path, body) => {
+      if (method === 'POST' && path === `/conversation/v1/groups/${GROUP}/messages`) {
+        state.sent.push(body);
+        return json(409, { error: { code: 'test_only', message: '只记下发了什么' } });
+      }
       const base = `/canvas/v1/artifacts/${item.id}`;
       if (method === 'GET' && path === base) return json(200, state.item);
       if (method === 'GET' && path.endsWith('/content'))
@@ -321,5 +327,44 @@ describe('成果页的「编辑」', () => {
       artifacts: [image.id],
     });
     expect(await screen.findByRole('region', { name: '聊天' })).toBeTruthy();
+  });
+  it('「让 AI 改」群里的 AI 做的：发进那个群、@ 它，带着这份成果（群就是一份会话，成果在那个工作目录里）', async () => {
+    const image = artifact('00000000-0000-4000-8000-000000000904', 'hero.png', {
+      conversationId: GROUP,
+      annotations: [note(1, { note: '换成夜景', shape: { kind: 'pin', x: 0.8, y: 0.2 } })],
+    });
+    const { state } = fakeCanvas(
+      image,
+      [],
+      [
+        {
+          runId: image.runId,
+          seat: GROUP,
+          title: '民宿首页',
+          status: 'done',
+          startedAt: '2026-10-31T08:00:00.000Z',
+          finishedAt: '2026-10-31T08:05:00.000Z',
+          spentMicro: 0,
+          files: [],
+          conversationId: GROUP,
+          room: GROUP,
+          group: { id: GROUP, title: '发布会', key: 'claude' },
+        },
+      ],
+    );
+    await open(image.id);
+    fireEvent.click(await screen.findByRole('button', { name: '编辑' }));
+    const panel = screen.getByRole('complementary', { name: '要改的地方' });
+    expect(await within(panel).findByText(/交给 Claude/)).toBeTruthy();
+    fireEvent.click(within(panel).getByRole('button', { name: '让 AI 改 · 1 处' }));
+    await waitFor(() => expect(state.sent).toHaveLength(1));
+    expect(state.sent[0]).toMatchObject({
+      content: '改一下「hero.png」\n要改的地方：\n1.「hero.png」画面右上：换成夜景',
+      mentions: [{ kind: 'ai', key: 'claude' }],
+      attachments: [],
+      refs: [],
+      artifacts: [image.id],
+    });
+    expect(state.sent[0]).not.toHaveProperty('seat');
   });
 });

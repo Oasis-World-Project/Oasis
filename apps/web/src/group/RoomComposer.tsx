@@ -157,11 +157,12 @@ export function RoomComposer({
     (scene === 'dm'
       ? hasText && !(turnActive && hasFiles && !task)
       : hasText || attachments.ids.length > 0 || refs.length > 0);
-  // 我在这里叫 AI 干活的地方：私聊是这段私聊的，群里是我在这个群的家（各人各管各的）
+  // AI 干活的地方：私聊是这段私聊的，群里是群的（建群的人定，别人只能看）
   const home: Home | undefined = group.home
     ? {
         id: group.id,
         setup: group.home,
+        others: scene !== 'dm' && !room.owner,
         save: (next) =>
           scene === 'dm'
             ? saveSetup(group.id, next)

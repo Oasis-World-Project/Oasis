@@ -24,8 +24,6 @@ export function createTaskCards(deps: {
   canvas: ServiceClient;
   modelGateway: ServiceClient;
   logger: Logger;
-  /** 群里的席位交了文件（已登记进画布）：进群文件 */
-  delivered?: (seat: Conversation, runId: string, files: ArtifactBody[]) => Promise<void>;
 }) {
   const { logger } = deps;
 
@@ -77,8 +75,11 @@ export function createTaskCards(deps: {
   ) {
     const content = card.status === 'running' ? '任务进行中' : '任务结束';
     const before = turn.revises;
-    // 挂在房间下面的会话（群里的席位、云端任务）做的：卡上记着是哪一份，改这个任务就接着它
-    const made = { ...card, ...(conversation.parentId ? { seat: conversation.id } : {}) };
+    // 卡上记着是哪份会话做的（成果在画布里记在它名下）：群，或私聊派到云端的任务；私聊自己做的不记
+    const made = {
+      ...card,
+      ...(conversation.parentId || inGroup(conversation) ? { seat: conversation.id } : {}),
+    };
     const data: TaskCard = before
       ? {
           ...made,
@@ -137,7 +138,6 @@ export function createTaskCards(deps: {
       },
       schema: RegisteredArtifacts,
     });
-    if (inGroup(conversation)) await deps.delivered?.(conversation, run.id, artifacts);
     return artifacts.map((a) => ({
       artifactId: a.id,
       name: a.name,

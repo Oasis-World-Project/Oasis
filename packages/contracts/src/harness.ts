@@ -36,6 +36,8 @@ export const Workplace = z.discriminatedUnion('kind', [
     deviceId: z.string().regex(/^[\w-]{8,64}$/),
     /** 项目文件夹在那台电脑上的完整路径 */
     folder: z.string().min(1).max(1000),
+    /** 这台电脑是谁的：群里是建群的人的（谁叫 AI 都在他的电脑上做）；不写就是这一轮替谁做的那个人的 */
+    userId: z.uuid().optional(),
   }),
 ]);
 export type Workplace = z.infer<typeof Workplace>;

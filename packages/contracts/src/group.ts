@@ -53,10 +53,10 @@ export const GroupSendBody = z
     attachments: z.array(z.uuid()).max(MAX_ATTACHMENTS).default([]),
     /** 引用的群文件（路径）；只有群里能用 */
     refs: z.array(FilePath).max(MAX_FILE_REFS).default([]),
-    /** 作为任务发到群里：没 @ 某个 AI 时，挑最对口的一个出来负责；只有群里能用 */
+    /** 作为任务发到群里：没 @ 某个 AI 时，挑最对口的一个出来负责；这一轮出任务卡。只有群里能用 */
     task: z.boolean().default(false),
-    /** 这句话是让 AI 接着做、改它的一个云端任务：那个任务的会话（任务卡上的 seat）；要 @ 做它的 AI */
-    seat: z.uuid().optional(),
+    /** 这句话是让 AI 改它做的成果（任务卡上的「编辑」）：画布里成果的 ID；要 @ 做它的 AI。只有群里能用 */
+    artifacts: z.array(z.uuid()).max(MAX_ATTACHMENTS).default([]),
   })
   .refine(
     (body) => body.content || body.attachments.length || body.refs.length,
@@ -99,28 +99,23 @@ export const GroupMember = z.object({
   joinedAt: z.iso.datetime(),
 });
 export type GroupMember = z.infer<typeof GroupMember>;
-/** 群里的一个 AI（席位） */
+/** 群里的一个 AI（一个群就是一份会话：一次只有一个 AI 在做） */
 export const GroupAi = z.object({
   key: AiKey,
   /** 在这个群里负责什么（群主写的，没写为空） */
   role: z.string().max(60),
-  /** 我和它的那份会话（群里是我在这个群里和它的家，私聊就是这段私聊）正在进行的一轮；没有就是 null */
+  /** 它正在做的那一轮（群里一次只有一轮，别的 AI 这时都是 null） */
   runId: z.uuid().nullable(),
   startedAt: z.iso.datetime().nullable(),
   /** 这一轮是谁的话引来的（用户 ID）：他们和群主能停下它 */
   callers: z.array(z.uuid()),
-  /** 我和它的那份会话听到群里第几条了：我 @ 它的话序号比这大，就是它还没看到（在忙，忙完就看） */
-  heardSeq: z.number().int().nonnegative().safe(),
-  /**
-   * 它在别的会话里正在做的每一轮（和上面那一轮互不挡）：云端任务；群里还有它自己接话的那一轮、
-   * 别的成员叫它在他们家里做的
-   */
+  /** 私聊里派到云端的任务正在做的每一轮（各有自己的会话，和私聊那一轮互不挡）；群里没有 */
   tasks: z
     .array(
       z.object({
         runId: z.uuid(),
         startedAt: z.iso.datetime(),
-        /** 这一轮是谁的话引来的：他们和群主（私聊里是主人）能停下 */
+        /** 这一轮是谁的话引来的：他们（私聊里是主人）能停下 */
         callers: z.array(z.uuid()),
       }),
     )
@@ -134,7 +129,6 @@ export const VaultDepositBody = z.object({
   amountMicro: z.number().int().positive().max(1_000_000_000),
 });
 /** 「现在告诉它」：排着的一句现在作为插话交给这个 AI 正在做的一轮 */
-export const GroupSteerBody = z.object({ key: AiKey });
 const AssignItemId = z.string().trim().min(1).max(20);
 /**
  * 人改一份没关上的分工单（《群聊》§6）：改派（换一个 AI 做）、改要求、撤掉一项——正在做的一项会先停下
@@ -200,12 +194,16 @@ export const GroupSnapshot = GroupSummary.extend({
   /** 群文件变过几次的记号：变了就重新读群文件（GET …/files） */
   filesRev: z.number().int().nonnegative().safe().default(0),
   historyNotice: z.literal(GROUP_HISTORY_NOTICE),
-  /** 我在这里叫 AI 干活的地方和权限：和 AI 的私聊是这段对话的；群里是我在这个群的家（各人各管各的） */
+  /**
+   * 在哪干活和权限：和 AI 的私聊是这段对话的；群是这个群的（建群的人定，所有人叫 AI 都在这里做，只有群主能改）
+   */
   home: SetupBody.optional(),
-  /** 群里：我还没定过家在哪（桌面版里这时在这台电脑上按群名建一个文件夹） */
+  /** 群里：群主还没定在哪干活（我是群主时才有；桌面版里这时在这台电脑上按群名建一个文件夹） */
   homeUnset: z.boolean().optional(),
-  /** 我叫的那几轮在等我点的确认卡 */
+  /** 正在做的那一轮在等人点的确认卡（群里群主能点：在他的电脑上做） */
   confirmations: z.array(Confirmation).default([]),
+  /** 群里排着等这一轮做完的：轮到哪个 AI、因为第几句话，按先后（@ 了别的 AI、作为任务发布、让 AI 改成果的话） */
+  queue: z.array(z.object({ key: AiKey, seq: z.number().int().positive().safe() })).default([]),
 });
 export type GroupSnapshot = z.infer<typeof GroupSnapshot>;
 /**

@@ -117,7 +117,6 @@ function dmRoom(
         runId: list.turn?.runId ?? null,
         startedAt: list.turn?.startedAt ?? null,
         callers: list.turn ? [USER.id] : [],
-        heardSeq: 0,
       },
     ],
     messages: list.messages.map((message, index) => ({

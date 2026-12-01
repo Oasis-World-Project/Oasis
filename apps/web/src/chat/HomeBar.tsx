@@ -1,4 +1,5 @@
-// 输入框里那一段：我在这段对话里叫 AI 干活的地方（和 AI 的私聊是这段私聊的；群里是我在这个群的家，各人各管各的）、动手前问不问。在哪干活是固定的——桌面版里是这段对话的文件夹（没选过就在「文档\Oasis」
+// 输入框里那一段：这段对话里 AI 干活的地方（和 AI 的私聊是这段私聊的；群里是群的，建群的人定，所有人叫 AI 都在这里做，
+// 别人只能看）、动手前问不问。在哪干活是固定的——桌面版里是这段对话的文件夹（没选过就在「文档\Oasis」
 // 下按对话名建一个），网页上是云端——这里只是写明；点开能看到完整路径、这台电脑连没连上，桌面版里也能
 // 换个文件夹（AI 的记忆在原来那边，换了从新话题开始）。
 // 手动 / 自动只在你的电脑上分：手动是出文件夹的事、花钱的工具先问你，自动是什么都不问；下一轮起生效。
@@ -23,16 +24,20 @@ const MODES: { value: Permissions['mode']; label: string; hint: string }[] = [
 /** 文件夹路径的最后一段（Windows 和别的系统的写法都认） */
 const folderName = (folder: string) => folder.split(/[\\/]/).filter(Boolean).at(-1) ?? folder;
 
-/** 这段对话固定在哪干活，写成一句：「我的电脑 · 文件夹名」或「云端」 */
-export const placeLabel = (home: SetupBody) =>
-  home.workplace.kind === 'device' ? `我的电脑 · ${folderName(home.workplace.folder)}` : '云端';
+/** 这段对话固定在哪干活，写成一句：「我的电脑 · 文件夹名」（群里别人看是「群主的电脑」）或「云端」 */
+export const placeLabel = (home: SetupBody, others = false) =>
+  home.workplace.kind === 'device'
+    ? `${others ? '群主的电脑' : '我的电脑'} · ${folderName(home.workplace.folder)}`
+    : '云端';
 
-/** 一段对话（和 AI 的私聊，或一个群）和我在这里的家 */
+/** 一段对话（和 AI 的私聊，或一个群）在哪干活 */
 export interface Home {
   /** 私聊或群的 ID */
   id: string;
   setup: SetupBody;
-  /** 存下新的设置（私聊存在这段私聊上，群里存成我在这个群的家） */
+  /** 群里我不是群主：在哪干活是群主定的，我只能看 */
+  others?: boolean;
+  /** 存下新的设置（私聊存在这段私聊上，群里存在群上） */
   save: (next: SetupBody) => Promise<unknown>;
   /** 存好以后：调用方重新读一遍（换了地方时聊天里多一条分隔） */
   onSaved: () => void;
@@ -59,19 +64,19 @@ export function HomeBar({
   home: Home;
   /** 对话名（私聊是 AI 的名字，群是群名）：没选过文件夹时按它建一个 */
   name: string;
-  /** 这段对话还没说过话、也没在做（群里：我还没定过家在哪）：桌面版里可以自动认领一个文件夹 */
+  /** 这段对话还没说过话、也没在做（群里：群主还没定在哪）：桌面版里可以自动认领一个文件夹 */
   fresh: boolean;
   turnActive: boolean;
 }) {
   const bridge = desktop();
-  const { id, setup, onSaved } = home;
+  const { id, setup, onSaved, others = false } = home;
   const save = useMutation({ mutationFn: home.save, onSuccess: onSaved });
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const place = setup.workplace;
-  const adopt = fresh && place.kind === 'cloud';
+  const adopt = fresh && !others && place.kind === 'cloud';
 
-  // 桌面版里一段还没说过话的对话：家就在这台电脑上，按对话名在「文档\Oasis」下建好文件夹
+  // 桌面版里一段还没说过话的对话（群里是群主还没定在哪）：就在这台电脑上，按对话名在「文档\Oasis」下建好文件夹
   const settled = useRef<string | null>(null);
   const { mutate } = save;
   useEffect(() => {
@@ -116,7 +121,7 @@ export function HomeBar({
         className="flex h-8 max-w-[240px] items-center gap-1.5 rounded-full border-0 bg-transparent px-2.5 text-[12.5px] text-ink-muted hover:bg-track hover:text-ink"
       >
         <Icon size={15} aria-hidden="true" className="shrink-0" />
-        <span className="truncate">{placeLabel(setup)}</span>
+        <span className="truncate">{placeLabel(setup, others)}</span>
       </button>
       {place.kind === 'device' && (
         <div
@@ -132,8 +137,8 @@ export function HomeBar({
                 type="button"
                 role="radio"
                 aria-checked={on}
-                title={`${mode.hint}（下一轮起生效）`}
-                disabled={save.isPending}
+                title={others ? `${mode.hint}（群主定的）` : `${mode.hint}（下一轮起生效）`}
+                disabled={others || save.isPending}
                 onClick={() =>
                   !on &&
                   save.mutate({
@@ -152,6 +157,7 @@ export function HomeBar({
       {open && (
         <HomePanel
           setup={setup}
+          others={others}
           turnActive={turnActive}
           saving={save.isPending}
           error={save.error}
@@ -166,12 +172,14 @@ export function HomeBar({
 
 function HomePanel({
   setup,
+  others,
   turnActive,
   saving,
   error,
   onMove,
 }: {
   setup: SetupBody;
+  others: boolean;
   turnActive: boolean;
   saving: boolean;
   error: unknown;
@@ -207,6 +215,23 @@ function HomePanel({
     }
   }
 
+  if (others)
+    return (
+      <div
+        role="dialog"
+        aria-label="这段对话在哪干活"
+        className="absolute bottom-full left-0 z-20 mb-2 flex w-[340px] flex-col gap-2 rounded-card bg-glass-active p-4 text-left text-xs text-ink-muted shadow-raised backdrop-blur-md"
+      >
+        {place.kind === 'device' && (
+          <span className="break-all text-[12.5px] text-ink">{place.folder}</span>
+        )}
+        <span>
+          {place.kind === 'device'
+            ? '群里的活都在群主选的这个文件夹里做；他的电脑不在线时 AI 不干活。只有群主能换地方。'
+            : '群里的活都在 Oasis 的云端沙箱里做。只有群主能换地方。'}
+        </span>
+      </div>
+    );
   return (
     <div
       role="dialog"

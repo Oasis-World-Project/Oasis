@@ -1,9 +1,10 @@
-// 群的存储：成员、群里的 AI（席位：挂在群下面的一条会话）、群的设置、群消息。席位听到什么在 group-seats.ts。
+// 群的存储：成员、群里的 AI（挂在群下面的名单）、群的设置、群消息。一个群就是一份会话：这一轮、在哪干活、
+// 听到第几条都记在群这一行上（听到什么在 group-seats.ts）。
 // 两个好友的私聊（kind = 'direct'，见 friend-repo.ts）读消息、发消息、推送也走这里；只有群才有的操作它做不了。
 // 和一个 AI 的私聊（kind = 'dm'）只有读消息和推送走这里：它在网页上和群是同一页。
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
-import type { Mention, MessageAttachment } from '@oasis/contracts/conversation';
+import type { Mention, MessageArtifact, MessageAttachment } from '@oasis/contracts/conversation';
 import { GROUP_HISTORY_NOTICE, GroupOptions, type GroupSnapshot } from '@oasis/contracts/group';
 import { defaultPermissions } from '@oasis/contracts/harness';
 import { HttpError } from '@oasis/service-kit';
@@ -13,16 +14,13 @@ import {
   MEMBER_NAME,
   MEMBER_ORDER,
   MESSAGE_COLUMNS,
-  runningTasks,
   seatsOf,
-  sessionsOf,
   toMessage,
   type GroupRow,
   type MessageRow,
-  type SeatRow,
 } from './group-rows.ts';
-import { viewerHomes } from './group-sessions.ts';
 import { inTransaction } from './tx.ts';
+import type { Turn } from './schema.ts';
 
 type Limits = { members: number; groups: number; messagesPerMinute: number; ais: number };
 type Cursor = { after?: number; before?: number };
@@ -100,13 +98,13 @@ export function createGroupRepo(pool: pg.Pool, limits: Limits) {
   async function snapshot(
     db: pg.PoolClient,
     row: GroupRow,
-    /** 谁在看：群里每个人看到的「我和这个 AI 的那一轮」、我的家、等我点的确认卡各不一样 */
+    /** 谁在看：群主看得到「还没定在哪干活」（桌面版这时在他电脑上按群名建一个文件夹） */
     viewer: string,
     cursor?: Cursor,
     watch: string[] = [],
   ): Promise<GroupSnapshot> {
     const dm = row.kind === 'dm';
-    // 和 AI 的私聊：成员只有主人（名字由 group-service 补上），席位就是这一行自己
+    // 和 AI 的私聊：成员只有主人（名字由 group-service 补上），AI 就是它自己
     const members = dm
       ? [{ userId: row.owner_id, displayName: '我', nickname: '', joinedAt: row.created_at }]
       : (
@@ -120,17 +118,8 @@ export function createGroupRepo(pool: pg.Pool, limits: Limits) {
             [row.id, row.owner_id],
           )
         ).rows;
-    const allSeats: SeatRow[] = dm
-      ? [
-          {
-            id: row.id,
-            model_key: row.model_key ?? '',
-            title: row.title,
-            options: {},
-            turn: row.turn,
-            heard_seq: row.heard_seq,
-          },
-        ]
+    const allSeats = dm
+      ? [{ id: row.id, model_key: row.model_key ?? '', title: row.title, options: {} }]
       : await seatsOf(db, row.id, true);
     const seats = allSeats.filter((seat) => !seat.options.removedAt);
     const names = new Map([
@@ -153,11 +142,22 @@ export function createGroupRepo(pool: pg.Pool, limits: Limits) {
       )
     ).rows;
     const options = GroupOptions.parse(row.options);
-    const tasks = await runningTasks(db, row.id, viewer);
-    // 群里：我和每个 AI 的家（我 @ 它时在那做），和我在这个群的家定在哪
-    const my = dm ? undefined : await viewerHomes(db, row.id, viewer);
-    const mine = (seat: SeatRow) =>
-      my ? my.homes.find((home) => home.model_key === seat.model_key) : seat;
+    // 正在做这一轮的 AI（群里一次只有一轮：私聊是它自己，群记在 turn.key 上）
+    const busy = row.turn ? (row.turn.key ?? row.model_key) : undefined;
+    // 私聊里派到云端的任务：各有自己的会话（挂在私聊下面），正在做的那些
+    const tasks = dm
+      ? (
+          await db.query<{ turn: Turn }>(
+            "select turn from conversations where parent_id=$1 and kind='task' and turn is not null order by created_at,id",
+            [row.id],
+          )
+        ).rows.map(({ turn }) => ({
+          runId: turn.runId,
+          startedAt: turn.startedAt,
+          callers: turn.callers ?? [viewer],
+        }))
+      : [];
+    const place = row.workplace ?? { kind: 'cloud' as const };
     return {
       id: row.id,
       kind: row.kind,
@@ -178,35 +178,36 @@ export function createGroupRepo(pool: pg.Pool, limits: Limits) {
         joinedAt: member.joinedAt.toISOString(),
       })),
       ais: seats.map((seat) => {
-        const own = mine(seat);
+        const own = seat.model_key === busy ? row.turn : null;
         return {
           key: seat.model_key,
           role: seat.options.role ?? '',
-          runId: own?.turn?.runId ?? null,
-          startedAt: own?.turn?.startedAt ?? null,
-          callers: own?.turn?.callers ?? (own?.turn ? [viewer] : []),
-          heardSeq: Number(own?.heard_seq ?? 0),
-          tasks: tasks(seat.model_key),
+          runId: own?.runId ?? null,
+          startedAt: own?.startedAt ?? null,
+          callers: own ? (own.callers ?? (dm ? [viewer] : [])) : [],
+          tasks,
         };
       }),
-      messages: messages.map((message) => toMessage(message, names, viewer)),
-      live: live.map((message) => toMessage(message, names, viewer)),
+      messages: messages.map((message) => toMessage(message, names)),
+      live: live.map((message) => toMessage(message, names)),
       gone: watch.filter((id) => !live.some((message) => message.id === id)),
       filesRev: Number(row.options.filesRev ?? 0),
-      confirmations: my
-        ? my.homes.flatMap((home) => home.turn?.confirmations ?? [])
-        : (row.turn?.confirmations ?? []),
-      ...(dm
-        ? {
+      confirmations: row.turn?.confirmations ?? [],
+      queue: ((row.options.queue ?? []) as { key: string; seq: number }[]).map(({ key, seq }) => ({
+        key,
+        seq,
+      })),
+      ...(row.kind === 'direct'
+        ? {}
+        : {
             home: {
-              workplace: row.workplace ?? { kind: 'cloud' as const },
-              permissions:
-                row.permissions ?? defaultPermissions(row.workplace ?? { kind: 'cloud' }),
+              workplace: place,
+              permissions: row.permissions ?? defaultPermissions(place),
             },
-          }
-        : row.kind === 'group' && my?.home
-          ? { home: my.home, homeUnset: my.homeUnset }
-          : {}),
+            ...(row.kind === 'group' && !row.workplace && viewer === row.owner_id
+              ? { homeUnset: true }
+              : {}),
+          }),
     };
   }
   return {
@@ -346,15 +347,15 @@ export function createGroupRepo(pool: pg.Pool, limits: Limits) {
         await db.query(
           `insert into conversations(kind,owner_id,model_key,title,parent_id,created_at) values('seat',$1,$2,$3,$4,clock_timestamp())
            on conflict (parent_id,model_key) where kind='seat'
-           do update set title=excluded.title, options=conversations.options - 'removedAt', heard_seq=0, last_run_id=null, created_at=excluded.created_at`,
+           do update set title=excluded.title, options=conversations.options - 'removedAt', created_at=excluded.created_at`,
           [row.owner_id, key, name, id],
         );
         return snapshot(db, row, userId);
       });
     },
     /**
-     * 群主把一个 AI 移出群：标上移出的时间（它交过的成果还是群的，解散群时一起清），返回这个席位。
-     * 它正在做的那一轮记在 forget 里：那一轮收尾时不留会话（见 turns 的 finish），再叫回来从头开始。
+     * 群主把一个 AI 移出群：标上移出的时间（它说过的话、做过的东西还在群这份会话里），返回这个 AI 的那一行。
+     * 它正在做的那一轮由调用方停下。
      */
     removeAi(userId: string, id: string, key: string) {
       return transaction(async (db) => {
@@ -362,7 +363,7 @@ export function createGroupRepo(pool: pg.Pool, limits: Limits) {
         const seat = (await seatsOf(db, id)).find((item) => item.model_key === key);
         if (!seat) throw new HttpError(404, 'group_ai_not_found', '这个 AI 不在群里');
         await db.query(
-          "update conversations set options=options || jsonb_build_object('removedAt', now(), 'forget', turn->>'runId'), last_run_id=null where id=$1",
+          "update conversations set options=options || jsonb_build_object('removedAt', now()) where id=$1",
           [seat.id],
         );
         return seat;
@@ -382,13 +383,13 @@ export function createGroupRepo(pool: pg.Pool, limits: Limits) {
       });
     },
     /**
-     * 解散群之前：核对是群主，给出群里所有的会话（席位连被移出的，和每个云端任务的），
-     * 由调用方清它们在别的服务里的东西
+     * 解散群之前：核对是群主，给出群这一行（由调用方停下正在做的一轮、清它在别的服务里的东西）和群里的
+     * AI（连被移出的：2026-12-01 以前它们各有会话，画布里还有记在它们名下的成果）
      */
-    seatsToPurge(userId: string, id: string) {
+    toPurge(userId: string, id: string) {
       return transaction(async (db) => {
-        await ownedByOwner(db, id, userId, '解散群');
-        return sessionsOf(db, id);
+        const row = await ownedByOwner(db, id, userId, '解散群');
+        return { group: row, seats: await seatsOf(db, id, true) };
       });
     },
     destroy(userId: string, id: string) {
@@ -411,6 +412,8 @@ export function createGroupRepo(pool: pg.Pool, limits: Limits) {
         attachments?: MessageAttachment[];
         refs?: { path: string; name: string }[];
         task?: boolean;
+        /** 让 AI 改的成果（任务卡上的「编辑」） */
+        artifacts?: MessageArtifact[];
       } = {},
     ) {
       return transaction(async (db) => {
@@ -470,6 +473,7 @@ export function createGroupRepo(pool: pg.Pool, limits: Limits) {
                 ...(files.attachments?.length ? { attachments: files.attachments } : {}),
                 ...(files.refs?.length ? { refs: files.refs } : {}),
                 ...(files.task ? { task: true } : {}),
+                ...(files.artifacts?.length ? { artifacts: files.artifacts } : {}),
               },
             ],
           )

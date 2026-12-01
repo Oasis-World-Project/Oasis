@@ -1,5 +1,5 @@
-// 群里的席位开一轮前带上的东西：群文件里它还没拿到的（group-files.ts），和群里各个 AI 用的是什么型号
-// （它要不要把一部分活交给别的 AI，得知道对方是谁；只写事实，不写谁强谁弱）。
+// 群开一轮前带上的东西：人新传的群文件（group-files.ts），和群里各个 AI 用的是什么型号
+// （要不要把一部分活交给别的 AI，得知道对方是谁；只写事实，不写谁强谁弱）。
 import { ModelRoute } from '@oasis/contracts/agent';
 import type { Logger, ServiceClient } from '@oasis/service-kit';
 import type { Conversation } from '../repo/conversation-repo.ts';
@@ -36,11 +36,10 @@ export function createGroupBrief(deps: {
     }
   }
   /** 人设后面接上群里各个 AI 用的型号（提前备好干活的地方时也用这一份，两边要一字不差） */
-  async function persona(seat: Conversation, base: string): Promise<string> {
-    if (!seat.parentId) return base;
+  async function persona(group: Conversation, base: string): Promise<string> {
     const lines = await Promise.all(
-      (await deps.seats.list(seat.parentId)).map(async (ai) => {
-        const model = await modelOf(seat.ownerId, ai.model_key);
+      (await deps.seats.list(group.id)).map(async (ai) => {
+        const model = await modelOf(group.ownerId, ai.model_key);
         return model ? `${ai.title} 用的是 ${model}` : undefined;
       }),
     );
@@ -49,9 +48,9 @@ export function createGroupBrief(deps: {
   }
   return {
     persona,
-    async attach(seat: Conversation, brief: SeatBrief): Promise<SeatBrief> {
-      const withFiles = await deps.files.attach(seat, brief);
-      return { ...withFiles, persona: await persona(seat, withFiles.persona) };
+    async attach(group: Conversation, brief: SeatBrief): Promise<SeatBrief> {
+      const withFiles = await deps.files.attach(group, brief);
+      return { ...withFiles, persona: await persona(group, withFiles.persona) };
     },
   };
 }

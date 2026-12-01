@@ -1,5 +1,6 @@
-// 群里轮到一个 AI 时交给它什么：群里它没听过的话连成一段（谁说的、几点、@ 了谁），最后写明为什么
-// 轮到它；人设后面接上群里有谁、每个 AI 负责什么。
+// 群里轮到一个 AI 时交给它什么。一个群就是一份会话：AI 说过的话、做过的步骤都在会话记录里，交给它的是群里
+// 人新说的话（谁说的、几点、@ 了谁），最后写明为什么轮到它；这份会话刚开始（还没有会话记录）时连同之前
+// AI 说的话一起给，让它知道前因后果。人设后面接上群里有谁、每个 AI 负责什么。
 import type { Mention } from '@oasis/contracts/conversation';
 import type { handOver } from './hand-over.ts';
 import { taskTitle } from './task-title.ts';
@@ -7,16 +8,20 @@ import { taskTitle } from './task-title.ts';
 /** 拷进工作目录的文件，和接在话后面、告诉 AI 文件在哪的说明 */
 type Handed = ReturnType<typeof handOver>;
 
-/** 群里的一轮交给 AI 的东西：那段话、接在人设后面的群说明、任务名、说了叫它的话的人 */
+/** 群里的一轮交给 AI 的东西：哪个 AI 做、那段话、接在人设后面的群说明、任务名、说了叫它的话的人 */
 export interface SeatBrief {
+  /** 做这一轮的 AI */
+  key: string;
   text: string;
   persona: string;
   title: string;
   callers: string[];
-  /** 群文件里它还没拿到的（别人新交、新改的）：拷进它的工作目录（group-files.ts） */
+  /** 群文件里这份会话还没拿到的（人新传的）：拷进工作目录（group-files.ts） */
   files?: Handed;
   /** 原来的工作目录接不上、这一轮从头开始时：全部群文件 */
   allFiles?: Handed;
+  /** 这一轮是在改这些成果（任务卡上的「编辑」） */
+  revising?: string[];
 }
 
 /** 群里的一句话里 AI 听的那部分 */
@@ -36,10 +41,8 @@ export interface Heard {
   task?: boolean;
   /** @ 了全体或作为任务发布时，挑中先出来负责的那个 AI */
   lead?: string;
-  /** 这句是点名交给听的这份会话的（让它改它做的那个任务） */
-  mine?: boolean;
-  /** 这句不是对听的这份会话说的（交给了这个 AI 的另一份会话；云端任务只认点名交给它的）：只当背景听 */
-  aside?: boolean;
+  /** 这句话要改的成果（任务卡上的「编辑」） */
+  revising?: string[];
 }
 
 /** 群里有谁 */
@@ -59,16 +62,16 @@ const toEveryone = (message: Heard) =>
   message.mentions.some((m) => m.kind === 'all') ||
   (message.task === true && !message.mentions.some((m) => m.kind === 'ai'));
 
-/**
- * 这句话是不是在叫这个 AI（的这份会话）：@ 了它；或者是对全体 AI 说的、挑中先出来负责的是它
- * （别的 AI 不因为这句话开工，等它说完）
- */
-export const calls = (message: Heard, key: string) =>
-  message.authorKind === 'user' &&
-  !message.aside &&
-  (message.mine === true ||
-    message.mentions.some((m) => m.kind === 'ai' && m.key === key) ||
-    (toEveryone(message) && message.lead === key));
+/** 这句话叫了哪几个 AI（按 @ 的先后；对全体说的是挑中先出来负责的那个） */
+export const called = (message: Heard): string[] =>
+  message.authorKind !== 'user'
+    ? []
+    : [
+        ...new Set([
+          ...message.mentions.flatMap((m) => (m.kind === 'ai' ? [m.key] : [])),
+          ...(toEveryone(message) && message.lead ? [message.lead] : []),
+        ]),
+      ];
 
 const clock = (at: Date) => at.toISOString().slice(5, 16).replace('T', ' ');
 
@@ -104,7 +107,7 @@ function recent(heard: Heard[], roster: Roster): string[] {
   return lines;
 }
 
-/** 接在人设后面的一节：群名、群里的人、群里的 AI 和各自负责什么 */
+/** 接在人设后面的一节：群名、群里的人、群里的 AI 和各自负责什么、这一轮是谁 */
 export function groupPersona(key: string, roster: Roster): string {
   const people = roster.members
     .map((m) => (m.userId === roster.ownerId ? `${m.displayName}（群主）` : m.displayName))
@@ -122,6 +125,7 @@ export function groupPersona(key: string, roster: Roster): string {
 
 /** 群里的话连成的一段。skipped：更早还有多少条没取出来；ending：最后一行（为什么轮到它） */
 export function hearingText(heard: Heard[], roster: Roster, skipped: number, ending: string) {
+  if (!heard.length) return ending;
   const lines = recent(heard, roster);
   const omitted = skipped + heard.length - lines.length;
   return [
@@ -133,44 +137,54 @@ export function hearingText(heard: Heard[], roster: Roster, skipped: number, end
   ].join('\n');
 }
 
-/** 没人叫它、它自己开口时交给它的东西：接群里的话，或者群里安静时起个话头（ending 说明是哪一种） */
-export function ownBrief(
-  key: string,
-  roster: Roster,
-  heard: Heard[],
-  skipped: number,
-  ending: string,
-): SeatBrief {
-  return {
-    text: heard.length ? hearingText(heard, roster, skipped, ending) : ending,
-    persona: groupPersona(key, roster),
-    title: taskTitle([], heard.at(-1)?.content ?? '群里闲聊'),
-    callers: [],
-  };
-}
-
-/**
- * 轮到这个 AI 时交给它的东西；这些话里没有人叫它就返回 undefined（不开这一轮）。
- * heard：它没听过的话，按先后；skipped：更早还有多少条没取出来。
- */
+/** 交给 key 这个 AI 的一轮：群里的新消息，最后一行是 ending */
 export function seatBrief(
   key: string,
   roster: Roster,
   heard: Heard[],
   skipped: number,
+  ending: string,
+  title = taskTitle([], heard.at(-1)?.content ?? '群里闲聊'),
+): SeatBrief {
+  return {
+    key,
+    text: hearingText(heard, roster, skipped, ending),
+    persona: groupPersona(key, roster),
+    title,
+    callers: [],
+  };
+}
+
+/**
+ * 有人叫 key 这个 AI 时交给它的一轮：最后一行写明谁叫的它、怎么叫的；这些话里没有叫它的返回 undefined。
+ * heard：群里的新消息，按先后；skipped：更早还有多少条没取出来。
+ */
+export function calledBrief(
+  key: string,
+  roster: Roster,
+  heard: Heard[],
+  skipped: number,
 ): SeatBrief | undefined {
-  const mine = heard.filter((message) => calls(message, key));
+  const mine = heard.filter((message) => called(message).includes(key));
   const last = mine.at(-1);
   if (!last) return undefined;
   const names = [...new Set(mine.map((message) => message.name))].join('、');
   const byName = last.mentions.some((m) => m.kind === 'ai' && m.key === key);
-  const how = byName
-    ? `@ 了你${last.task ? '，这件事是作为任务发到群里的，由你负责' : ''}`
-    : `${last.task ? '把一件事作为任务发到了群里' : '@ 了全体 AI'}，判断下来你最对口，由你先出来负责（别的 AI 在等你说完）`;
+  const how = last.revising?.length
+    ? '让你改你做的这个任务'
+    : byName
+      ? `@ 了你${last.task ? '，这件事是作为任务发到群里的，由你负责' : ''}`
+      : `${last.task ? '把一件事作为任务发到了群里' : '@ 了全体 AI'}，判断下来你最对口，由你先出来负责`;
   return {
-    text: hearingText(heard, roster, skipped, `轮到你了：${names} ${how}。`),
-    persona: groupPersona(key, roster),
-    title: taskTitle([], last.content),
+    ...seatBrief(
+      key,
+      roster,
+      heard,
+      skipped,
+      `轮到你了：${names} ${how}。`,
+      taskTitle([], last.content),
+    ),
     callers: [...new Set(mine.map((message) => message.authorId))],
+    ...(last.revising?.length ? { revising: last.revising } : {}),
   };
 }

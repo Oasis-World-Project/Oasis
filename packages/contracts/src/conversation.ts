@@ -151,7 +151,7 @@ export const TaskCard = z.object({
   revision: z.number().int().positive().optional(),
   /** 这一轮正等着用户点确认卡 */
   asking: z.boolean().optional(),
-  /** 做它的那份会话（挂在群或私聊下面、不显示的那一行）：改这个任务就接着它做。私聊里家里做的没有 */
+  /** 私聊派到云端的任务：做它的那份会话（挂在私聊下面、不显示的那一行），改这个任务就接着它做 */
   seat: z.uuid().optional(),
   /** 主成果：files 里的一个路径，AI 收尾时自己写明的（oasis-deliver）；没写就没有 */
   main: z.string().optional(),
@@ -214,8 +214,6 @@ export const AssignCard = z.object({
   items: z.array(AssignItem),
   /** 发单的那一轮是谁的话引来的（用户 ID）：他们和群主能改这份单子 */
   callers: z.array(z.uuid()).optional(),
-  /** 发单的那一轮在哪份会话里做的（席位或任务那一行）：收口回到那里；以前的单子没有，就是席位 */
-  seat: z.uuid().optional(),
 });
 export type AssignCard = z.infer<typeof AssignCard>;
 

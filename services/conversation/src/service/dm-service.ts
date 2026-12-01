@@ -208,7 +208,7 @@ export function createDmService(deps: {
     async listTasks(ownerId: string): Promise<TaskSummary[]> {
       return (await repo.listTasks(ownerId, TASK_LIMIT)).map(({ message, seat }) => ({
         ...(message.data as TaskCard),
-        // 做它的那份会话：卡上记着的（云端任务、席位），以前的卡没记就是席位，私聊家里做的是私聊自己
+        // 做它的那份会话：卡上记着的（群、私聊派到云端的任务），更早的群里的卡没记就是席位，私聊自己做的是私聊
         conversationId: (message.data as TaskCard).seat ?? seat?.id ?? message.conversationId,
         room: message.conversationId,
         ...(seat

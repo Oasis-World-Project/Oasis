@@ -10,22 +10,17 @@ import { conversations, messages, type Turn } from './schema.ts';
 
 export type Conversation = typeof conversations.$inferSelect;
 export type Message = typeof messages.$inferSelect;
-/** 这个会话的消息写在哪：私聊是它自己；群里的席位写进它所在的群 */
+/** 这个会话的消息写在哪：私聊、群是它自己；私聊派到云端的任务写进那段私聊 */
 export const roomOf = (conversation: Pick<Conversation, 'id' | 'parentId'>) =>
   conversation.parentId ?? conversation.id;
-/** 这份会话是不是群里的（席位、群里的云端任务、成员和 AI 的家）：花群的金库、话是说给全群的 */
-export const inGroup = (conversation: Pick<Conversation, 'kind' | 'options'>) =>
-  conversation.kind === 'seat' || conversation.options.room === 'group';
-/** 一个成员的家里做的一轮：AI 的消息上记着是他的（过程只给他看） */
-export const onlyFor = (conversation: Pick<Conversation, 'kind' | 'options'>) =>
-  conversation.kind === 'home' && typeof conversation.options.member === 'string'
-    ? { only: conversation.options.member }
-    : {};
-/** 这个会话花哪个账户的钱：私聊（连它派到云端的任务）花主人自己的；群里的花群的金库（账户号就是群的 ID） */
-export const accountOf = (
-  conversation: Pick<Conversation, 'kind' | 'options' | 'ownerId' | 'parentId'>,
-) =>
-  inGroup(conversation) ? (conversation.parentId ?? conversation.ownerId) : conversation.ownerId;
+/** 这份会话是不是群（一个群就是一份会话）：花群的金库、一轮可能是群里任何一个 AI 在做 */
+export const inGroup = (conversation: Pick<Conversation, 'kind'>) => conversation.kind === 'group';
+/** 这个会话花哪个账户的钱：私聊（连它派到云端的任务）花主人自己的；群花群的金库（账户号就是群的 ID） */
+export const accountOf = (conversation: Pick<Conversation, 'id' | 'kind' | 'ownerId'>) =>
+  inGroup(conversation) ? conversation.id : conversation.ownerId;
+/** 群这一行正有一轮在做时，它的 AI 就是做这一轮的那个（turn.key）；私聊就是它自己的 AI */
+const current = (row: Conversation | undefined): Conversation | undefined =>
+  row?.turn?.key ? { ...row, modelKey: row.turn.key } : row;
 type NewMessage = Pick<
   typeof messages.$inferInsert,
   'conversationId' | 'authorKind' | 'authorId' | 'content' | 'status' | 'kind' | 'data' | 'error'
@@ -226,7 +221,7 @@ export function createConversationRepo(
 
     async find(id) {
       const [row] = await db.select().from(conversations).where(eq(conversations.id, id));
-      return row;
+      return current(row);
     },
     async createTask({ room, modelKey, title, heardSeq }) {
       const [row] = await db

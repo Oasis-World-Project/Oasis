@@ -21,7 +21,7 @@ export function aiLook(models: Map<string, ModelEntry>, key: string, fallback = 
   };
 }
 
-/** 这个 AI 现在在做的每一轮：它自己那份会话的（群里的席位、私聊的家），和它名下的云端任务的 */
+/** 这个 AI 现在在做的每一轮：群（私聊）这份会话的，和私聊里派到云端的任务的 */
 export const runsOf = (ai: GroupAi) => [
   ...(ai.runId ? [{ runId: ai.runId, callers: ai.callers }] : []),
   ...ai.tasks,

@@ -14,7 +14,6 @@ import { createGroupAssignRepo } from './repo/group-assign-repo.ts';
 import { createGroupFilesRepo } from './repo/group-files-repo.ts';
 import { createGroupRepo } from './repo/group-repo.ts';
 import { createGroupSeats } from './repo/group-seats.ts';
-import { createGroupSessions } from './repo/group-sessions.ts';
 import { createGroupTalk } from './repo/group-talk.ts';
 import { createLeases } from './repo/leases.ts';
 import { createConfirmations } from './service/confirmations.ts';
@@ -23,10 +22,10 @@ import { createFriendService } from './service/friend-service.ts';
 import { createGroupAssign } from './service/group-assign.ts';
 import { createGroupBrief } from './service/group-brief.ts';
 import { createGroupFiles } from './service/group-files.ts';
-import { createGroupHomes } from './service/group-homes.ts';
+import { createGroupPlace } from './service/group-place.ts';
 import { createGroupService } from './service/group-service.ts';
-import { createGroupTasks } from './service/group-tasks.ts';
 import { createGroupSpeak } from './service/group-speak.ts';
+import { createGroupTurns } from './service/group-turns.ts';
 import { createProfiles } from './service/profiles.ts';
 import { createPurge } from './service/purge.ts';
 import { createRoomWake } from './service/room-wake.ts';
@@ -73,7 +72,6 @@ await startService({
       logger,
       changed: rooms.wake,
       pollMs: config.TURN_POLL_MS,
-      delivered: files.delivered,
       funded: vault.funded,
     });
     const purge = createPurge({ harness, modelGateway, canvas });
@@ -101,18 +99,16 @@ await startService({
     });
     const seats = createGroupSeats(resources.postgres.pool);
     const brief = createGroupBrief({ files, seats, agent, logger });
+    const groupTurns = createGroupTurns({ store: repo, seats, turns, brief, logger });
     /** 每个群在这一份服务上现在有几条推送连着；「有人开着这个群」要几份服务一起认，隔一会儿记进库里 */
     const watching = new Map<string, number>();
     const leases = createLeases(resources.postgres.pool);
     const speak = createGroupSpeak({
       talk: createGroupTalk(resources.postgres.pool),
-      seats,
-      store: repo,
-      turns,
+      groupTurns,
       agent,
       modelGateway,
       logger,
-      files: brief,
       model: config.GROUP_JUDGE_MODEL,
       quietMs: config.GROUP_QUIET_MS,
       watched: (groupId) => leases.alive(groupId),
@@ -122,39 +118,30 @@ await startService({
       seats,
       store: repo,
       turns,
-      brief,
+      groupTurns,
       speak,
       logger,
     });
-    const sessions = createGroupSessions(resources.postgres.pool);
     registerGroupRoutes(
       app,
       createGroupService({
         repo: groupRepo,
         seats,
-        sessions,
         store: repo,
         turns,
+        groupTurns,
         agent,
         profiles,
         files,
         brief,
         speak,
         assign,
-        tasks: createGroupTasks({
-          store: repo,
-          seats,
-          turns,
-          attach: brief.attach,
-          logger,
-        }),
         purge,
         vault,
         logger,
       }),
-      createGroupHomes({
+      createGroupPlace({
         repo: groupRepo,
-        sessions,
         store: repo,
         confirmations: createConfirmations({ repo, modelGateway }),
         logger,
