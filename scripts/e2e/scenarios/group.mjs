@@ -5,9 +5,11 @@
 // 有一轮在做时 @ 它的话马上作为插话送进这一轮；群里的 AI 花群的金库：空着时不开工，
 // 成员从自己的钱包存进去，花的记在叫它的人头上，解散时剩下的按各人存入的比例退回；
 // 群文件只有人传的：拷进工作目录的 materials/group/；AI 做的文件在 out/ 里，下一个 AI 直接接着用；
-// 好友私聊里也能发文件。解散群，群这份会话、工作目录、成果、发过的文件一起清掉；删好友，两人的私聊一起删。
+// 好友私聊里也能发文件。解散群，群这份会话、工作目录、消息、发过的文件一起清掉，之前做好的成果留在群主的画布里；
+// 删好友，两人的私聊一起删。
 import { randomUUID } from 'node:crypto';
 import { literal, query } from '../db.mjs';
+import { portOf } from '../stack.mjs';
 import { marker, writeFiles } from '../fake-provider.mjs';
 import { openVault } from './group-vault.mjs';
 import { runsOf, workspaceExists } from './shared.mjs';
@@ -414,7 +416,7 @@ export const group = {
       const photoRoute = `${base}/${chat.id}/attachments/${photo.id}/content`;
       t.check((await textOf(member, photoRoute)) === '天台合照', '好友私聊里发的文件对方应能读到');
 
-      // ---- 解散群：群这份会话、工作目录、成果、发过的文件一起清掉 ----
+      // ---- 解散群：群的记录和任务（这份会话、工作目录、消息、名单、发过的文件）彻底删掉，之前做好的成果留着 ----
       // 群下面只有 AI 的名单，没有别的会话（分工单的一项也是在群这份会话里做的）
       const under = rowsUnder();
       t.check(
@@ -428,17 +430,18 @@ export const group = {
             .filter(Boolean),
         ),
       ];
+      const made = await owner.artifacts(groupId);
       const refunded = await vault.beforeDissolve();
       await owner.api.del(`${base}/${groupId}`);
       destroyed = true;
       await refunded();
-      let left = [];
-      for (let i = 0; i < 30; i++) {
-        left = await owner.artifacts(groupId);
-        if (!left.length) break;
-        await sleep(1_000);
-      }
-      t.check(left.length === 0, `解散群 30 秒后画布里还剩 ${left.length} 个成果`);
+      const kept = await owner.artifacts(groupId);
+      t.check(
+        made.length > 0 &&
+          kept.length === made.length &&
+          (await textOf(owner, `/canvas/v1/artifacts/${kept[0]?.id}/content`)).length > 0,
+        `解散群后之前做好的成果应还在画布里、能打开：解散前 ${made.length} 个，后 ${kept.length} 个`,
+      );
       t.check(
         query(
           'conversation',
@@ -450,6 +453,12 @@ export const group = {
         t.check(!workspaceExists(sessionId), `解散群后群的工作目录应删掉：${sessionId}`);
       const rosterLeft = await statusOf(member, `/canvas/v1/uploads/${roster.id}`);
       t.check(rosterLeft === 404, `解散群后群里发过的文件应从画布删掉：${rosterLeft}`);
+      // 测试账号留下的成果由回归自己清掉（canvas 的内部接口，和删私聊时同一条）
+      await fetch(`http://127.0.0.1:${portOf('canvas')}/internal/conversations/${groupId}/purge`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ownerId: owner.userId }),
+      });
 
       // ---- 删好友：两人的私聊（连消息）一起删掉 ----
       await member.api.del(`/conversation/v1/friends/${owner.userId}`);

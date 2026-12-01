@@ -130,6 +130,7 @@ export function fakeVault() {
 }
 
 /** 解散群时清过的对话（群和挂在下面的每一行） */
+/** 清掉的对话；成果留着的记成 `<id>+成果` */
 export const purgedRemote: string[] = [];
 
 export const humanGroups = (pool: pg.Pool, messagesPerMinute: number) =>
@@ -145,7 +146,8 @@ export const humanGroups = (pool: pg.Pool, messagesPerMinute: number) =>
     speak: { nudge: () => undefined },
     purge: {
       cancelTurn: async () => undefined,
-      remote: async (id: string) => void purgedRemote.push(id),
+      remote: async (id: string, _owner: string, _request: string, keep = false) =>
+        void purgedRemote.push(keep ? `${id}+成果` : id),
     },
     vault: fakeVault(),
     logger: pino({ level: 'silent' }),

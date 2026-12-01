@@ -132,9 +132,12 @@ export function ArtifactPage() {
     ...artifactsQuery({ sessionId: artifact?.sessionId }),
     enabled: !!artifact,
   });
-  const { data: dms = [] } = useQuery({ ...dmsQuery, refetchInterval: 5_000 });
+  const { data: dms = [], isSuccess: dmsLoaded } = useQuery({
+    ...dmsQuery,
+    refetchInterval: 5_000,
+  });
   // 群里的 AI 做的（自己是群主）：「让 AI 改」发进那个群，@ 做它的 AI
-  const { data: tasks = [] } = useQuery(tasksQuery);
+  const { data: tasks = [], isSuccess: tasksLoaded } = useQuery(tasksQuery);
   const task = artifact
     ? tasks.find((item) => item.runId === artifact.runId || item.runs?.includes(artifact.runId))
     : undefined;
@@ -142,12 +145,14 @@ export function ArtifactPage() {
   const roomId = task?.room ?? artifact?.conversationId;
   const dm = dms.find((item) => item.id === roomId);
   const from = task?.group;
+  /** 做它的那段聊天已经没了（群解散了）：成果还能看、能下载，没有过程可看，也没有 AI 来改 */
+  const gone = dmsLoaded && tasksLoaded && !from && !dm;
   const makerKey = from?.key ?? dm?.modelKey ?? undefined;
   const maker = makerKey ? models.get(makerKey) : undefined;
 
   /** 「编辑」开着没有；换一个成果时自动关掉 */
   const [editingFor, setEditingFor] = useState<string | null>(null);
-  const editing = editingFor === artifactId;
+  const editing = editingFor === artifactId && !gone;
   /** 运行着的成果：点一下是操作它，还是选取 */
   const [picking, setPicking] = useState(true);
   const [pending, setPending] = useState<Place | null>(null);
@@ -301,7 +306,7 @@ export function ArtifactPage() {
           )}
         </h1>
         <span className="flex-1" />
-        {from ? (
+        {gone ? null : from ? (
           <Link
             to="/groups/$groupId"
             params={{ groupId: from.id }}
@@ -333,18 +338,20 @@ export function ArtifactPage() {
         >
           <Download size={17} aria-hidden="true" />
         </a>
-        <button
-          type="button"
-          aria-pressed={editing}
-          onClick={() => {
-            setEditingFor(editing ? null : artifactId);
-            setPending(null);
-            setSelected(null);
-          }}
-          className={`${PILL} font-medium ${editing ? 'bg-solid text-on-solid' : 'bg-accent text-on-accent shadow-accent'}`}
-        >
-          {editing ? '退出编辑' : '编辑'}
-        </button>
+        {!gone && (
+          <button
+            type="button"
+            aria-pressed={editing}
+            onClick={() => {
+              setEditingFor(editing ? null : artifactId);
+              setPending(null);
+              setSelected(null);
+            }}
+            className={`${PILL} font-medium ${editing ? 'bg-solid text-on-solid' : 'bg-accent text-on-accent shadow-accent'}`}
+          >
+            {editing ? '退出编辑' : '编辑'}
+          </button>
+        )}
       </div>
 
       <div className="mx-4 mb-4 flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">

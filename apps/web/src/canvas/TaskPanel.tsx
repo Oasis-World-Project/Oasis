@@ -1,6 +1,7 @@
 // 一个任务的页面里的任务框（画布上点开一个任务）：框顶是任务名、状态、开始时间、用时、花费、做它的 AI，
 // 可以看过程（在做时是看进度）、回到私聊、打包下载；框里分「成品」「素材」两排，素材小一号。
 // 群里的任务（只有群主的画布里有）写着来自哪个群：看过程去群的工作台，回到群；做完的可以删掉。
+// 群解散了留下的成果：只能看、打包下载。
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Activity, Download, MessageCircle } from 'lucide-react';
@@ -56,6 +57,9 @@ export function TaskPanel({ group, maker, now }: { group: TaskGroup; maker?: Mak
   const count = group.finals.length + group.materials.length;
   /** 群里的任务：哪个群 */
   const from = task?.group;
+  const { data: dms = [], isSuccess: dmsLoaded } = useQuery(dmsQuery);
+  /** 做它的那段聊天已经没了（群解散了）：成果留着，没有过程可看、没有聊天可回 */
+  const gone = !from && dmsLoaded && !dms.some((d) => d.id === group.room);
   const client = useQueryClient();
   const navigate = useNavigate();
   const remove = useMutation({
@@ -112,7 +116,7 @@ export function TaskPanel({ group, maker, now }: { group: TaskGroup; maker?: Mak
           )}
         </div>
         <span className="flex flex-wrap items-center gap-1.5">
-          {from ? (
+          {gone ? null : from ? (
             <Link
               to="/groups/$groupId"
               params={{ groupId: from.id }}
@@ -131,7 +135,7 @@ export function TaskPanel({ group, maker, now }: { group: TaskGroup; maker?: Mak
               {process}
             </Link>
           )}
-          {from ? (
+          {gone ? null : from ? (
             <Link to="/groups/$groupId" params={{ groupId: from.id }} className={button}>
               <MessageCircle size={14} aria-hidden="true" />
               回到群

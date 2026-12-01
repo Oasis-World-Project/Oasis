@@ -191,13 +191,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('6.1 真实数据库、权限与
     await expect(groups.get(outsider, group.id)).rejects.toMatchObject({ statusCode: 404 });
     await groups.send(owner, group.id, 'cleanup', randomUUID(), []);
     expect((await groups.addMember(owner, group.id, member, 'r')).memberCount).toBe(2);
-    // 早先（一个群一份会话以前）成员的家、云端任务那几行：解散时一起清它们在别的服务里的东西
+    // 解散：群和早先（一个群一份会话以前）成员的家、云端任务那几行，在别的服务里的东西都清掉，成果留着
     const { rows: old } = await pool.query<{ id: string }>(
       "insert into conversations(kind,owner_id,title,model_key,parent_id) values('home',$1,'家','deepseek',$2),('task',$1,'海报','deepseek',$2) returning id",
       [owner, group.id],
     );
     await groups.destroy(owner, group.id, 'r');
-    expect(purgedRemote).toEqual(expect.arrayContaining([group.id, ...old.map((row) => row.id)]));
+    expect(purgedRemote).toEqual(
+      expect.arrayContaining([group.id, ...old.map((row) => row.id)].map((id) => `${id}+成果`)),
+    );
+    expect(purgedRemote).not.toContain(group.id);
     for (const table of ['messages', 'group_members'])
       expect(
         (

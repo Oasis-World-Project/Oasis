@@ -1,5 +1,5 @@
 // 真删除一段对话在别的服务里的东西：先取消正在进行的一轮并等它收尾，再清 harness 的运行记录和
-// 持久工作目录，model-gateway 的工具结果，画布里的成果。删私聊、群里移出 AI、解散群都用它。
+// 持久工作目录，model-gateway 的工具结果，画布里的成果（解散群时成果留着）。删私聊、解散群用它。
 import { setTimeout as sleep } from 'node:timers/promises';
 import { RunBody } from '@oasis/contracts/harness';
 import { HttpError, type ServiceClient } from '@oasis/service-kit';
@@ -36,8 +36,8 @@ export function createPurge(deps: {
     },
 
     /**
-     * 清掉这段对话（私聊，或群里的一个席位）在 harness、model-gateway、画布里的东西；都可以重复调用。
-     * keepArtifacts：画布里的成果留着（群里移出一个 AI，它交过的文件还是群的）。
+     * 清掉这段对话（私聊、群，或早先群下面的一行）在 harness、model-gateway、画布里的东西；都可以重复调用。
+     * keepArtifacts：画布里的成果留着（解散群）。
      */
     async remote(id: string, ownerId: string, requestId: string, keepArtifacts = false) {
       await deps.harness.json('POST', `/internal/conversations/${id}/purge`, {

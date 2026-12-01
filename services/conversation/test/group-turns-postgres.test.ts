@@ -313,7 +313,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的 AI：一个群一份�
     await idle(group.id);
   });
 
-  it('停下：群主和引来这一轮的人可以；移出正在做的 AI 停下它这一轮、不再排着；解散群清掉这份会话', async () => {
+  it('停下：群主和引来这一轮的人可以；移出正在做的 AI 停下它这一轮、不再排着；解散群清掉这份会话、成果留着', async () => {
     const group = await setup();
     await say(member, group.id, '做一张海报', 'claude');
     const runId = String(fake.starts[0]!.runId);
@@ -336,7 +336,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的 AI：一个群一份�
     await groups.destroy(owner, group.id, 'r');
     expect(vault.dissolved).toContain(group.id);
     expect(fake.purged).toContain(`harness:${group.id}`);
-    expect(fake.purged).toContain(`canvas:${group.id}`);
+    // 之前做好的成果留在画布里
+    expect(fake.purged).not.toContain(`canvas:${group.id}`);
     expect(
       (
         await pool.query('select count(*)::int n from conversations where id=$1 or parent_id=$1', [

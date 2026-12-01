@@ -206,14 +206,17 @@ export function createGroupService(deps: {
       if (group?.turn?.key === key) await turns.stop(group.turn);
     },
 
-    /** 解散群（真删除）：正在做的一轮取消，群这份会话、工作目录、成果、工具结果都删掉，再删群和消息 */
+    /**
+     * 解散群（用户 2026-12-02 定）：群的记录和任务彻底删掉——正在做的一轮取消，群这份会话、工作目录、工具结果、
+     * 人发的文件、消息（任务卡）和群都删掉；之前做好的成果留在群主的画布里
+     */
     async destroy(userId: string, id: string, requestId: string) {
       const { children } = await repo.toPurge(userId, id);
       const group = await store.find(id);
       if (group) await deps.purge.cancelTurn(group);
-      await deps.purge.remote(id, userId, requestId);
-      // 2026-12-01 以前群里的 AI、成员的家、云端任务各有会话：它们的工作目录、画布里记在它们名下的成果也删掉
-      for (const child of children) await deps.purge.remote(child.id, userId, requestId);
+      await deps.purge.remote(id, userId, requestId, true);
+      // 2026-12-01 以前群里的 AI、成员的家、云端任务各有会话：一样删掉，成果留着
+      for (const child of children) await deps.purge.remote(child.id, userId, requestId, true);
       await deps.files.purge(id, requestId);
       // 金库里剩下的按各人存入的比例退回各自的钱包；退不成就先不删群（钱不能丢），可以再点一次
       const { refunds } = await deps.vault.dissolve(id);

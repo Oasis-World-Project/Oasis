@@ -225,6 +225,28 @@ describe('画布', () => {
     expect(api.requests).toContain(`DELETE /conversation/v1/groups/${GROUP}/tasks/${GROUP_RUN}`);
   });
 
+  it('解散了的群留下的成果：还在画布里，能看、能下载；没有过程可看、没有聊天可回，也不能让 AI 改', async () => {
+    const left = artifact(5, '海报.png', 'doc', {
+      contentType: 'image/png',
+      conversationId: '00000000-0000-4000-8000-0000000000d1',
+      runId: '00000000-0000-4000-8000-0000000000d2',
+      task: '海报',
+    });
+    fakeCanvas([...ARTIFACTS, left]);
+    await open(`/canvas/tasks/${left.runId}`);
+    const panel = await screen.findByRole('region', { name: '海报' });
+    expect(within(panel).getByRole('link', { name: '打包下载' })).toBeTruthy();
+    await waitFor(() => expect(within(panel).queryByRole('link', { name: '看过程' })).toBeNull());
+    expect(within(panel).queryByRole('link', { name: /回到/ })).toBeNull();
+
+    cleanup();
+    await open(`/canvas/artifacts/${left.id}`);
+    expect(await screen.findByRole('heading', { name: /海报/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: '下载' })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('button', { name: '编辑' })).toBeNull());
+    expect(screen.queryByRole('link', { name: '看过程' })).toBeNull();
+  });
+
   it('按类别筛选，标签上有数量；能搜任务名', async () => {
     fakeCanvas();
     await open('/canvas');

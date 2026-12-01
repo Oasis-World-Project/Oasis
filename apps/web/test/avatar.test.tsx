@@ -221,6 +221,18 @@ describe('数字人对话页', () => {
   it('「编辑」：数字人的语气、时长等直接调，改过的项随「让 AI 改」发出', async () => {
     installFakeApi({
       signedIn: true,
+      // 做它的私聊
+      dms: [
+        {
+          id: artifact.conversationId,
+          kind: 'dm',
+          title: 'Claude',
+          modelKey: 'claude',
+          createdAt: '2026-11-01T00:00:00.000Z',
+          lastMessageAt: null,
+          turn: null,
+        },
+      ],
       extra: (method, path) => {
         if (method === 'GET' && path === `/canvas/v1/artifacts/${ARTIFACT}`)
           return json(200, artifact);
