@@ -22,6 +22,7 @@ import { AssignProgress } from './AssignProgress.tsx';
 import { MemberAvatar } from './Members.tsx';
 import { MessageActions } from './MessageActions.tsx';
 import { aiLook, DIVIDER_GAP_MS, dividerText } from './people.ts';
+import { splitMentions } from './mention-text.ts';
 import { mentionText, uploadPath, useRoom } from './room.ts';
 import { FilePill } from './workbench/files.tsx';
 import { tasksOf } from './workbench/tasks.ts';
@@ -62,13 +63,47 @@ function Row({
 const queuedFor = (message: TextMessage, group: GroupSnapshot) =>
   group.queue.filter((item) => item.seq === message.seq).map((item) => item.key);
 
-function Mentions({ mentions, mine }: { mentions: Mention[]; mine: boolean }) {
+/**
+ * 人说的话：话里的「@谁」标亮。更早的话（@ 不写在话里），和不是从输入框发的（让它接着做、让 AI 改），
+ * @ 了谁写在最前面
+ */
+function SaidText({
+  content,
+  mentions,
+  mine,
+}: {
+  content: string;
+  mentions: Mention[];
+  mine: boolean;
+}) {
   const room = useRoom();
-  if (!mentions.length) return null;
+  const names = mentions.map((mention) => ({ name: mentionText(room, mention), mention }));
+  const before = names.filter((item) => !content.includes(`@${item.name}`));
+  const tone = mine
+    ? 'font-medium text-accent-soft'
+    : 'rounded-full bg-accent-tint px-1.5 text-accent-ink';
   return (
-    <span className={`font-medium ${mine ? 'text-accent-soft' : 'text-accent-ink'}`}>
-      {mentions.map((m) => `@${mentionText(room, m)}`).join(' ')}{' '}
-    </span>
+    <>
+      {before.length > 0 && (
+        <span className={`font-medium ${mine ? 'text-accent-soft' : 'text-accent-ink'}`}>
+          {before.map((item) => `@${item.name}`).join(' ')}{' '}
+        </span>
+      )}
+      <MessageText
+        content={content}
+        mark={(text) =>
+          splitMentions(text, names).map((piece, index) =>
+            piece.mention ? (
+              <span key={index} className={tone}>
+                {piece.text}
+              </span>
+            ) : (
+              piece.text
+            ),
+          )
+        }
+      />
+    </>
   );
 }
 
@@ -194,8 +229,7 @@ function UserMessage({
             mine ? 'bubble-out bg-solid text-on-solid' : 'bubble-in bg-bubble shadow-edge-strong'
           }`}
         >
-          <Mentions mentions={mentions} mine={mine} />
-          <MessageText content={message.content} />
+          <SaidText content={message.content} mentions={mentions} mine={mine} />
         </div>
       )}
       {artifacts.length > 0 && <RevisedArtifacts artifacts={artifacts} />}

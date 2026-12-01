@@ -32,13 +32,20 @@ function MessageDialog({
   );
 }
 
-export function MessageText({ content }: { content: string }) {
+/** mark：把一段字排成要显示的样子（群里把「@谁」标亮），默认原样 */
+export function MessageText({
+  content,
+  mark = (text) => text,
+}: {
+  content: string;
+  mark?: (text: string) => ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const long = content.length > 360 || content.split('\n').length > 8;
-  if (!long) return <>{content}</>;
+  if (!long) return <>{mark(content)}</>;
   return (
     <>
-      <p className="m-0 line-clamp-4">{content.slice(0, 240)}…</p>
+      <p className="m-0 line-clamp-4">{mark(content.slice(0, 240))}…</p>
       <button
         type="button"
         className="mt-2 rounded-item border-0 bg-glass-strong px-3 py-1 text-xs text-ink"
@@ -48,7 +55,9 @@ export function MessageText({ content }: { content: string }) {
       </button>
       {open && (
         <MessageDialog title="消息全文" onClose={() => setOpen(false)}>
-          <p className="m-0 whitespace-pre-wrap break-words text-sm leading-relaxed">{content}</p>
+          <p className="m-0 whitespace-pre-wrap break-words text-sm leading-relaxed">
+            {mark(content)}
+          </p>
           <CardButton onClick={() => void navigator.clipboard.writeText(content)}>
             复制全文
           </CardButton>

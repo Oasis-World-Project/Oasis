@@ -3,6 +3,7 @@ import type { ModelEntry } from '@oasis/contracts/agent';
 import type { Mention } from '@oasis/contracts/conversation';
 import type { GroupFile, GroupSnapshot } from '@oasis/contracts/group';
 import { createContext, useContext } from 'react';
+import type { MentionName } from './mention-text.ts';
 import type { RoomTask } from './workbench/tasks.ts';
 
 /** 随一句话发的文件（已经传到 canvas 的 id）和引用的群文件（路径） */
@@ -48,7 +49,7 @@ export interface Room {
   bench: Bench;
   /** 群的金库（只有群有）：现在有多少（还没读到是 undefined）、打开金库的窗 */
   vault?: { availableMicro: number | undefined; open: () => void } | undefined;
-  /** 在输入框里 @ 上谁（舞台卡片上的「@ 它」） */
+  /** 在输入框光标处写上「@谁 」（舞台卡片上的「@ 它」） */
   mention: (mention: Mention) => void;
   /** 把一段话放回输入框（编辑我的最后一句：删掉后放回来，改好再发） */
   refill: (text: string) => void;
@@ -85,4 +86,17 @@ export function mentionText(room: Pick<Room, 'group' | 'models'>, mention: Menti
     return model?.profile.name ?? model?.name ?? mention.key;
   }
   return room.group.members.find((m) => m.userId === mention.userId)?.displayName ?? '成员';
+}
+
+/** 群里能 @ 的名字：全体 AI、每个 AI、除了自己的每个成员（别的地方没有 @） */
+export function mentionNames(room: Pick<Room, 'group' | 'models' | 'me'>): MentionName[] {
+  if (room.group.kind !== 'group') return [];
+  const named = (mention: Mention) => ({ name: mentionText(room, mention), mention });
+  return [
+    named({ kind: 'all' }),
+    ...room.group.ais.map((ai) => named({ kind: 'ai', key: ai.key })),
+    ...room.group.members
+      .filter((member) => member.userId !== room.me)
+      .map((member) => named({ kind: 'user', userId: member.userId })),
+  ];
 }

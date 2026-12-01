@@ -91,7 +91,11 @@ function line(message: Heard, roster: Roster): string {
       : message.authorId === roster.ownerId
         ? `${message.name}（群主）`
         : message.name;
-  const at = message.mentions.map((m) => `@${mentionName(m, roster)}`).join(' ');
+  // @ 一般就写在话里；更早的话、不是从输入框发的（让它接着做）没写在话里的，写在前面
+  const at = message.mentions
+    .map((m) => `@${mentionName(m, roster)}`)
+    .filter((name) => !message.content.includes(name))
+    .join(' ');
   const files = message.files.length ? `（带了群文件：${message.files.join('、')}）` : '';
   return `[${clock(message.createdAt)}] ${who}${at ? ` ${at}` : ''}：${message.content}${files}`;
 }

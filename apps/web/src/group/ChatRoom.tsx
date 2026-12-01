@@ -9,7 +9,7 @@ import { useModelMap } from '../api/use-model-map.ts';
 import { useAttachments } from '../chat/use-attachments.ts';
 import { ChatActionsContext } from '../chat/use-chat-actions.ts';
 import { actionsFor } from './ai-actions.ts';
-import { addMention, RoomComposer, type ComposerHandle } from './RoomComposer.tsx';
+import { RoomComposer, type ComposerHandle } from './RoomComposer.tsx';
 import { RoomHeader } from './RoomHeader.tsx';
 import { RoomMessages } from './RoomMessages.tsx';
 import { RoomContext, type Bench, type Room } from './room.ts';
@@ -54,10 +54,6 @@ export function ChatRoom({
   const models = useModelMap();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [mentions, setMentions] = useState<Mention[]>([]);
-  const mention = useCallback((next: Mention) => {
-    setMentions((list) => addMention(list, next));
-  }, []);
   /** 输入框里引用着的群文件（路径） */
   const [refs, setRefs] = useState<string[]>([]);
   const workbench = useWorkbench(group, task);
@@ -86,6 +82,8 @@ export function ChatRoom({
   /** 输入框给出来的手柄：把一段话放回去 */
   const composer = useRef<ComposerHandle>(null);
   const putBack = useCallback((text: string) => composer.current?.putBack(text), []);
+  /** 舞台卡片上的「@ 它」、让它接着做：在输入框光标处写上「@它 」 */
+  const mention = useCallback((next: Mention) => composer.current?.mention(next), []);
   /** 重新读一遍；私聊的列表、额度跟着变（发了话、开了新话题、换了地方） */
   const { refresh: reload } = state;
   const refresh = useCallback(async () => {
@@ -210,8 +208,6 @@ export function ChatRoom({
         handle={composer}
         onSent={() => setHint(null)}
         attachments={attachments}
-        mentions={mentions}
-        onMentions={setMentions}
         refs={refs}
         onRefs={setRefs}
       />

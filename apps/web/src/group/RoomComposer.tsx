@@ -1,7 +1,7 @@
-// 聊天页的输入框（群、好友、和 AI 的私聊同一个）。照原型 ②③：框里先是要发的文件、引用的群文件、「@谁」胶囊
-// 和输入，下面一排是「＋」「@」、这段对话在哪干活、手动 / 自动、联网搜索，最右是发送。
-// 群里：上面一行是谁在忙（点它去工作台看）；「＋」里云端派送、上传文件、引用工作台里的文件；「@」弹出
-// 「召唤谁来回答」。和 AI 的私聊：上面是等你点的确认卡和排着队的话；它在干活、框里没字时，发送键就是停下。
+// 聊天页的输入框（群、好友、和 AI 的私聊同一个）。照原型 ②③：框里先是要发的文件、引用的群文件，再是输入，
+// 下面一排是「＋」「@」、这段对话在哪干活、手动 / 自动、联网搜索，最右是发送。
+// 群里：上面一行是谁在忙（点它去工作台看）；「＋」里云端派送、上传文件、引用工作台里的文件；打「@」或点「@」
+// 弹出「召唤谁来回答」，挑了谁就在话里光标处写上「@谁 」（标亮），发出去时按话里的名字认出 @ 了谁。和 AI 的私聊：上面是等你点的确认卡和排着队的话；它在干活、框里没字时，发送键就是停下。
 // 和好友的私聊：没有「@」，「＋」就是发文件。和 AI 的私聊：「＋」里是「云端派送」和上传文件。
 // 「云端派送」只管这一句：发出去就关上。
 import type { Mention } from '@oasis/contracts/conversation';
@@ -10,6 +10,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -28,23 +29,14 @@ import { useChatActions } from '../chat/use-chat-actions.ts';
 import { WebToggle } from '../chat/WebToggle.tsx';
 import { BusyLine, PlusMenu, ROUND } from './ComposerMenus.tsx';
 import { MentionPicker } from './MentionPicker.tsx';
+import { mentionsIn, splitMentions } from './mention-text.ts';
 import { aiLook, working } from './people.ts';
-import { mentionText, useRoom } from './room.ts';
+import { mentionNames, mentionText, useRoom } from './room.ts';
 import { VaultEmpty } from './Vault.tsx';
 
-const sameMention = (a: Mention, b: Mention) =>
-  a.kind === b.kind &&
-  (a.kind === 'all' ||
-    (a.kind === 'ai' && b.kind === 'ai' && a.key === b.key) ||
-    (a.kind === 'user' && b.kind === 'user' && a.userId === b.userId));
-
-/** 再 @ 一个：已经 @ 过的不重复；@ 了全体 AI 就不用再单独 @ 某个 AI */
-export function addMention(list: Mention[], mention: Mention): Mention[] {
-  if (list.some((item) => sameMention(item, mention))) return list;
-  if (mention.kind === 'all') return [...list.filter((item) => item.kind !== 'ai'), mention];
-  if (mention.kind === 'ai' && list.some((item) => item.kind === 'all')) return list;
-  return [...list, mention];
-}
+/** 输入框和它后面标亮 @ 的那一层：字号、行高、换行一模一样，字才对得齐 */
+const TEXT =
+  'col-start-1 row-start-1 m-0 min-h-8 w-full min-w-0 border-0 px-0 py-1 text-[15px] leading-normal whitespace-pre-wrap break-words';
 
 /**
  * 输入框上面：我叫的那一轮在等我点的确认卡（和 AI 的私聊、群里都有）；和 AI 的私聊里还有排着队的话
@@ -92,6 +84,8 @@ function StopButton() {
 export interface ComposerHandle {
   /** 把一段话放回输入框，排在已经写的前面 */
   putBack: (text: string) => void;
+  /** 在光标处写上「@谁 」 */
+  mention: (mention: Mention) => void;
 }
 
 export function RoomComposer({
@@ -100,8 +94,6 @@ export function RoomComposer({
   onSent,
   handle,
   attachments,
-  mentions,
-  onMentions,
   refs,
   onRefs,
 }: {
@@ -114,23 +106,36 @@ export function RoomComposer({
   onSent: () => void;
   /** 要发的文件（拖进聊天窗的也加在这里） */
   attachments: ReturnType<typeof useAttachments>;
-  mentions: Mention[];
-  onMentions: (next: Mention[]) => void;
   /** 引用着的群文件（路径） */
   refs: string[];
   onRefs: (next: string[]) => void;
 }) {
   const room = useRoom();
   const fileRef = useRef<HTMLInputElement>(null);
-  // @ 上谁、引用了文件以后（从弹层里挑的、舞台卡片和工作台上点的）光标回到输入框
+  // 引用了文件以后（弹层里挑的、工作台上点的）光标回到输入框
   useEffect(() => {
-    if (mentions.length || refs.length) inputRef.current?.focus();
-  }, [mentions, refs, inputRef]);
-  const { group, sending } = room;
+    if (refs.length) inputRef.current?.focus();
+  }, [refs, inputRef]);
+  const { group, sending, models, me } = room;
   const scene = group.kind;
   const ai = scene === 'dm' ? group.ais[0] : undefined;
   const turnActive = Boolean(ai?.runId);
   const [draft, setDraft] = useState('');
+  /** 能 @ 的名字（只有群里有）和话里 @ 了谁 */
+  const names = useMemo(() => mentionNames({ group, models, me }), [group, models, me]);
+  const mentions = useMemo(() => mentionsIn(draft, names), [draft, names]);
+  /** 打了一个 @ 弹出来的「召唤谁」：那个 @ 在第几个字（挑了谁就换成「@谁 」） */
+  const typedAt = useRef<number | null>(null);
+  /** 改了草稿以后光标放到哪 */
+  const caret = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const at = caret.current;
+    const input = inputRef.current;
+    if (at === null || !input) return;
+    caret.current = null;
+    input.focus();
+    input.setSelectionRange(at, at);
+  }, [draft, inputRef]);
   const [cloud, setCloud] = useState(false);
   const [open, setOpen] = useState<'mention' | 'plus' | null>(null);
   const locked = sending;
@@ -148,7 +153,23 @@ export function RoomComposer({
     },
     [inputRef],
   );
-  useImperativeHandle(handle, () => ({ putBack }), [putBack]);
+  /** 在打的那个 @ 上（没有就在光标处）写上「@谁 」 */
+  const write = useCallback(
+    (mention: Mention) => {
+      const text = `@${mentionText({ group, models }, mention)} `;
+      const input = inputRef.current;
+      const at = typedAt.current;
+      typedAt.current = null;
+      const [start, end] =
+        at !== null && draft[at] === '@'
+          ? [at, at + 1]
+          : [input?.selectionStart ?? draft.length, input?.selectionEnd ?? draft.length];
+      caret.current = start + text.length;
+      setDraft(draft.slice(0, start) + text + draft.slice(end));
+    },
+    [draft, group, models, inputRef],
+  );
+  useImperativeHandle(handle, () => ({ putBack, mention: write }), [putBack, write]);
   const hasText = draft.trim().length > 0;
   const canSend =
     !locked &&
@@ -178,7 +199,6 @@ export function RoomComposer({
       setDraft('');
       setCloud(false);
       onSent();
-      onMentions([]);
       onRefs([]);
       attachments.clear();
     }
@@ -191,7 +211,7 @@ export function RoomComposer({
     }
   }
   function pick(mention: Mention) {
-    onMentions(addMention(mentions, mention));
+    write(mention);
     setOpen(null);
   }
   const upload = () => {
@@ -204,19 +224,17 @@ export function RoomComposer({
       ? '说说要做成什么样'
       : hint
         ? hint
-        : mentions.length
-          ? '说说要它做什么'
-          : scene === 'dm'
-            ? turnActive
-              ? hasFiles
-                ? '带文件的话等它做完再发，或者先停下这一轮'
-                : '它在做：你说的话先排着'
-              : hasFiles
-                ? '说说要拿这些文件做什么'
-                : '说点什么'
-            : group.ais.length
-              ? '说点什么，或者 @ 一个 AI'
-              : '说点什么';
+        : scene === 'dm'
+          ? turnActive
+            ? hasFiles
+              ? '带文件的话等它做完再发，或者先停下这一轮'
+              : '它在做：你说的话先排着'
+            : hasFiles
+              ? '说说要拿这些文件做什么'
+              : '说点什么'
+          : group.ais.length
+            ? '说点什么，或者 @ 一个 AI'
+            : '说点什么';
 
   return (
     <footer className="relative flex flex-col px-[18px] pb-[18px] pt-1">
@@ -224,7 +242,14 @@ export function RoomComposer({
       {scene === 'group' && <BusyLine />}
       {scene !== 'direct' && <DmQueue onEdit={putBack} />}
       {open === 'mention' && (
-        <MentionPicker anchor={anchor} onPick={pick} onClose={() => setOpen(null)} />
+        <MentionPicker
+          anchor={anchor}
+          onPick={pick}
+          onClose={() => {
+            typedAt.current = null;
+            setOpen(null);
+          }}
+        />
       )}
       {open === 'plus' && (
         <PlusMenu
@@ -294,50 +319,62 @@ export function RoomComposer({
               云端派送
             </span>
           )}
-          {mentions.map((mention, index) => (
-            <span
-              key={index}
-              className="inline-flex h-7 shrink-0 items-center gap-0.5 rounded-full bg-accent-tint pl-2.5 pr-1 text-[13.5px] font-medium text-accent-ink"
-            >
-              @{mentionText(room, mention)}
-              <button
-                type="button"
-                aria-label={`取消 @${mentionText(room, mention)}`}
-                onClick={() => onMentions(mentions.filter((_, i) => i !== index))}
-                className="flex size-[22px] cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-accent-ink"
-              >
-                <X size={11} strokeWidth={2.8} aria-hidden="true" />
-              </button>
-            </span>
-          ))}
-          <textarea
-            aria-label="消息"
-            ref={inputRef}
-            rows={1}
-            value={draft}
-            maxLength={scene === 'dm' ? 8000 : 4000}
-            disabled={locked}
-            autoFocus
-            placeholder={placeholder}
-            onKeyDown={onKeyDown}
-            onPaste={(event) => {
-              // 粘贴进来的文件（截图、复制的文件）加到要发的文件里
-              if (event.clipboardData.files.length > 0) {
-                event.preventDefault();
-                attachments.add(event.clipboardData.files);
-              }
-            }}
-            onChange={(event) => {
-              const value = event.target.value;
-              // 打一个 @ 就弹出「召唤谁来回答」
-              if (scene === 'group' && value.endsWith('@') && value.length === draft.length + 1) {
-                setOpen('mention');
-                return;
-              }
-              setDraft(value);
-            }}
-            className="field-sizing-content max-h-40 min-h-8 min-w-0 flex-[1_1_200px] resize-none overflow-y-auto border-0 bg-transparent py-1 text-[15px] leading-normal text-ink outline-none placeholder:text-ink-muted"
-          />
+          {/* 后面一层照着同样的字排版，把认出来的 @ 标亮；输入框的字透明、只留光标，叠在它上面 */}
+          <div className="grid max-h-40 min-w-0 flex-[1_1_200px] overflow-y-auto">
+            <div aria-hidden="true" className={`${TEXT} pointer-events-none text-ink`}>
+              {splitMentions(draft, names).map((piece, index) =>
+                piece.mention ? (
+                  <span
+                    key={index}
+                    className="rounded-[4px] bg-accent-tint text-accent-ink shadow-[0_0_0_2px_var(--color-accent-tint)]"
+                  >
+                    {piece.text}
+                  </span>
+                ) : (
+                  piece.text
+                ),
+              )}
+              {/* 最后一行是空行时也占住高度 */}
+              {'\u200b'}
+            </div>
+            <textarea
+              aria-label="消息"
+              ref={inputRef}
+              rows={1}
+              value={draft}
+              maxLength={scene === 'dm' ? 8000 : 4000}
+              disabled={locked}
+              autoFocus
+              placeholder={placeholder}
+              onKeyDown={onKeyDown}
+              onPaste={(event) => {
+                // 粘贴进来的文件（截图、复制的文件）加到要发的文件里
+                if (event.clipboardData.files.length > 0) {
+                  event.preventDefault();
+                  attachments.add(event.clipboardData.files);
+                }
+              }}
+              onChange={(event) => {
+                let value = event.target.value;
+                const at = (event.target.selectionStart ?? value.length) - 1;
+                // 群里打一个 @（中文输入法打出来的全角 ＠ 也算）就弹出「召唤谁来回答」
+                const typed =
+                  names.length > 0 &&
+                  value.length === draft.length + 1 &&
+                  (value[at] === '@' || value[at] === '＠');
+                if (typed && value[at] === '＠') {
+                  value = `${value.slice(0, at)}@${value.slice(at + 1)}`;
+                  caret.current = at + 1;
+                }
+                setDraft(value);
+                if (typed) {
+                  typedAt.current = at;
+                  setOpen('mention');
+                }
+              }}
+              className={`${TEXT} resize-none overflow-hidden bg-transparent text-transparent caret-ink outline-none placeholder:text-ink-muted selection:bg-accent-tint`}
+            />
+          </div>
         </div>
         <div className="flex items-center gap-1.5">
           <button

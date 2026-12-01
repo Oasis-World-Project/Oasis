@@ -1,17 +1,11 @@
 // 群页里的 AI：舞台、@ 谁谁回、AI 正在写的话原地换新、群在做一轮时排着的话写着轮到谁、拉群时选光、AI 和好友。
-import { createMemoryHistory } from '@tanstack/react-router';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { GROUP_HISTORY_NOTICE } from '@oasis/contracts/group';
-import { createApp } from '../src/app.tsx';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
 import { installFakeApi, json, profileOf } from './fake-api.ts';
+import { at, friend, id, me, run } from './group-messages.ts';
+import { group, open, push, reset, room } from './group-page.tsx';
 import { Stream } from './group-stream.ts';
 
-const id = '00000000-0000-4000-8000-000000000061',
-  me = '00000000-0000-4000-8000-000000000001',
-  friend = '00000000-0000-4000-8000-000000000002',
-  run = '00000000-0000-4000-8000-000000000071';
-const at = '2026-11-16T02:00:00Z';
 const said = (seq: number, authorId: string, displayName: string, content: string, data = {}) => ({
   id: `00000000-0000-4000-8000-0000000001${String(seq).padStart(2, '0')}`,
   seq,
@@ -31,44 +25,7 @@ const writing = (seq: number, patch = {}) => ({
   status: 'streaming',
   ...patch,
 });
-const group = (patch = {}) => ({
-  id,
-  title: '周五发布会筹备',
-  ownerId: me,
-  memberCount: 2,
-  aiCount: 1,
-  light: 'coral',
-  createdAt: at,
-  historyNotice: GROUP_HISTORY_NOTICE,
-  options: { light: 'coral', speak: 'mention' },
-  members: [
-    { userId: me, displayName: '我', joinedAt: at },
-    { userId: friend, displayName: '阿杰', joinedAt: at },
-  ],
-  ais: [{ key: 'claude', role: '统筹、长文', runId: null, startedAt: null, callers: [] }],
-  messages: [said(1, friend, '阿杰', '场地定在 B 栋天台')],
-  ...patch,
-});
-/** 往推送里送一份群的样子 */
-const push = (stream: Stream, snapshot: unknown) => stream.emit({ type: 'snapshot', snapshot });
-async function open(path: string) {
-  vi.stubGlobal('EventSource', Stream);
-  const { App, router } = createApp({ history: createMemoryHistory({ initialEntries: [path] }) });
-  await act(() => router.load());
-  render(<App />);
-  return router;
-}
-async function room(snapshot = group()) {
-  await open(`/groups/${id}`);
-  await waitFor(() => expect(Stream.instances).toHaveLength(1));
-  act(() => push(Stream.instances[0]!, snapshot));
-  return Stream.instances[0]!;
-}
-afterEach(() => {
-  vi.unstubAllGlobals();
-  Stream.instances = [];
-  localStorage.clear();
-});
+afterEach(reset);
 
 describe('群页里的 AI', () => {
   it('页头是群名和几个人几个 AI；舞台上有它，点开看它负责什么；整屏是这个群的光', async () => {
@@ -84,15 +41,20 @@ describe('群页里的 AI', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Claude，有空' }));
     const card = screen.getByRole('dialog', { name: 'Claude' });
     expect(within(card).getByText(/在这个群里负责统筹、长文/)).not.toBeNull();
-    // 「@ 它」：输入框里多一个 @Claude 的胶囊
+    // 「@ 它」：输入框里写上「@Claude 」
     fireEvent.click(within(card).getByRole('button', { name: '@ 它' }));
-    expect(screen.getByRole('button', { name: '取消 @Claude' })).not.toBeNull();
+    expect((screen.getByRole('textbox', { name: '消息' }) as HTMLTextAreaElement).value).toBe(
+      '@Claude ',
+    );
   });
 
   it('从「召唤谁来回答」里挑全体 AI，发出去的话带着 @；AI 正在写的话原地换新', async () => {
     const sent = group({
       ais: [{ key: 'claude', role: '', runId: run, startedAt: at, callers: [me] }],
-      messages: [said(2, me, '我', '帮忙排个流程', { mentions: [{ kind: 'all' }] }), writing(3)],
+      messages: [
+        said(2, me, '我', '@全体 AI 帮忙排个流程', { mentions: [{ kind: 'all' }] }),
+        writing(3),
+      ],
     });
     const state = installFakeApi({
       signedIn: true,
@@ -105,17 +67,17 @@ describe('群页里的 AI', () => {
     expect(within(picker).getByText('有空')).not.toBeNull();
     fireEvent.click(within(picker).getByRole('option', { name: '全体 AI' }));
     fireEvent.change(screen.getByRole('textbox', { name: '消息' }), {
-      target: { value: '帮忙排个流程' },
+      target: { value: '@全体 AI 帮忙排个流程' },
     });
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
     await waitFor(() =>
       expect(state.bodies.find((b) => b.path.endsWith('/messages'))?.body).toMatchObject({
-        content: '帮忙排个流程',
+        content: '@全体 AI 帮忙排个流程',
         mentions: [{ kind: 'all' }],
       }),
     );
-    // 发出去以后：我的话带着 @全体 AI，它在舞台上变成在忙，正在想
-    expect(await screen.findByText('@全体 AI')).not.toBeNull();
+    // 发出去以后：我的话里 @全体 AI 标亮，它在舞台上变成在忙，正在想
+    expect(await screen.findByText('@全体 AI', { selector: '[role=log] span' })).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Claude，在忙' })).not.toBeNull();
     expect(screen.getByText('正在想…')).not.toBeNull();
     expect((screen.getByRole('textbox', { name: '消息' }) as HTMLTextAreaElement).value).toBe('');
