@@ -210,6 +210,8 @@ export const AssignItem = z.object({
   told: z.boolean().optional(),
   /** 人改派过正在做的这一项：之前做过一部分的那个 AI（它交的文件在群文件里） */
   from: z.string().optional(),
+  /** 人把这一项从任务里删掉了：工作台不再列它（分工单那条消息还在聊天里） */
+  removed: z.boolean().optional(),
 });
 export type AssignItem = z.infer<typeof AssignItem>;
 /**

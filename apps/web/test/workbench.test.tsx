@@ -300,6 +300,40 @@ describe('工作台', () => {
     expect(screen.getByRole('region', { name: '工作台（收起）' })).toBeTruthy();
   });
 
+  it('删任务：按住一条结束了的任务不放，底下出现「拖到这里删除」，在那里松手就删；在做的拿不起来', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const state = api([aiSays(1, oldRun, [step('1')]), card(2, oldRun)]);
+      await room(
+        group({
+          ais: [{ key: 'claude', role: '', runId: run, startedAt: at, callers: [me] }],
+          messages: [
+            card(2, oldRun),
+            aiSays(3, run, [step('1', 'running')], { status: 'streaming' }),
+            card(4, run, { title: '算预算', status: 'running', finishedAt: null, files: [] }),
+          ],
+        }),
+      );
+      fireEvent.click(screen.getByRole('button', { name: '展开工作台' }));
+      const bench = screen.getByRole('region', { name: '工作台' });
+      fireEvent.click(within(bench).getByRole('tab', { name: '任务' }));
+      const live = within(bench).getByRole('button', { name: 'Claude：算预算' });
+      fireEvent.pointerDown(live, { button: 0 });
+      await act(() => vi.advanceTimersByTimeAsync(500));
+      expect(screen.queryByRole('button', { name: /拖到这里删除/ })).toBeNull();
+      const done = within(bench).getByRole('button', { name: 'Claude：排发布会流程' });
+      fireEvent.pointerDown(done, { button: 0 });
+      await act(() => vi.advanceTimersByTimeAsync(500));
+      const bin = screen.getByRole('button', { name: '拖到这里删除：排发布会流程' });
+      fireEvent.pointerUp(bin);
+      await waitFor(() =>
+        expect(state.requests).toContain(`DELETE /conversation/v1/tasks/${oldRun}`),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('过程、任务只画一处：聊天里过程收成一行，任务是一条（和工作台里同一条），点开弹出它的窗；交的文件点开预览', async () => {
     const working = aiSays(
       3,
@@ -331,6 +365,8 @@ describe('工作台', () => {
     fireEvent.click(within(log).getByRole('button', { name: 'Claude：排发布会流程' }));
     const finished = screen.getByRole('dialog', { name: '排发布会流程' });
     expect(await within(finished).findByText('边做边说的话')).toBeTruthy();
+    // 结束了的任务群主能删
+    expect(within(finished).getByRole('button', { name: '删除' })).toBeTruthy();
     fireEvent.click(within(finished).getByRole('button', { name: '关闭' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     // 点开任务时工作台跟着展开到「任务」：在做的那一轮在「进行中」，点它弹出的窗里两步、第二步还在做，能停下

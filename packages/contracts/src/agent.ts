@@ -34,7 +34,7 @@ export type ModelOption = z.infer<typeof ModelOption>;
  * 语音决定默认的声音）、人格描述、其他要它记住的。没填的用系统默认。
  */
 /** 思考档位：关、低、中、高。没定的用这个型号最高的一档；不会思考的型号不管这一项 */
-export const Thinking = z.enum(['off', 'low', 'medium', 'high']);
+export const Thinking = z.enum(['low', 'medium', 'high']);
 export type Thinking = z.infer<typeof Thinking>;
 
 export const AiProfile = z.object({

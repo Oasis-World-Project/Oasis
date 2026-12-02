@@ -29,6 +29,7 @@ import { createGroupTurns } from './service/group-turns.ts';
 import { createProfiles } from './service/profiles.ts';
 import { createPurge } from './service/purge.ts';
 import { createRoomWake } from './service/room-wake.ts';
+import { createTaskRemove } from './service/task-remove.ts';
 import { createTurns } from './service/turns.ts';
 import { createVault } from './service/vault.ts';
 
@@ -54,8 +55,9 @@ await startService({
     const vault = createVault(
       createServiceClient('billing', config.BILLING_URL, { timeoutMs: 10_000 }),
     );
+    const groupFilesRepo = createGroupFilesRepo(resources.postgres.pool);
     const files = createGroupFiles({
-      repo: createGroupFilesRepo(resources.postgres.pool),
+      repo: groupFilesRepo,
       canvas,
       harness,
       logger,
@@ -85,7 +87,11 @@ await startService({
       purge,
       logger,
     });
-    registerRoutes(app, dms);
+    registerRoutes(
+      app,
+      dms,
+      createTaskRemove({ store: repo, groupFiles: groupFilesRepo, canvas, changed: rooms.wake }),
+    );
     const groupRepo = createGroupRepo(resources.postgres.pool, {
       members: config.GROUP_MAX_MEMBERS,
       groups: config.GROUP_MAX_PER_USER,

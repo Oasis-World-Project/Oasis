@@ -6,12 +6,14 @@ import { pino } from 'pino';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createConversationRepo } from '../src/repo/conversation-repo.ts';
 import { createFriendRepo } from '../src/repo/friend-repo.ts';
+import { createGroupFilesRepo } from '../src/repo/group-files-repo.ts';
 import { createGroupRepo } from '../src/repo/group-repo.ts';
 import { createGroupSeats } from '../src/repo/group-seats.ts';
 import { createFriendService, type FriendService } from '../src/service/friend-service.ts';
 import type { GroupFiles } from '../src/service/group-files.ts';
 import { createGroupService, type GroupService } from '../src/service/group-service.ts';
 import { createPurge } from '../src/service/purge.ts';
+import { createTaskRemove, type TaskRemove } from '../src/service/task-remove.ts';
 import { createTurns, type Turns } from '../src/service/turns.ts';
 import {
   befriend,
@@ -39,6 +41,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群文件', () => {
     member = randomUUID();
   const store = createConversationRepo(pool);
   let turns: Turns, groups: GroupService, files: GroupFiles, friends: FriendService;
+  let removeTask: TaskRemove;
   beforeAll(async () => {
     await create();
     const harness = client('harness', harnessUrl),
@@ -47,6 +50,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群文件', () => {
       agent = client('agent', othersUrl),
       logger = pino({ level: 'silent' });
     files = groupFiles(pool, canvas, harness);
+    removeTask = createTaskRemove({ store, groupFiles: createGroupFilesRepo(pool), canvas });
     turns = createTurns({
       repo: store,
       agent,
@@ -262,11 +266,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群文件', () => {
     expect(await files.list(owner, id)).toHaveLength(5);
   });
 
-  it('群里的任务进群主的画布；群主删任务：任务卡和它交的成果一起删，聊天留着；别人删不了，还在做时不能删', async () => {
+  it('群里的任务进群主的画布；群主删任务（画布、工作台同一个接口）：任务卡和它交的成果一起删，聊天留着；别人删不了，还在做时不能删', async () => {
     const id = await setup();
     await say(owner, id, '写个流程', { at: ['claude'] });
     const running = (await busy(id, 'claude'))!;
-    await expect(files.removeTask(owner, id, running, 'r')).rejects.toMatchObject({
+    await expect(removeTask(owner, running, 'r')).rejects.toMatchObject({
       code: 'task_running',
     });
     const runId = await finish(id, 'claude', { '流程.md': 'e' });
@@ -280,17 +284,59 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群文件', () => {
     });
     expect(await store.listTasks(member, 50)).toEqual([]);
 
-    await expect(files.removeTask(member, id, runId, 'r')).rejects.toMatchObject({
+    await expect(removeTask(member, runId, 'r')).rejects.toMatchObject({
       code: 'task_delete_not_allowed',
     });
     const before = (await groups.get(owner, id)).messages.map((m) => m.kind);
-    await files.removeTask(owner, id, runId, 'r');
-    await files.removeTask(owner, id, runId, 'r');
+    await removeTask(owner, runId, 'r');
+    await removeTask(owner, runId, 'r');
     expect(fake.purged).toContain(`canvas-run:${runId}`);
     expect(await tasks()).toEqual([]);
     expect((await groups.get(owner, id)).messages.map((m) => m.kind)).toEqual(
       before.filter((kind) => kind !== 'task'),
     );
+  });
+
+  it('删分工单里没有自己那张卡的一项（没做成的、没接的）：记成删掉了，单子那条消息还在；还没开工的不能删；删一张卡时单子里是它的那一项也记上', async () => {
+    const id = await setup();
+    await say(owner, id, '写个流程', { at: ['claude'] });
+    const runId = await finish(id, 'claude', { '流程.md': 'e' });
+    const item = (n: string, status: string, run: string | null = null) => ({
+      id: n,
+      key: 'glm',
+      task: `第 ${n} 件`,
+      after: [],
+      status,
+      runId: run,
+    });
+    const sheet = await store.insertMessage({
+      conversationId: id,
+      authorKind: 'ai',
+      authorId: 'claude',
+      content: '',
+      status: 'complete',
+      kind: 'assign',
+      data: {
+        runId: randomUUID(),
+        title: '发布会',
+        status: 'open',
+        items: [item('1', 'failed', randomUUID()), item('2', 'waiting'), item('3', 'done', runId)],
+      },
+    });
+    const items = async () =>
+      ((await store.findMessage(id, sheet.id))!.data.items as { id: string; removed?: boolean }[])
+        .filter((entry) => entry.removed)
+        .map((entry) => entry.id);
+    await expect(removeTask(member, `${sheet.id}:1`, 'r')).rejects.toMatchObject({
+      code: 'task_delete_not_allowed',
+    });
+    await expect(removeTask(owner, `${sheet.id}:2`, 'r')).rejects.toMatchObject({
+      code: 'task_waiting',
+    });
+    await removeTask(owner, `${sheet.id}:1`, 'r');
+    expect(await items()).toEqual(['1']);
+    await removeTask(owner, runId, 'r');
+    expect(await items()).toEqual(['1', '3']);
   });
 
   it('工作台要的消息：动过手的那一轮里 AI 的话（带任务名）和任务卡；只聊天的那一轮不算', async () => {

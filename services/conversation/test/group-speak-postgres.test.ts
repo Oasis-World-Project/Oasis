@@ -27,8 +27,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('没人 @ 时谁接话', () => {
   const { pool, create, drop } = scratchSchema('group_speak_test');
   const owner = randomUUID();
   const store = createConversationRepo(pool);
-  /** 假判断模型：每个 AI 有多少值得说的由测试摆好；记下问了几次、问的什么 */
-  const judge = { relevance: {} as Record<string, number>, asked: [] as string[] };
+  /** 假判断模型：每个 AI 有多少值得说的由测试摆好；记下问了几次、问的什么；broken：接下来几次回答被截断 */
+  const judge = {
+    relevance: {} as Record<string, number>,
+    asked: [] as string[],
+    bodies: [] as unknown[],
+    broken: 0,
+  };
   let roll = 0;
   let clock = Date.now();
   let watched = true;
@@ -54,6 +59,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('没人 @ 时谁接话', () => {
           options: { body: { messages: { content: string }[] } },
         ) => {
           judge.asked.push(options.body.messages[1]!.content);
+          judge.bodies.push(options.body);
+          if (judge.broken-- > 0)
+            return {
+              choices: [{ message: { content: '{"depth": 0.5, "ais": {"claude": {"rel' } }],
+            };
           const ais = Object.fromEntries(
             Object.entries(judge.relevance).map(([key, relevance]) => [
               key,
@@ -95,6 +105,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('没人 @ 时谁接话', () => {
   const setup = async (speakMode: 'mention' | 'auto' | 'active') => {
     fake.starts.length = 0;
     judge.asked.length = 0;
+    judge.broken = 0;
     return groups.create(
       owner,
       {
@@ -152,6 +163,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('没人 @ 时谁接话', () => {
     await until(() => judge.asked.length === 1);
     await settled();
     expect(fake.starts).toEqual([]);
+  });
+
+  it('判断模型这次没答好（回答被截断、连不上）：再问一次；判断时不让它先想', async () => {
+    const group = await setup('active');
+    judge.relevance = { claude: 1, glm: 0 };
+    judge.broken = 1;
+    roll = 0.4;
+    await say(group.id, '预算大概多少');
+    await until(() => fake.starts.length === 1);
+    expect(judge.asked).toHaveLength(2);
+    expect(judge.bodies.at(-1)).toMatchObject({ reasoning: { enabled: false } });
   });
 
   it('「积极参与」：群里安静了三分钟以上、有人开着，才可能自己起话头；「看情况」不会', async () => {

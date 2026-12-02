@@ -271,9 +271,7 @@ export function runtimeFiles(input: {
           input.models.map(({ reasoning, ...model }) => ({
             ...model,
             // 用户没定档位时 Oasis 插件取最后一档（最高到 high）；定了的在握手时带给 dsh
-            reasoningEfforts: reasoning
-              ? { off: null, low: 'low', medium: 'medium', high: 'high' }
-              : false,
+            reasoningEfforts: reasoning ? { low: 'low', medium: 'medium', high: 'high' } : false,
             compat: {
               thinkingFormat: 'openrouter',
               supportsReasoningEffort: reasoning,

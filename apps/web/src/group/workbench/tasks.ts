@@ -41,6 +41,8 @@ export interface RoomTask {
   startedAt: string;
   finishedAt: string | null;
   live: boolean;
+  /** 能从任务里删掉：结束了的（做完、没做成、没接、撤掉的）；在做的、还没开工的不能 */
+  removable: boolean;
   /** 这张卡是分工单里的一项：哪份单子、哪一项、单子关上没有、谁发的、谁引来的（他们和群主能改） */
   plan?: { messageId: string; item: AssignItem; open: boolean; lead: string; callers: string[] };
 }
@@ -81,7 +83,7 @@ const planOf = (message: Assign, item: AssignItem): NonNullable<RoomTask['plan']
 /** 分工单里还没有自己那一轮可看的几项（还没开工的、刚开工还没动手的、没接的）：各一张卡 */
 function itemTasks(message: Assign, shown: Set<string>): RoomTask[] {
   return message.data.items
-    .filter((item) => !item.runId || !shown.has(item.runId))
+    .filter((item) => !item.removed && (!item.runId || !shown.has(item.runId)))
     .map((item) => ({
       runId: `${message.id}:${item.id}`,
       key: item.key,
@@ -94,6 +96,7 @@ function itemTasks(message: Assign, shown: Set<string>): RoomTask[] {
       startedAt: message.createdAt,
       finishedAt: null,
       live: item.status === 'running',
+      removable: item.status !== 'waiting' && item.status !== 'running',
       plan: planOf(message, item),
     }));
 }
@@ -199,6 +202,7 @@ export function tasksOf(messages: GroupMessage[]): RoomTask[] {
       startedAt: card.data.startedAt,
       finishedAt: running ? null : card.data.finishedAt,
       live: Boolean(running),
+      removable: !running && card.data.status !== 'running',
     });
   }
   const shown = new Set(tasks.map((task) => task.runId));
@@ -217,7 +221,7 @@ export const workMark = (messages: GroupMessage[]) =>
     .filter((message) => message.role === 'assistant' && message.kind !== 'topic')
     .map((message) =>
       message.kind === 'assign'
-        ? `${message.id}:${message.data.status}:${message.data.items.map((item) => `${item.status}${item.key}${item.task.length}`).join('')}`
+        ? `${message.id}:${message.data.status}:${message.data.items.map((item) => `${item.status}${item.key}${item.task.length}${item.removed ? 'x' : ''}`).join('')}`
         : message.kind === 'task'
           ? `${message.id}:${message.data.status}:${message.data.runId}:${message.data.asking ?? ''}`
           : message.status === 'streaming'

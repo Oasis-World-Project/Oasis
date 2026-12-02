@@ -33,12 +33,6 @@ export function registerGroupFileRoutes(app: ServiceApp, files: GroupFiles): voi
     await files.remove(requireUserId(request), id, fileId, request.id);
     return reply.code(204).send();
   });
-  /** 删掉群里的一个任务（画布里删，只有群主）：任务卡和它交的文件，聊天记录留着 */
-  app.delete('/v1/groups/:id/tasks/:runId', async (request, reply) => {
-    const { id, runId } = parseWith(Id.extend({ runId: z.uuid() }), request.params);
-    await files.removeTask(requireUserId(request), id, runId, request.id);
-    return reply.code(204).send();
-  });
   /** 一条消息带的文件（群，或两个好友的私聊） */
   app.get('/v1/groups/:id/attachments/:fileId/content', async (request, reply) => {
     const { id, fileId } = parseWith(FileParams, request.params);

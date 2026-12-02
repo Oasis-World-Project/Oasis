@@ -70,7 +70,7 @@ export function createGroupSpeak(deps: {
     return clip(route?.systemPrompt.trim() ?? '', PERSONA_CHARS);
   }
 
-  /** 问判断模型：这几个 AI 各有多少值得说的。花的是群的金库；问不出来这次就没人开口 */
+  /** 问判断模型：这几个 AI 各有多少值得说的。花的是群的金库；问两次都没问出来，这次就没人开口 */
   async function judge(
     state: NonNullable<Awaited<ReturnType<GroupTalk['state']>>>,
     idle: { model_key: string; title: string; options: { role?: string } }[],
@@ -102,33 +102,41 @@ export function createGroupSpeak(deps: {
       '- relevance：这时候这个 AI 有多少值得说的。正好问到它负责的事、它能补充或纠正，接近 1；和它无关、别人已经说清楚、有人让大家别说了，接近 0。',
       '- warmth：照它的人设，它平时有多爱说话。话少、冷淡接近 0；热情、话多接近 1；人设没写就给 0.5。',
     ].join('\n');
-    try {
-      const { choices } = await deps.modelGateway.json('POST', '/internal/v1/chat/completions', {
-        // 判断谁想接话花的是金库的钱，不记在谁头上
-        headers: { 'x-oasis-payer-id': state.id },
-        body: {
-          model: deps.model,
-          stream: false,
-          temperature: 0,
-          max_tokens: 400,
-          messages: [
-            {
-              role: 'system',
-              content: '你替一个群聊判断：现在群里哪些 AI 会想接话。只输出 JSON。',
-            },
-            { role: 'user', content: prompt },
-          ],
-        },
-        schema: Completion,
-      });
-      return parseJudgment(
-        choices[0]?.message.content ?? '',
-        idle.map((seat) => seat.model_key),
-      );
-    } catch (err) {
-      logger.warn({ err }, '没问出群里谁想接话，这次没人开口');
-      return undefined;
+    // 判断只是打分：不让判断模型先想。快的小模型默认会先想，想的字数把输出上限吃满，JSON 被截断或空着回来
+    // （2026-12-02 实测：开着 3 次里 2 次读不出来，关掉 1.2 秒、次次完整）。这次没问出来（读不懂、连不上）再问一次
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const { choices } = await deps.modelGateway.json('POST', '/internal/v1/chat/completions', {
+          // 判断谁想接话花的是金库的钱，不记在谁头上
+          headers: { 'x-oasis-payer-id': state.id },
+          body: {
+            model: deps.model,
+            stream: false,
+            temperature: 0,
+            max_tokens: 400,
+            reasoning: { enabled: false },
+            messages: [
+              {
+                role: 'system',
+                content: '你替一个群聊判断：现在群里哪些 AI 会想接话。只输出 JSON。',
+              },
+              { role: 'user', content: prompt },
+            ],
+          },
+          schema: Completion,
+        });
+        const answer = choices[0]?.message.content ?? '';
+        const judgment = parseJudgment(
+          answer,
+          idle.map((seat) => seat.model_key),
+        );
+        if (judgment) return judgment;
+        logger.warn({ attempt, answer: clip(answer, 200) }, '判断模型的回答读不懂');
+      } catch (err) {
+        logger.warn({ err, attempt }, '没问出群里谁想接话');
+      }
     }
+    return undefined;
   }
 
   /** 让这个 AI 在群这份会话里开一轮：先听群里新说的话，最后一行告诉它为什么轮到它。群正忙就算了 */

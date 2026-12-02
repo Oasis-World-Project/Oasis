@@ -66,6 +66,15 @@ export interface ConversationRepo {
    */
   listTasks(ownerId: string, limit: number): Promise<TaskRow[]>;
   findMessage(conversationId: string, id: string): Promise<Message | undefined>;
+  /** 记着这一轮的任务卡（卡上最近的一轮、或它做过的某一轮是它）和它所在的私聊或群 */
+  taskCardOfRun(runId: string): Promise<{ card: Message; conversation: Conversation } | undefined>;
+  /** 一份分工单（那条消息）和它所在的群 */
+  assignOf(messageId: string): Promise<{ sheet: Message; conversation: Conversation } | undefined>;
+  /** 把分工单里的几项记成「从任务里删掉了」：做它的那一轮在 runs 里的，或某份单子的某一项 */
+  hideAssignItems(
+    conversationId: string,
+    which: { runs: string[] } | { messageId: string; itemId: string },
+  ): Promise<void>;
   /** 这段对话里交过这些成果之一的那张任务卡（最近的一张） */
   findTaskCard(conversationId: string, artifactIds: string[]): Promise<Message | undefined>;
   /** 这段对话里最近的几张任务卡：在做的在前，其余按最后一次结束的先后 */
@@ -231,6 +240,55 @@ export function createConversationRepo(
 
     async deleteMessage(id) {
       await db.delete(messages).where(eq(messages.id, id));
+    },
+
+    async assignOf(messageId) {
+      const [row] = await db
+        .select({ sheet: messages, conversation: conversations })
+        .from(messages)
+        .innerJoin(conversations, eq(conversations.id, messages.conversationId))
+        .where(and(eq(messages.id, messageId), eq(messages.kind, 'assign')))
+        .limit(1);
+      return row;
+    },
+    async hideAssignItems(conversationId, which) {
+      const hit =
+        'runs' in which
+          ? sql`item->>'runId' in ${which.runs}`
+          : sql`${messages.id} = ${which.messageId} and item->>'id' = ${which.itemId}`;
+      await db
+        .update(messages)
+        .set({
+          data: sql`jsonb_set(${messages.data}, '{items}', (
+            select coalesce(jsonb_agg(case when ${hit} then item || '{"removed":true}'::jsonb else item end order by n), '[]'::jsonb)
+              from jsonb_array_elements(${messages.data}->'items') with ordinality as t(item, n)))`,
+        })
+        .where(
+          and(
+            eq(messages.conversationId, conversationId),
+            eq(messages.kind, 'assign'),
+            sql`exists (select 1 from jsonb_array_elements(${messages.data}->'items') item where ${hit})`,
+          ),
+        );
+    },
+
+    async taskCardOfRun(runId) {
+      const [row] = await db
+        .select({ card: messages, conversation: conversations })
+        .from(messages)
+        .innerJoin(conversations, eq(conversations.id, messages.conversationId))
+        .where(
+          and(
+            eq(messages.kind, 'task'),
+            or(eq(conversations.kind, 'dm'), eq(conversations.kind, 'group')),
+            or(
+              sql`${messages.data}->>'runId' = ${runId}`,
+              sql`coalesce(${messages.data}->'runs', '[]'::jsonb) @> to_jsonb(${runId}::text)`,
+            ),
+          ),
+        )
+        .limit(1);
+      return row;
     },
 
     async touchConversation(id) {

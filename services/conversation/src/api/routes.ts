@@ -9,8 +9,13 @@ import {
 import { parseWith, requireUserId, type ServiceApp } from '@oasis/service-kit';
 import { z } from 'zod';
 import type { DmService } from '../service/dm-service.ts';
+import type { TaskRemove } from '../service/task-remove.ts';
 
 const IdParams = z.object({ id: z.uuid() });
+/** 一个任务：一轮的 ID，或分工单里没有自己那一轮的一项（分工单消息 ID:第几项） */
+const TaskParams = z.object({
+  taskId: z.string().regex(/^[0-9a-f-]{36}(:[\w-]{1,40})?$/i),
+});
 const ConfirmationParams = z.object({ id: z.uuid(), confirmationId: z.uuid() });
 const MessageParams = z.object({ id: z.uuid(), messageId: z.uuid() });
 const RunFileParams = z.object({
@@ -19,7 +24,7 @@ const RunFileParams = z.object({
   '*': z.string().min(1).max(1000),
 });
 
-export function registerRoutes(app: ServiceApp, dms: DmService): void {
+export function registerRoutes(app: ServiceApp, dms: DmService, removeTask: TaskRemove): void {
   app.get('/v1/dms', async (request) => ({
     conversations: await dms.listDms(requireUserId(request)),
   }));
@@ -28,6 +33,13 @@ export function registerRoutes(app: ServiceApp, dms: DmService): void {
   app.get('/v1/tasks', async (request) => ({
     tasks: await dms.listTasks(requireUserId(request)),
   }));
+
+  /** 删掉一个任务：任务卡和它交的成果，聊天记录留着（私聊里的、自己当群主的群里的、群解散后留下的） */
+  app.delete('/v1/tasks/:taskId', async (request, reply) => {
+    const { taskId } = parseWith(TaskParams, request.params);
+    await removeTask(requireUserId(request), taskId, request.id);
+    return reply.code(204).send();
+  });
 
   app.post('/v1/dms', async (request) => {
     const { modelKey } = parseWith(CreateDmBody, request.body);

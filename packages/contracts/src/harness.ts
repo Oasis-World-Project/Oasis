@@ -111,7 +111,7 @@ export const StartRunBody = z.object({
   /** 用户打开了「只用国内模型」：国外厂商的型号不能开这一轮，这一轮的工具也只给国内厂商的型号 */
   domesticOnly: z.boolean().default(false),
   /** 思考档位（用户在「AI 们」里给这个 AI 定的）：不给就用这个型号最高的一档；不会思考的型号不管它 */
-  thinking: z.enum(['off', 'low', 'medium', 'high']).optional(),
+  thinking: z.enum(['low', 'medium', 'high']).optional(),
   /** 用户这一轮说的话 */
   prompt: z.string().min(1).max(200_000),
   /**

@@ -52,7 +52,6 @@ function Section({
 
 /** 思考档位：没选就用这个型号最高的一档 */
 const THINKING: readonly (readonly [Thinking, string])[] = [
-  ['off', '关'],
   ['low', '低'],
   ['medium', '中'],
   ['high', '高'],

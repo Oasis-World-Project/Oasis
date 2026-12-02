@@ -1,13 +1,14 @@
 // 一个任务的页面里的任务框（画布上点开一个任务）：框顶是任务名、状态、开始时间、用时、花费、做它的 AI，
 // 可以看过程（在做时是看进度）、回到私聊、打包下载；框里分「成品」「素材」两排，素材小一号；在用户电脑上
 // 改了项目文件的，下面列着改了哪些。
-// 群里的任务（只有群主的画布里有）写着来自哪个群：看过程去群的工作台，回到群；做完的可以删掉。
+// 群里的任务（只有群主的画布里有）写着来自哪个群：看过程去群的工作台，回到群。不在做的任务都可以删掉
+// （私聊里的、群里的、群解散后留下的成果）。
 // 群解散了留下的成果：只能看、打包下载。
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Activity, Download, MessageCircle } from 'lucide-react';
 import { ApiError } from '../api/client.ts';
-import { deleteGroupTask, dmsQuery, taskArchiveUrl, tasksQuery } from '../api/queries.ts';
+import { deleteTask, dmsQuery, taskArchiveUrl, tasksQuery } from '../api/queries.ts';
 import { aiName, useModelMap } from '../api/use-model-map.ts';
 import { ChangedFiles } from '../chat/ChangedFiles.tsx';
 import { ConfirmButton, StatusTag } from '../chat/parts.tsx';
@@ -65,7 +66,7 @@ export function TaskPanel({ group, maker, now }: { group: TaskGroup; maker?: Mak
   const client = useQueryClient();
   const navigate = useNavigate();
   const remove = useMutation({
-    mutationFn: () => deleteGroupTask(from!.id, group.runId),
+    mutationFn: () => deleteTask(group.runId),
     onSuccess: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: tasksQuery.queryKey }),
@@ -158,10 +159,10 @@ export function TaskPanel({ group, maker, now }: { group: TaskGroup; maker?: Mak
               打包下载
             </a>
           )}
-          {from && !running && (
+          {!running && (
             <ConfirmButton
               label="删除"
-              question="连它交的文件一起删？聊天记录留着"
+              question={gone || !task ? '删掉这些成果？' : '连它交的文件一起删？聊天记录留着'}
               confirmLabel="删掉"
               disabled={remove.isPending}
               onConfirm={() => remove.mutate()}

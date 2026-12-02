@@ -168,11 +168,14 @@ describe('画布', () => {
       `/api/canvas/v1/runs/${RUN}/archive`,
     );
     expect(screen.getByRole('link', { name: '回到画布' }).getAttribute('href')).toBe('/canvas');
+    // 私聊里做完的任务能删，还在做的不能
+    expect(within(home).getByRole('button', { name: '删除' })).toBeTruthy();
 
     cleanup();
     await open(`/canvas/tasks/${OTHER_RUN}`);
     const price = await screen.findByRole('region', { name: '价格表' });
     expect(within(price).getByRole('link', { name: '看进度' })).toBeTruthy();
+    expect(within(price).queryByRole('button', { name: '删除' })).toBeNull();
   });
 
   it('在你电脑上改了项目代码的任务：没有成果，小窗口写着改了几个文件，任务页列着改了哪些', async () => {
@@ -240,10 +243,10 @@ describe('画布', () => {
     fireEvent.click(within(panel).getByRole('button', { name: '删除' }));
     fireEvent.click(within(panel).getByRole('button', { name: '删掉' }));
     await screen.findByRole('heading', { name: '画布' });
-    expect(api.requests).toContain(`DELETE /conversation/v1/groups/${GROUP}/tasks/${GROUP_RUN}`);
+    expect(api.requests).toContain(`DELETE /conversation/v1/tasks/${GROUP_RUN}`);
   });
 
-  it('解散了的群留下的成果：还在画布里，能看、能下载；没有过程可看、没有聊天可回，也不能让 AI 改', async () => {
+  it('解散了的群留下的成果：还在画布里，能看、能下载、能删；没有过程可看、没有聊天可回，也不能让 AI 改', async () => {
     const left = artifact(5, '海报.png', 'doc', {
       contentType: 'image/png',
       conversationId: '00000000-0000-4000-8000-0000000000d1',
@@ -256,6 +259,9 @@ describe('画布', () => {
     expect(within(panel).getByRole('link', { name: '打包下载' })).toBeTruthy();
     await waitFor(() => expect(within(panel).queryByRole('link', { name: '看过程' })).toBeNull());
     expect(within(panel).queryByRole('link', { name: /回到/ })).toBeNull();
+    // 留下的成果能删：点「删除」再点「删掉」
+    fireEvent.click(within(panel).getByRole('button', { name: '删除' }));
+    expect(within(panel).getByText('删掉这些成果？')).toBeTruthy();
 
     cleanup();
     await open(`/canvas/artifacts/${left.id}`);

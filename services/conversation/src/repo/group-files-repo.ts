@@ -157,27 +157,14 @@ export function createGroupFilesRepo(pool: pg.Pool) {
       });
     },
     /** 这一轮的任务卡：是哪条消息、卡上记着它交了哪些成果；没有这张卡返回 undefined */
-    async taskCard(groupId: string, runId: string) {
-      return (
-        await pool.query<{ id: string; artifacts: string[] }>(
-          `select id, array(select f->>'artifactId' from jsonb_array_elements(coalesce(data->'files','[]'::jsonb)) f) as artifacts
-             from messages where conversation_id=$1 and kind='task' and data->>'runId'=$2`,
-          [groupId, runId],
-        )
-      ).rows[0];
-    },
-    /** 删任务：任务卡那条消息，和早先这一轮交进群文件、现在还是它那一版的（卡上记着的成果也算） */
-    removeTask(groupId: string, card: { id: string; artifacts: string[] }, runId: string) {
+    /** 删任务：早先它那几轮交进群文件、现在还是它那一版的（卡上记着的成果也算）从群文件里拿掉 */
+    forgetTask(groupId: string, runs: string[], artifacts: string[]) {
       return inTransaction(pool, async (db) => {
         const files = await db.query(
           `delete from group_files where group_id=$1 and source='artifact'
-             and (run_id=$2 or ref_id = any($3::uuid[]))`,
-          [groupId, runId, card.artifacts],
+             and (run_id = any($2::uuid[]) or ref_id = any($3::uuid[]))`,
+          [groupId, runs, artifacts],
         );
-        await db.query('delete from messages where conversation_id=$1 and id=$2', [
-          groupId,
-          card.id,
-        ]);
         if (files.rowCount) await bump(db, groupId, await nextRev(db));
       });
     },

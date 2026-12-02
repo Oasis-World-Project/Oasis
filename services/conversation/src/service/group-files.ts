@@ -270,25 +270,6 @@ export function createGroupFiles(deps: {
       if (removed) await drop(removed, requestId);
     },
 
-    /**
-     * 删掉群里的一个任务（群主在画布里删）：任务卡、它交的成果（canvas 里的）、早先它交进群文件的那些；
-     * 聊天记录留着。还在做的不能删。先删 canvas 里的再删这边的，中途失败重来一遍就行。
-     */
-    async removeTask(userId: string, groupId: string, runId: string, requestId: string) {
-      const room = await group(userId, groupId);
-      if (room.ownerId !== userId)
-        throw new HttpError(403, 'task_delete_not_allowed', '只有群主可以删任务');
-      if ((await repo.people(groupId)).running.has(runId))
-        throw new HttpError(409, 'task_running', '它还在做这个任务，先停下再删');
-      const card = await repo.taskCard(groupId, runId);
-      if (!card) return;
-      await canvas.json('POST', `/internal/runs/${runId}/purge`, {
-        body: { ownerId: userId },
-        requestId,
-      });
-      await repo.removeTask(groupId, card, runId);
-    },
-
     /** 解散群、删好友之前：这段聊天里消息带的文件从 canvas 删掉（可以重复调用） */
     async purge(roomId: string, requestId: string) {
       const owners = new Map<string, string[]>();

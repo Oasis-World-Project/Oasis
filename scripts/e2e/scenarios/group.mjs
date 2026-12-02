@@ -390,11 +390,11 @@ export const group = {
         edit?.conversationId === groupId && (await tasksOf(member)).length === 0,
         `群里的任务应在群主的画布里（带着哪个群、哪个 AI，做它的是群这份会话），群员的画布里没有：${JSON.stringify(edit ?? null)}`,
       );
-      const refused = await member.api.del(`${base}/${groupId}/tasks/${edit.runId}`).then(
+      const refused = await member.api.del(`/conversation/v1/tasks/${edit.runId}`).then(
         () => 204,
         (err) => err.status,
       );
-      await owner.api.del(`${base}/${groupId}/tasks/${edit.runId}`);
+      await owner.api.del(`/conversation/v1/tasks/${edit.runId}`);
       const artifactGone = await owner.api
         .get(
           `/canvas/v1/artifacts/${edit.files.find((file) => file.path === '标语.md').artifactId}`,

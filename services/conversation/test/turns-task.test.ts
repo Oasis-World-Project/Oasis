@@ -3,10 +3,14 @@
 // 新名字就是新任务）；用户电脑上项目里改了的文件列在卡上，能直接看的进画布；开一轮时告诉 AI 已有哪些任务。
 import { describe, expect, it } from 'vitest';
 import type { TaskCard } from '@oasis/contracts/conversation';
+import { createTaskRemove } from '../src/service/task-remove.ts';
 import {
+  client,
   event,
   fake,
   finished,
+  othersUrl,
+  OWNER,
   registered,
   repo,
   run,
@@ -121,5 +125,28 @@ describe('什么算一个任务、一轮算在哪个任务上', () => {
     expect(registered.find((body) => body.runId === runId)).toMatchObject({
       outputs: [{ path: 'out/报表.xlsx', size: 20, root: 'project' }],
     });
+  });
+  it('删任务：私聊里的自己删，卡和它每一轮交的成果都删、聊天留着；卡不在了（群解散后留下的成果）也能删；别人的删不了', async () => {
+    const remove = createTaskRemove({
+      store: repo,
+      groupFiles: { forgetTask: () => Promise.resolve() },
+      canvas: client('canvas', othersUrl),
+    });
+    const first = await turn('做个海报', write('work/草稿.png'), { status: 'failed' });
+    const second = await turn('继续', write('work/海报.png'));
+    const texts = repo.messages.filter((m) => m.kind === 'text').length;
+    await expect(remove('00000000-0000-4000-8000-00000000000a', first, 'r')).rejects.toMatchObject({
+      code: 'task_delete_not_allowed',
+    });
+    // 拿它做过的哪一轮来删都行
+    await remove(OWNER, first, 'r');
+    expect(cards()).toEqual([]);
+    expect(fake.purged).toEqual(
+      expect.arrayContaining([`canvas-run:${first}`, `canvas-run:${second}`]),
+    );
+    expect(repo.messages.filter((m) => m.kind === 'text')).toHaveLength(texts);
+    const orphan = '00000000-0000-4000-8000-0000000000b1';
+    await remove(OWNER, orphan, 'r');
+    expect(fake.purged).toContain(`canvas-run:${orphan}`);
   });
 });

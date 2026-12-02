@@ -85,6 +85,35 @@ export function memoryRepo(): ConversationRepo & {
       const index = messages.findIndex((m) => m.id === id);
       if (index >= 0) messages.splice(index, 1);
     },
+    async assignOf(messageId) {
+      const sheet = messages.find((m) => m.id === messageId && m.kind === 'assign');
+      const conversation = sheet && conversations.get(sheet.conversationId);
+      return sheet && conversation ? structuredClone({ sheet, conversation }) : undefined;
+    },
+    async hideAssignItems(conversationId, which) {
+      for (const m of messages)
+        if (m.conversationId === conversationId && m.kind === 'assign')
+          for (const item of m.data.items as {
+            id: string;
+            runId: string | null;
+            removed?: boolean;
+          }[])
+            if (
+              'runs' in which
+                ? which.runs.includes(item.runId ?? '')
+                : m.id === which.messageId && item.id === which.itemId
+            )
+              item.removed = true;
+    },
+    async taskCardOfRun(runId) {
+      const card = messages.find(
+        (m) =>
+          m.kind === 'task' &&
+          (m.data.runId === runId || ((m.data.runs as string[] | undefined) ?? []).includes(runId)),
+      );
+      const conversation = card && conversations.get(card.conversationId);
+      return card && conversation ? structuredClone({ card, conversation }) : undefined;
+    },
     async touchConversation(id) {
       const row = conversations.get(id);
       if (row) row.lastMessageAt = new Date();

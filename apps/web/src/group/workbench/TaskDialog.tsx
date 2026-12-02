@@ -1,4 +1,4 @@
-// 点开一个任务弹出的窗：谁负责、用时、花费，成果在上、过程在下；能停下、让它继续；它在等你点确认卡时就在这里点；
+// 点开一个任务弹出的窗：谁负责、用时、花费，成果在上、过程在下；能停下、让它继续、结束了的能删；它在等你点确认卡时就在这里点；
 // 是分工单里还没结束的一项还能改派、改要求、撤掉。照原型 ㉕ ㉚。
 import type { AssignEditBody } from '@oasis/contracts/group';
 import { X } from 'lucide-react';
@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 import { confirmTurn, editAssign, stopRun } from '../../api/queries.ts';
 import { ChangedFiles } from '../../chat/ChangedFiles.tsx';
 import { ConfirmationCards } from '../../chat/ConfirmationCards.tsx';
+import { ConfirmButton } from '../../chat/parts.tsx';
 import { ProcessBody } from '../../chat/Process.tsx';
 import { elapsedText, useNow } from '../../chat/task-status.ts';
 import { AiAvatar } from '../../ui/Avatar.tsx';
@@ -14,6 +15,7 @@ import { formatCost } from '../../ui/format.ts';
 import { actionsFor } from '../ai-actions.ts';
 import { aiLook, runsOf } from '../people.ts';
 import { dmAct, useRoom } from '../room.ts';
+import { useRemoveTask } from './remove-task.ts';
 import type { RoomTask } from './tasks.ts';
 
 const QUIET =
@@ -150,6 +152,9 @@ export function TaskDialog({
       ? dmAct(room, () => stopRun(group.id, task.runId))
       : room.act(() => stopRun(group.id, task.runId));
   const ended = task.finishedAt ? Date.parse(task.finishedAt) : undefined;
+  const removeTask = useRemoveTask();
+  // 结束了的任务能删（聊天留着）：私聊里自己删，群里只有群主。任务页签里长按拖到底下也是删它
+  const removable = task.removable && !run && owner;
   const { plan } = task;
   const editable =
     plan?.open &&
@@ -199,6 +204,15 @@ export function TaskDialog({
             >
               让它继续
             </button>
+          )}
+          {removable && (
+            <ConfirmButton
+              label="删除"
+              question="连它交的文件一起删？"
+              confirmLabel="删掉"
+              disabled={busy}
+              onConfirm={() => void removeTask(task).then((done) => done && onClose())}
+            />
           )}
           <button
             type="button"

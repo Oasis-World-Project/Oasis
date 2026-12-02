@@ -210,8 +210,12 @@ export const groupAttachmentUrl = (id: string, uploadId: string, download = fals
 export const deleteGroupFile = (id: string, fileId: string) =>
   apiVoid(`${groupPath(id)}/files/${fileId}`, { method: 'DELETE' });
 /** 群主在画布里删掉群里的一个任务：任务卡和它交的文件（群文件里的也删），聊天记录留着 */
-export const deleteGroupTask = (id: string, runId: string) =>
-  apiVoid(`${groupPath(id)}/tasks/${runId}`, { method: 'DELETE' });
+/**
+ * 删掉一个任务，聊天记录留着：任务卡和它交的成果（私聊里的、自己当群主的群里的、群解散后留下的），
+ * 或分工单里没有自己那张卡的一项（taskId 是「分工单消息 ID:第几项」）
+ */
+export const deleteTask = (taskId: string) =>
+  apiVoid(`/conversation/v1/tasks/${encodeURIComponent(taskId)}`, { method: 'DELETE' });
 /** 工作台「任务」页签要的消息；mark 变了（有任务开始、结束）就重新读 */
 export const groupWorkQuery = (id: string, mark: string) =>
   queryOptions({
