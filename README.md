@@ -24,12 +24,15 @@ pnpm desktop        # 另开一个终端，打开 Electron 桌面窗口（产品
 
 ### 打 Windows 安装包
 
+平时不用自己打：推到 `main` 时壳变了，CI 自动打包、发布，部署时拉到服务器，装好的桌面版自己更新（见下面「CI」和 `docs/ops/部署.md`「发安装包」）。自己打一个：
+
 ```powershell
-$env:OASIS_RELEASE_WEB_URL = 'https://<线上的网址>'   # 装好的桌面版打开的网址，写进安装包里
+$env:OASIS_RELEASE_WEB_URL = 'https://<线上的网址>'   # 装好的桌面版打开的网址，写进安装包里，自动更新也从它取
+$env:OASIS_DESKTOP_VERSION = '0.1.0'                    # 版本号；不设就用 apps/desktop/package.json 里的
 pnpm desktop:dist                                       # 只能在 Windows 上跑；安装包在 apps/desktop/release/
 ```
 
-安装包（NSIS，约 200 MB，装好约 900 MB、两万五千个文件，安装要三四分钟）带安装向导，可以改安装位置（默认装到当前用户名下），不要管理员权限；自带 Node 和 dsh，「在我的电脑上干活」不用用户另装东西。没有签名（安装时 Windows 会提示「未知发布者」），不带自动更新。第一次打包要下载 Node（校验 SHA-256）、装 dsh（约 2 分钟），每次打包压缩约 10 分钟；下载慢时可以设 `OASIS_NODE_DIST`、`ELECTRON_BUILDER_BINARIES_MIRROR` 指到镜像站。
+安装包（NSIS，约 200 MB，装好约 900 MB、两万五千个文件，安装要三四分钟）带安装向导，可以改安装位置（默认装到当前用户名下），不要管理员权限；自带 Node 和 dsh，「在我的电脑上干活」不用用户另装东西。没有签名（第一次安装时 Windows 会提示「未知发布者」，自动更新时不提示）。带自动更新：打包时连同 `latest.yml`、`.exe.blockmap` 一起出，更新只下变了的部分。第一次打包要下载 Node（校验 SHA-256）、装 dsh（约 2 分钟），每次打包压缩约 10 分钟；下载慢时可以设 `OASIS_NODE_DIST`、`ELECTRON_BUILDER_BINARIES_MIRROR` 指到镜像站。
 
 ### 登录与接入模型
 
@@ -117,11 +120,12 @@ docs/       工程方向、现在是怎么做的（design）、回归测试
 
 ## CI
 
-`.github/workflows/ci.yml`（GitHub Actions）做三件事：
+`.github/workflows/ci.yml`（GitHub Actions）做四件事：
 
 - 每次推上去：`pnpm format:check`、`pnpm lint`、`pnpm check:engineering`、`pnpm typecheck`、`pnpm test`。要连数据库、要 Docker 镜像的测试在 CI 里自动跳过，`pnpm e2e` 也不在 CI 里，这些在本地跑。
-- 推到 `main`、上面的检查通过：自动部署到线上，不等人批准（`scripts/deploy.mjs`，见 `docs/ops/部署.md`「更新（持续部署）」）。检查红着就不部署，所以推完要看一眼 CI。
-- 手动点（GitHub 的 Actions 页 → CI → Run workflow，填上线上的网址）：检查过了以后再打一个 Windows 安装包，在这次运行的 Artifacts 里下载（留 14 天）。
+- 推到 `main`、桌面版的壳变了（壳的指纹和最近一次发布的不一样）：Windows 机器上打安装包，发成 GitHub Release `desktop-v0.1.<运行序号>`（只留最近 3 个）。改网页、改服务不打包。
+- 推到 `main`、上面的检查通过（要打包的等包发出去）：自动部署到线上，不等人批准（`scripts/deploy.mjs`，见 `docs/ops/部署.md`「更新（持续部署）」）；部署的最后一步把最新的桌面版拉到服务器上，装好的桌面版下次打开就提示更新。检查红着就不部署，所以推完要看一眼 CI。
+- 手动点（GitHub 的 Actions 页 → CI → Run workflow，选 `main`）：不管壳变没变，强制打一个、发出去。
 
 `pnpm test` 同时跑几个包跟着机器的核数走（`--concurrency=100%`，一个核一个包），不用 `turbo.json` 里给 `pnpm dev` 那十几个常驻任务定的 20：16 个包一起跑时，起 worker 的测试（inspector 的文件解析）会慢四五倍，压到 5 秒的超时线上，核少的机器（CI 是 4 核）就超时。
 

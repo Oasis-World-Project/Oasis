@@ -18,6 +18,8 @@ const api: OasisDesktop = {
   deviceStatus: () => ipcRenderer.invoke('oasis:device-status'),
   chooseProjectFolder: () => ipcRenderer.invoke('oasis:project-choose'),
   defaultProjectFolder: (name) => ipcRenderer.invoke('oasis:project-default', name),
+  update: () => ipcRenderer.invoke('oasis:update-status'),
+  installUpdate: () => ipcRenderer.invoke('oasis:update-install'),
 };
 
 contextBridge.exposeInMainWorld('oasisDesktop', api);

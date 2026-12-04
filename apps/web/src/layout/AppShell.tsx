@@ -3,6 +3,7 @@ import { onlineManager, useQueryClient } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
 import { isConnectionError } from '../api/client.ts';
 import { DesktopSync } from '../desktop/DesktopSync.tsx';
+import { DesktopUpdatePrompt } from '../desktop/DesktopUpdate.tsx';
 import { Sidebar } from './Sidebar.tsx';
 
 /** 外壳右侧自己滚动的那一块（换页时路由让它回到顶上） */
@@ -52,8 +53,9 @@ export function AppShell() {
     // overflow-clip：比 hidden 更严，脚本和焦点引起的滚动也不让，外壳永远停在原位
     <div className="oasis-ground relative isolate flex h-dvh gap-[18px] overflow-clip p-[18px]">
       <Sidebar />
-      {/* 桌面端：后台把新成果同步到电脑（浏览器里什么也不做） */}
+      {/* 桌面端：后台把新成果同步到电脑；下好了新版本问要不要现在更新（浏览器里什么也不做） */}
       <DesktopSync />
+      <DesktopUpdatePrompt />
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
         {fixedHeight ? (
           <div className="flex min-h-0 flex-1 flex-col gap-[18px] px-1 pt-2">

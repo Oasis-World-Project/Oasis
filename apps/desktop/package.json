@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@oasis/contracts": "workspace:*",
+    "electron-updater": "6.8.11",
     "tar-stream": "3.2.2",
     "ws": "catalog:"
   },

@@ -1,5 +1,5 @@
 // scripts/deploy.mjs：拿一个临时的「origin」仓库和从它克隆出来的「服务器」仓库真跑一遍，compose、线上实测、
-// 重建浏览器镜像换成只记一笔的假脚本。
+// 重建浏览器镜像、拉桌面版安装包换成只记一笔的假脚本（拉安装包本身见 desktop-release.test.mjs）。
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -24,6 +24,7 @@ function setup(t) {
   writeFileSync(path.join(origin, '.gitignore'), '.deploy/\nfail-live\n');
   writeFileSync(path.join(origin, 'scripts/compose.mjs'), stub('compose'));
   writeFileSync(path.join(origin, 'scripts/browser.mjs'), stub('browser'));
+  writeFileSync(path.join(origin, 'scripts/desktop-release.mjs'), stub('desktop'));
   writeFileSync(
     path.join(origin, 'scripts/live-check.mjs'),
     stub('live', "if (existsSync('fail-live')) process.exit(1);"),
@@ -56,17 +57,17 @@ test('把线上更新到 origin/main：快进、换上各服务、线上实测�
   const first = deploy();
   assert.equal(first.status, 0, first.stdout + first.stderr);
   assert.equal(git(server, 'rev-parse', 'HEAD'), sha);
-  assert.deepEqual(ran(), ['compose up --services', 'live']);
+  assert.deepEqual(ran(), ['compose up --services', 'live', 'desktop']);
   assert.match(first.stdout, /部署完成：线上现在是/);
   assert.partialDeepStrictEqual(status(), { sha, ok: true, step: '完成' });
   // 再来一次：线上已经是它，什么都不做
   const again = deploy();
   assert.equal(again.status, 0);
   assert.match(again.stdout, /不用部署/);
-  assert.equal(ran().length, 2);
+  assert.equal(ran().length, 3);
   push('infra/images/inspector-browser/Dockerfile', 'FROM x');
   assert.equal(deploy().status, 0);
-  assert.deepEqual(ran().slice(2), ['browser build', 'compose up --services', 'live']);
+  assert.deepEqual(ran().slice(3), ['browser build', 'compose up --services', 'live', 'desktop']);
 });
 
 test('线上实测没过：这次部署算没成功，再跑一次会重来；服务器上的代码分叉了就停在更新代码，不动服务', (t) => {

@@ -2,7 +2,7 @@
 // 安全默认值：渲染进程隔离 + 沙箱 + 不开放 Node；外部链接交给系统浏览器；权限申请只放行自己页面的
 // 麦克风（和数字人对话），摄像头等别的一律拒绝。
 // 给页面开放的能力只有 preload 里的几个：把成果同步到用户选的文件夹、
-// 选 AI 干活的项目文件夹和看这台电脑连没连上（在你的电脑上干活，见 device.ts）。
+// 选 AI 干活的项目文件夹和看这台电脑连没连上（在你的电脑上干活，见 device.ts）、桌面版的更新（updater.ts）。
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -21,6 +21,7 @@ import {
 import { createDeviceClient, type DeviceClient } from './device.ts';
 import { createDshRuntime } from './dsh-runtime.ts';
 import { createSyncFolder, freePath, type SyncFolder } from './sync-folder.ts';
+import { createUpdater, type Updater } from './updater.ts';
 
 const envFile = path.join(import.meta.dirname, '..', '.env');
 if (existsSync(envFile)) process.loadEnvFile(envFile);
@@ -237,6 +238,32 @@ function startDevice(): DeviceClient {
   return device;
 }
 
+/**
+ * 桌面版的更新：装好的版本才更新（从源码跑的不更新，页面看到的一直是没有新的）。有本地任务在做时不让现在装
+ */
+async function registerUpdate(device: DeviceClient): Promise<void> {
+  let updater: Updater | undefined;
+  if (app.isPackaged) {
+    const { autoUpdater } = await import('electron-updater');
+    updater = createUpdater({
+      source: autoUpdater,
+      version: app.getVersion(),
+      busy: () => device.working(),
+      log: (line) => process.stdout.write(`[更新] ${line}\n`),
+    });
+    updater.start();
+    app.on('before-quit', () => updater?.stop());
+  }
+  ipcMain.handle(DESKTOP_CHANNELS.update, (event) => {
+    fromApp(event);
+    return updater?.state() ?? { version: app.getVersion(), status: 'idle' };
+  });
+  ipcMain.handle(DESKTOP_CHANNELS.install, (event) => {
+    fromApp(event);
+    return updater?.install() ?? false;
+  });
+}
+
 /** 点下载：存进系统的「下载」文件夹（重名加序号），存好后在文件管理器里选中它，不用再去找 */
 function handleDownloads(): void {
   session.defaultSession.on('will-download', (_event, item) => {
@@ -268,6 +295,7 @@ app.whenReady().then(
     const device = startDevice();
     registerDevice(device);
     await device.start();
+    await registerUpdate(device);
     handleDownloads();
     await loadWithRetry(createWindow(), webUrl);
 

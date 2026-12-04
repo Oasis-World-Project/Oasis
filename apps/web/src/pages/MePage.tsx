@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { logout, meQuery, walletQuery } from '../api/queries.ts';
+import { useDesktopUpdate } from '../desktop/DesktopUpdate.tsx';
 import { ProfileForm } from '../friends/ProfileForm.tsx';
 import { formatUsd } from '../ui/format.ts';
 import { PageHeader } from '../ui/PageHeader.tsx';
@@ -24,6 +25,8 @@ export function MePage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [leaving, setLeaving] = useState(false);
+  // 桌面版的版本（浏览器里、旧版桌面版没有）：验收时对得上
+  const app = useDesktopUpdate();
 
   async function signOut() {
     setLeaving(true);
@@ -48,6 +51,17 @@ export function MePage() {
             label="注册时间"
             value={me ? new Date(me.createdAt).toLocaleDateString('zh-CN') : '—'}
           />
+          {app && (
+            <Stat
+              label="桌面版"
+              value={
+                app.next && app.status !== 'idle'
+                  ? `${app.version}（新版本 ${app.next} ${app.status === 'downloading' ? '在下' : '已下好'}）`
+                  : app.version
+              }
+              text
+            />
+          )}
         </dl>
         <button
           type="button"

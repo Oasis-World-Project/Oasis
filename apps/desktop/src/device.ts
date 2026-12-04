@@ -28,6 +28,8 @@ const MAX_PAYLOAD = 768 * 1024 * 1024;
 /** 多久没收到 harness 的心跳就当断了（它 25 秒一次） */
 const SILENT_MS = 70_000;
 const RETRY_MIN_MS = 1_000;
+/** dsh 多久没有进出就算没在做（做完了留着待命） */
+const WORKING_MS = 120_000;
 const RETRY_MAX_MS = 30_000;
 /** 交给 dsh 的环境变量只认这两类（别的一概不收，比如 NODE_OPTIONS） */
 const ENV_PREFIXES = ['OASIS_', 'DSH_'];
@@ -105,6 +107,9 @@ export function createDeviceClient(deps: {
   const stateFile = path.join(deps.dataDir, 'device.json');
   const state = loadState(stateFile);
   const runs = new Map<string, ChildProcess>();
+  /** 每个 dsh 最近一次有进出（交给它话、它往外写）的时间：做完了留着待命的 dsh 不动 */
+  const active = new Map<string, number>();
+  const touch = (runId: string) => active.set(runId, Date.now());
   let socket: WebSocket | undefined;
   let connected = false;
   let closed = false;
@@ -182,14 +187,22 @@ export function createDeviceClient(deps: {
       detached: process.platform !== 'win32',
     });
     runs.set(runId, child);
+    touch(runId);
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
-    child.stdout.on('data', (data: string) => send({ type: 'stdout', runId, data }));
-    child.stderr.on('data', (data: string) => send({ type: 'stderr', runId, data }));
+    child.stdout.on('data', (data: string) => {
+      touch(runId);
+      send({ type: 'stdout', runId, data });
+    });
+    child.stderr.on('data', (data: string) => {
+      touch(runId);
+      send({ type: 'stderr', runId, data });
+    });
     child.stdin.on('error', () => undefined);
     child.on('error', (err) => deps.log(`dsh 起不来：${err.message}`));
     child.on('close', (code) => {
       runs.delete(runId);
+      active.delete(runId);
       send({ type: 'exit', runId, code });
     });
     deps.log(`开始干活：${place.project}`);
@@ -213,6 +226,7 @@ export function createDeviceClient(deps: {
             await extractTar(placePath(dir, place), Buffer.from(tar, 'base64'));
         });
       case 'stdin':
+        touch(message.runId);
         runs.get(message.runId)?.stdin?.write(message.data);
         return;
       case 'stop': {
@@ -329,6 +343,12 @@ export function createDeviceClient(deps: {
       }
       void connect();
     },
+
+    /**
+     * 这台电脑上有本地任务在做：有 dsh 最近两分钟里有进出（做完了留着待命的不算）。桌面版要更新时看它：装的时候
+     * 要关掉桌面版，正在做的会停
+     */
+    working: () => [...active.values()].some((at) => Date.now() - at < WORKING_MS),
 
     status: (): DesktopDevice => ({
       deviceId: state.deviceId,

@@ -9,7 +9,8 @@
 //                                     看完，origin/main 还比它新就接着再起一次。
 //   node scripts/deploy.mjs --run     真正干活的那个（上面起的）：占住锁 → 代码快进到 origin/main → 检查用的浏览器
 //                                     镜像的配方变了就重建 → 重建并换上各服务（compose.mjs，数据库迁移在服务启动时
-//                                     自己跑）→ 线上实测（live-check.mjs）→ 记下结果。
+//                                     自己跑）→ 线上实测（live-check.mjs）→ 拉最新的桌面版安装包（desktop-release.mjs，
+//                                     桌面版的自动更新从这里取）→ 记下结果。
 //   node scripts/deploy.mjs --status  最近一次部署的结果。
 // 锁、输出、结果都在 .deploy/ 下（不进仓库）。
 import { spawn, spawnSync } from 'node:child_process';
@@ -102,6 +103,7 @@ function run() {
       step('重建检查用的浏览器镜像', process.execPath, ['scripts/browser.mjs', 'build']);
     step('重建并换上各服务', process.execPath, ['scripts/compose.mjs', 'up', '--services']);
     step('线上实测', process.execPath, ['scripts/live-check.mjs']);
+    step('拉桌面版安装包', process.execPath, ['scripts/desktop-release.mjs']);
     writeStatus({ ok: true, step: '完成', finishedAt: new Date().toISOString() });
     say(`\n部署完成：线上现在是 ${short(target)}`);
   } catch (err) {
