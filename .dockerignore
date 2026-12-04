@@ -8,6 +8,9 @@
 !**/.env.example
 .git
 .tmp
+# 服务器上随部署在变的东西：部署的输出和结果、放安装包的目录。进了上下文每次构建缓存都失效
+.deploy
+downloads
 .claude
 .vscode
 docs

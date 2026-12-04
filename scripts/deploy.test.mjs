@@ -91,3 +91,13 @@ test('线上实测没过：这次部署算没成功，再跑一次会重来；�
   assert.match(diverged.stdout, /部署没成功：git merge --ff-only origin\/main 没成功/);
   assert.equal(ran().length, before);
 });
+
+test('部署的输出不进镜像的构建上下文：进了的话每构建一个镜像缓存都失效，最后会全部并行重建一遍', () => {
+  const root = path.resolve(import.meta.dirname, '..');
+  // 拿整个仓库当上下文的两份排除清单（harness-render 那份是只放行清单，不用管）
+  for (const file of ['.dockerignore', 'infra/images/entry/Dockerfile.dockerignore']) {
+    const ignored = readFileSync(path.join(root, file), 'utf8').split(/\r?\n/);
+    assert.ok(ignored.includes('.deploy'), `${file} 要排除 .deploy`);
+    assert.ok(ignored.includes('downloads'), `${file} 要排除 downloads`);
+  }
+});
