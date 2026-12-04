@@ -75,10 +75,12 @@ if (command === 'up' && withServices && online) {
 }
 
 const result = spawnSync('docker', [...compose, ...action, ...extra], options);
-// 线上每部署一次就攒几 GB 构建缓存、换下来的旧镜像也留着（2026-11-30 系统盘上攒了 24 GB）：起好以后
-// 把三天前的缓存和没人用的悬空镜像清掉。只清能重新生成的，不碰数据卷
+// 线上每部署一次就攒几 GB 构建缓存、换下来的旧镜像也留着：起好以后构建缓存只留最近用过的 10 GB
+// （下一次构建接着用的：基础镜像、下载好的包、上一轮的各层），没人用的悬空镜像清掉。只清能重新生成的，
+// 不碰数据卷。按大小、不按天数：推到 main 就自动部署，一天能部署好几次，按「三天前」清的话三天里攒下的
+// 就把系统盘占满了（2026-12-04 部署三次后缓存 31 GB，59 GB 的盘只剩 11 GB）
 if (result.status === 0 && command === 'up' && withServices && online) {
-  spawnSync('docker', ['builder', 'prune', '-f', '--filter', 'until=72h'], options);
+  spawnSync('docker', ['builder', 'prune', '-f', '--max-used-space', '10GB'], options);
   spawnSync('docker', ['image', 'prune', '-f'], options);
 }
 process.exit(result.status ?? 1);
