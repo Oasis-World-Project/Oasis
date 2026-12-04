@@ -14,15 +14,15 @@ export interface SendFiles {
   cloud?: boolean;
 }
 
-/** 聊天里能对工作台做的事 */
+/** 聊天里能点开看的东西和对工作台做的事（工作台只有群有） */
 export interface Bench {
-  /** 工作台里的文件，新改的在前：群里是群文件，和 AI 的私聊里是任务交的成果（和好友的私聊没有） */
+  /** 能点开看的文件，新改的在前：群里是群文件，和 AI 的私聊里是任务交的成果（和好友的私聊没有） */
   files: GroupFile[];
-  /** 工作台上的任务 */
+  /** 这段聊天里的任务 */
   tasks: RoomTask[];
-  /** 在工作台里打开一个群文件的预览 */
+  /** 打开一个文件的预览：群里在工作台，和 AI 的私聊里弹出来 */
   openFile: (path: string) => void;
-  /** 去工作台看任务；给了哪一个就弹出它的窗 */
+  /** 看任务：给了哪一个就弹出它的窗；群里顺带展开工作台的「任务」 */
   openTasks: (runId?: string) => void;
   /** 把一个群文件引用进输入框 */
   quote: (path: string) => void;

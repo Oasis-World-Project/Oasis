@@ -109,8 +109,21 @@ const DM = {
   turn: null,
 };
 
+/** 做出这些成果的那个任务（私聊里的任务卡） */
+const TASK = {
+  runId: '00000000-0000-4000-8000-0000000000a1',
+  conversationId: CONVERSATION,
+  room: CONVERSATION,
+  title: '民宿首页',
+  status: 'done',
+  startedAt: '2026-10-31T07:50:00.000Z',
+  finishedAt: '2026-10-31T08:00:00.000Z',
+  spentMicro: 0,
+  files: [],
+};
+
 /** 一个假画布：记着成果，PUT 要改的地方就改它；发进私聊、群里的话记下来 */
-function fakeCanvas(item: ArtifactBody, others: ArtifactBody[] = [], tasks: unknown[] = []) {
+function fakeCanvas(item: ArtifactBody, others: ArtifactBody[] = [], tasks: unknown[] = [TASK]) {
   const state = { item, sent: [] as unknown[] };
   const api = installFakeApi({
     signedIn: true,

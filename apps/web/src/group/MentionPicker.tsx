@@ -3,7 +3,7 @@ import type { Mention } from '@oasis/contracts/conversation';
 import { AiAvatar } from '../ui/Avatar.tsx';
 import { MemberAvatar } from './Members.tsx';
 import { aiLook, working } from './people.ts';
-import { Popover } from './RoomHeader.tsx';
+import { Popover } from '../ui/Popover.tsx';
 import { useRoom } from './room.ts';
 
 export function MentionPicker({

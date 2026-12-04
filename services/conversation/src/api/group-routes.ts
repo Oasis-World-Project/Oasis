@@ -1,5 +1,6 @@
 // 群的接口：建群、成员（群主拉好友）、群里的 AI、发消息、推送。非成员读取或操作一律 404。
-// 两个好友的私聊读消息、发消息、推送也用这里的接口（GET、messages、events）。
+// 两个好友的私聊读消息、发消息、推送也用这里的接口（GET、messages、events）；清空（clear）、重命名（title）
+// 三种房间（群、好友的私聊、和 AI 的私聊）都走这里。
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import {
@@ -12,12 +13,14 @@ import {
   GroupOptionsPatch,
   GroupSendBody,
   inFlux,
+  RoomTitleBody,
   VaultDepositBody,
 } from '@oasis/contracts/group';
 import { ConfirmBody, SetupBody } from '@oasis/contracts/conversation';
 import { HttpError, parseWith, requireUserId, type ServiceApp } from '@oasis/service-kit';
 import type { GroupPlace } from '../service/group-place.ts';
 import type { GroupService } from '../service/group-service.ts';
+import type { RoomEdit } from '../service/room-edit.ts';
 import { createRoomWake, type RoomWake } from '../service/room-wake.ts';
 
 const Id = z.object({ id: z.uuid() });
@@ -37,6 +40,8 @@ export function registerGroupRoutes(
   groups: GroupService,
   /** 各人在群里的家、等他点的确认卡 */
   place: GroupPlace,
+  /** 清空、重命名（群、好友的私聊、和 AI 的私聊同一套） */
+  edit: RoomEdit,
   streamLimit: number,
   /** 每个群现在有几条推送连着：有人开着群，「积极参与」的 AI 才会自己起话头 */
   watching = new Map<string, number>(),
@@ -137,6 +142,18 @@ export function registerGroupRoutes(
     return reply.code(204).send();
   });
   /** 群主改群在哪干活、动手前问不问 */
+  app.put('/v1/groups/:id/title', async (request) => {
+    const userId = requireUserId(request),
+      id = parseWith(Id, request.params).id;
+    await edit.rename(userId, id, parseWith(RoomTitleBody, request.body).title);
+    return groups.get(userId, id);
+  });
+  app.post('/v1/groups/:id/clear', async (request) => {
+    const userId = requireUserId(request),
+      id = parseWith(Id, request.params).id;
+    await edit.clear(userId, id, request.id);
+    return groups.get(userId, id);
+  });
   app.put('/v1/groups/:id/home', async (request) => {
     const userId = requireUserId(request);
     const { id } = parseWith(Id, request.params);

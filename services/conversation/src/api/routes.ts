@@ -132,11 +132,4 @@ export function registerRoutes(app: ServiceApp, dms: DmService, removeTask: Task
       requestId: request.id,
     });
   });
-
-  /** 开新话题：AI 从这里起不记得之前的事 */
-  app.post('/v1/conversations/:id/topics', async (request, reply) => {
-    const { id } = parseWith(IdParams, request.params);
-    const message = await dms.newTopic(requireUserId(request), id, request.id);
-    return reply.code(201).send({ message });
-  });
 }

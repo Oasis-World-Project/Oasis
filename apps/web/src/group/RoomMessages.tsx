@@ -282,13 +282,13 @@ function AiSays({ message, latest }: { message: TextMessage; latest: boolean }) 
 }
 
 /**
- * 聊天里的一个任务：和工作台「任务」里是同一条（点开弹出它的窗：成果、过程），下面是它交的文件（点开在
- * 工作台预览）。
+ * 聊天里的一个任务：和群工作台「任务」里是同一条（点开弹出它的窗：成果、过程），下面是它交的文件（点开预览：
+ * 群里在工作台，和 AI 的私聊里弹出来）。
  */
 function TaskStrip({ message }: { message: Extract<GroupMessage, { kind: 'task' }> }) {
   const { bench } = useRoom();
   const card = message.data;
-  // 工作台上已经有这个任务就用那一条（带着过程）；太早的任务工作台没读到，就按这张卡拼
+  // 已经读到这个任务就用那一条（带着过程）；太早的任务没读到，就按这张卡拼
   const task = useMemo(
     () => bench.tasks.find((item) => item.runId === card.runId) ?? tasksOf([message])[0],
     [bench.tasks, card.runId, message],

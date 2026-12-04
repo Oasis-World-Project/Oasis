@@ -1,5 +1,5 @@
 // 私聊里的一轮：AI 说的话和步骤、待办、问卷卡和任务单卡（AI 回复里的代码块）、任务卡、插话、
-// 要改的成果、开新话题、删私聊。
+// 要改的成果。
 import type { MessageBody, TurnState } from '@oasis/contracts/conversation';
 import { createMemoryHistory } from '@tanstack/react-router';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -331,18 +331,18 @@ describe('聊天里的任务', () => {
     const row = await screen.findByRole('button', { name: 'Claude：民宿首页' });
     expect(row.textContent).toContain('交了 2 个文件');
     expect(row.textContent).toContain('$0.1200');
-    // 交的文件点开在工作台预览（和 AI 的私聊也有工作台）
-    fireEvent.click(screen.getByRole('button', { name: '在工作台打开 index.html' }));
-    const preview = await screen.findByRole('article', { name: '预览 index.html' });
-    expect(
-      within(preview).getByRole('link', { name: '下载 index.html' }).getAttribute('href'),
-    ).toBe(`/api/canvas/v1/artifacts/${PAGE}/content?download=1`);
+    // 私聊没有工作台：交的文件点开弹出预览，能下载、能去画布
+    expect(screen.queryByRole('region', { name: /工作台/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '预览 index.html' }));
+    const preview = await screen.findByRole('dialog', { name: '预览 index.html' });
+    expect(within(preview).getByRole('link', { name: /下载/ }).getAttribute('href')).toBe(
+      `/api/canvas/v1/artifacts/${PAGE}/content?download=1`,
+    );
     expect(within(preview).getByRole('link', { name: '在画布里打开' }).getAttribute('href')).toBe(
       `/canvas/artifacts/${PAGE}`,
     );
-    expect(within(preview).queryByRole('button', { name: '发到群里' })).toBeNull();
-    const bench = screen.getByRole('region', { name: '工作台' });
-    expect(within(bench).queryByRole('tab', { name: '文件' })).toBeNull();
+    fireEvent.click(within(preview).getByRole('button', { name: '关闭预览' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
     // 点开这条任务：用时、成果；做完了不能停下
     fireEvent.click(row);
     const dialog = screen.getByRole('dialog', { name: '民宿首页' });
@@ -438,52 +438,5 @@ describe('用户的话', () => {
     );
     expect(api.requests).toContain(`DELETE ${PATH}/${subtitles.id}`);
     await waitFor(() => expect(screen.queryByRole('region', { name: '排着队的话' })).toBeNull());
-  });
-});
-
-describe('开新话题、删私聊', () => {
-  it('开新话题：问一句再开，聊天里出现分隔；一轮进行中不能开', async () => {
-    const divider = message('topic', {}, 'user', '开了新话题');
-    const { api, chat } = fakeChat([user('你好'), ai([say('你好！')])], {
-      extra: (method, path) => {
-        if (method !== 'POST' || path !== `/conversation/v1/conversations/${CONV}/topics`)
-          return undefined;
-        chat.messages = [...chat.messages, divider];
-        return json(201, { message: divider });
-      },
-    });
-    await openChat();
-    await screen.findByText('你好！');
-    fireEvent.click(screen.getByRole('button', { name: '开新话题' }));
-    const ask = screen.getByRole('group', { name: 'AI 会忘掉之前聊的，成果都还在' });
-    expect(ask.textContent).toContain('AI 会忘掉之前聊的');
-    fireEvent.click(within(ask).getByRole('button', { name: '开新话题' }));
-    expect(await screen.findByRole('separator')).toBeTruthy();
-    expect(api.requests).toContain(`POST /conversation/v1/conversations/${CONV}/topics`);
-  });
-
-  it('一轮进行中「开新话题」不能点', async () => {
-    fakeChat([user('做个网页'), ai([], {}, 'streaming')], { turn: TURN });
-    await openChat();
-    const button = await screen.findByRole('button', { name: '开新话题' });
-    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(true));
-  });
-
-  it('删除私聊：问一句再删，删完回到私聊列表', async () => {
-    const { api } = fakeChat([user('在吗')], {
-      extra: (method, path) =>
-        method === 'DELETE' && path === `/conversation/v1/conversations/${CONV}`
-          ? new Response(null, { status: 204 })
-          : undefined,
-    });
-    await openChat();
-    fireEvent.click(await screen.findByRole('button', { name: '删除私聊' }));
-    const ask = screen.getByRole('group', { name: '聊天、成果和 AI 的记忆都删掉，不能恢复' });
-    expect(ask.textContent).toContain('聊天、成果和 AI 的记忆都删掉');
-    fireEvent.click(within(ask).getByRole('button', { name: '删除' }));
-    await waitFor(() =>
-      expect(api.requests).toContain(`DELETE /conversation/v1/conversations/${CONV}`),
-    );
-    await waitFor(() => expect(screen.queryByRole('region', { name: '聊天' })).toBeNull());
   });
 });

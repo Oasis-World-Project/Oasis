@@ -1,5 +1,5 @@
 // 左侧收起式侧栏，结构照原型 v6：字标 → 拉群/搜索 → 四个主入口 → 群聊 → 私聊 → 底部「我」。
-// 不显示未读数字或红点（PRD G-02）。
+// 群聊、私聊下面的列表能收起，多了在自己那一段里滚（SidebarChats.tsx）。不显示未读数字或红点（PRD G-02）。
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import {
@@ -15,17 +15,10 @@ import {
   Search,
   type LucideIcon,
 } from 'lucide-react';
-import {
-  avatarUrl,
-  dmsQuery,
-  friendsQuery,
-  groupsQuery,
-  meQuery,
-  walletQuery,
-} from '../api/queries.ts';
-import { aiName, useModelMap } from '../api/use-model-map.ts';
-import { AiAvatar, PersonAvatar } from '../ui/Avatar.tsx';
+import { avatarUrl, meQuery, walletQuery } from '../api/queries.ts';
+import { PersonAvatar } from '../ui/Avatar.tsx';
 import { formatUsd, usedPercent } from '../ui/format.ts';
+import { ChatSection, ITEM_BASE } from './SidebarChats.tsx';
 import { useSidebarState } from './use-sidebar-state.ts';
 
 interface NavEntry {
@@ -43,10 +36,6 @@ const MAIN_ENTRIES: NavEntry[] = [
 
 const GROUPS_ENTRY: NavEntry = { to: '/groups', label: '群聊', icon: MessagesSquare };
 const DMS_ENTRY: NavEntry = { to: '/dms', label: '私聊', icon: MessageCircle };
-const SIDEBAR_CONVERSATION_LIMIT = 8;
-
-const ITEM_BASE =
-  'flex h-[42px] items-center rounded-item text-ink no-underline transition-colors hover:bg-glass-strong aria-[current=page]:bg-glass-active aria-[current=page]:font-medium aria-[current=page]:shadow-raised';
 
 const ROUND_BUTTON =
   'flex size-[42px] shrink-0 items-center justify-center rounded-full border-0 bg-glass-strong text-ink shadow-edge-strong disabled:cursor-not-allowed disabled:opacity-55';
@@ -68,7 +57,7 @@ function NavLink({ entry, open }: { entry: NavEntry; open: boolean }) {
 }
 
 export function Sidebar() {
-  const { open, toggle } = useSidebarState();
+  const { open, toggle, folded, fold } = useSidebarState();
   const ToggleIcon = open ? PanelLeftClose : PanelLeftOpen;
 
   return (
@@ -129,95 +118,26 @@ export function Sidebar() {
 
       {!open && <span aria-hidden="true" className="my-2 h-px w-7 bg-hairline" />}
 
-      <div
-        className={
-          open
-            ? 'mt-4 flex min-h-0 flex-col gap-0.5 overflow-y-auto'
-            : 'flex min-h-0 flex-col items-center gap-1 overflow-y-auto'
-        }
-      >
-        <NavLink entry={GROUPS_ENTRY} open={open} />
-        <ChatList open={open} kind="group" />
-        <NavLink entry={DMS_ENTRY} open={open} />
-        <ChatList open={open} kind="dm" />
+      {/* 两段各自能收起；多了各在自己那一段里滚，两段一起也不会把「我」挤出侧栏 */}
+      <div className={`flex min-h-0 flex-1 flex-col pb-3 ${open ? 'mt-4 gap-0.5' : 'gap-1'}`}>
+        <ChatSection
+          section="group"
+          open={open}
+          folded={folded.includes('group')}
+          onFold={() => fold('group')}
+          header={<NavLink entry={GROUPS_ENTRY} open={open} />}
+        />
+        <ChatSection
+          section="dm"
+          open={open}
+          folded={folded.includes('dm')}
+          onFold={() => fold('dm')}
+          header={<NavLink entry={DMS_ENTRY} open={open} />}
+        />
       </div>
-
-      <span className="min-h-3 flex-1" />
 
       <MeCard open={open} />
     </nav>
-  );
-}
-
-function ChatList({ open, kind }: { open: boolean; kind: 'dm' | 'group' }) {
-  const dms = useQuery({ ...dmsQuery, enabled: kind === 'dm' });
-  const groups = useQuery({ ...groupsQuery, enabled: kind === 'group' });
-  const friends = useQuery({ ...friendsQuery, enabled: kind === 'dm' });
-  // 私聊：和 AI 的在前，和好友的（聊过的）在后
-  const chats = (friends.data?.friends ?? []).flatMap((friend) =>
-    friend.chatId
-      ? [
-          {
-            id: friend.chatId,
-            title: friend.profile.name,
-            avatar: avatarUrl(friend.profile.id, friend.profile.avatarVersion),
-            friend: true,
-          },
-        ]
-      : [],
-  );
-  const entries: {
-    id: string;
-    title: string;
-    modelKey?: string | null;
-    light?: string;
-    avatar?: string | undefined;
-    friend?: boolean;
-  }[] = kind === 'dm' ? [...(dms.data ?? []), ...chats] : (groups.data ?? []);
-  const models = useModelMap();
-  if (entries.length === 0) {
-    return open ? (
-      <span className="px-3 pb-2 pl-[43px] text-xs text-ink-muted">
-        {kind === 'dm' ? '还没有私聊' : '还没有群'}
-      </span>
-    ) : null;
-  }
-  return (
-    <>
-      {entries.slice(0, SIDEBAR_CONVERSATION_LIMIT).map((dm) => {
-        const model = dm.modelKey ? models.get(dm.modelKey) : undefined;
-        const name = dm.friend ? dm.title : aiName(models, dm);
-        return (
-          <Link
-            key={dm.id}
-            {...(dm.friend
-              ? { to: '/chats/$chatId' as const, params: { chatId: dm.id } }
-              : kind === 'dm'
-                ? { to: '/dms/$conversationId' as const, params: { conversationId: dm.id } }
-                : { to: '/groups/$groupId' as const, params: { groupId: dm.id } })}
-            aria-label={open ? undefined : name}
-            title={open ? undefined : name}
-            className={
-              open ? `${ITEM_BASE} gap-2.5 px-2.5` : `${ITEM_BASE} w-[44px] justify-center`
-            }
-          >
-            {model ? (
-              <AiAvatar mono={model.mono} glow={model.glow} size={26} />
-            ) : kind === 'group' ? (
-              // 群：一个发着这个群的光的圆点
-              <span
-                aria-hidden="true"
-                data-light={dm.light}
-                className={`light-dot shrink-0 rounded-full ${open ? 'mx-[7px] size-3' : 'size-4'}`}
-              />
-            ) : (
-              <PersonAvatar label={name} size={26} src={dm.avatar} />
-            )}
-            {open && <span className="min-w-0 flex-1 truncate">{name}</span>}
-          </Link>
-        );
-      })}
-    </>
   );
 }
 

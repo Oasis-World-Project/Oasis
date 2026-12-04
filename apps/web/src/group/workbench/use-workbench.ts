@@ -1,5 +1,6 @@
 // 工作台的状态：收起 / 展开 / 拉宽，在看哪个页签，预览里打开了哪些文件，展开了哪个任务；
 // 群文件和任务从服务端读（群文件变了、有任务开始或结束时重新读）。
+// 工作台只有群有。和 AI 的私聊用的是同一份状态里的任务和文件：点任务弹出它的窗，点文件弹出预览。
 import type { GroupFile, GroupMessage, GroupSnapshot } from '@oasis/contracts/group';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useMemo, useState } from 'react';
@@ -37,7 +38,7 @@ export interface Workbench {
   tasks: RoomTask[];
   /** 预览里打开着的文件（路径，还在群文件里的） */
   opened: string[];
-  /** 正在看的那个 */
+  /** 正在看的那个（和 AI 的私聊里：弹出预览的那个） */
   current: GroupFile | undefined;
   openFile: (path: string) => void;
   closeFile: (path: string) => void;
@@ -50,7 +51,7 @@ export interface Workbench {
 const EMPTY: never[] = [];
 
 /**
- * 和 AI 的私聊没有群文件：能在工作台里看的是任务交的成果，按任务卡拼成和群文件一样的形状
+ * 和 AI 的私聊没有群文件：能点开看的是任务交的成果，按任务卡拼成和群文件一样的形状
  * （同一个路径后交的算数，新的在前）。
  */
 function deliveredFiles(messages: GroupMessage[]): GroupFile[] {
@@ -76,7 +77,7 @@ function deliveredFiles(messages: GroupMessage[]): GroupFile[] {
   return [...files.values()].reverse();
 }
 
-/** task：进来就展开这个任务的过程（工作台收着也先展开，不改记住的收放） */
+/** task：进来就弹出这个任务的窗（群里工作台收着也先展开，不改记住的收放） */
 export function useWorkbench(group: GroupSnapshot | null, task?: string): Workbench {
   const [mode, setModeState] = useState<BenchMode>(() =>
     task && storedMode() === 'collapsed' ? 'open' : storedMode(),
@@ -103,15 +104,19 @@ export function useWorkbench(group: GroupSnapshot | null, task?: string): Workbe
     setModeState(next);
     storeMode(next);
   }, []);
-  /** 去看某个页签；工作台收着的话先展开 */
-  const show = useCallback((next: BenchTab) => {
-    setTab(next);
-    setModeState((current) => {
-      if (current !== 'collapsed') return current;
-      storeMode('open');
-      return 'open';
-    });
-  }, []);
+  /** 去看某个页签；工作台收着的话先展开（没有工作台的私聊里什么都不做） */
+  const show = useCallback(
+    (next: BenchTab) => {
+      if (!enabled) return;
+      setTab(next);
+      setModeState((current) => {
+        if (current !== 'collapsed') return current;
+        storeMode('open');
+        return 'open';
+      });
+    },
+    [enabled],
+  );
   const openFile = useCallback(
     (path: string) => {
       setOpened((list) => (list.includes(path) ? list : [...list, path]));

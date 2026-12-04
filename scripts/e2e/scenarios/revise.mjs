@@ -289,12 +289,12 @@ export const stop = {
   },
 };
 
-// ---------- 7. 开新话题后改之前的成果：AI 不记得之前的事（新会话），要改的成果连同用到的文件
-// 拷进工作目录，改好的在新话题里另登记一份，原来那份不动 ----------
-export const topic = {
-  says: { 1: NOTE, 2: { steps: [fromCopy('结尾：新话题里改的')], reply: '加好结尾了。' } },
+// ---------- 7. 清空私聊后改之前的成果：聊天记录和 AI 的记忆都清掉、成果留在画布；AI 不记得之前的事
+// （新会话），要改的成果连同用到的文件拷进工作目录，改好的另登记一份，原来那份不动 ----------
+export const clear = {
+  says: { 1: NOTE, 2: { steps: [fromCopy('结尾：清空后改的')], reply: '加好结尾了。' } },
   async run(t) {
-    const id = await start(t, 'topic', '写一份笔记');
+    const id = await start(t, 'clear', '写一份笔记');
     await t.user.waitTurn(id, '第一版');
     const note = (await t.user.waitArtifacts(id, ['笔记.md'])).find((a) => a.path === '笔记.md');
     if (!note) {
@@ -302,27 +302,27 @@ export const topic = {
       return;
     }
     const old = runsOf(id)[0]?.session_id;
-    await t.user.newTopic(id);
-    // AI 不记得之前的事：之前话题的运行记录和工作目录真删除（成果还在画布里）
-    t.check(old && !workspaceExists(old), '开新话题后之前话题的工作目录应删掉');
-    await t.user.say(id, `给这份笔记加一句结尾 ${marker('topic', 2)}`, { artifacts: [note.id] });
-    const messages = await t.user.waitTurn(id, '新话题里改好');
+    const cleared = await t.user.clear(id);
+    // 聊天记录、AI 的运行记录和工作目录真删除（成果还在画布里）
     t.check(
-      messages.some((m) => m.kind === 'topic'),
-      '对话里应有开新话题的分隔',
+      cleared.messages.length === 0 && (await t.user.messages(id)).messages.length === 0,
+      '清空后聊天记录应是空的',
     );
+    t.check(old && !workspaceExists(old), '清空后之前的工作目录应删掉');
+    await t.user.say(id, `给这份笔记加一句结尾 ${marker('clear', 2)}`, { artifacts: [note.id] });
+    await t.user.waitTurn(id, '清空后改好');
     const runs = runsOf(id);
     t.check(
       runs.length === 1 &&
         runs[0].status === 'succeeded' &&
         !runs[0].continue_from &&
         runs[0].session_id !== old,
-      `开新话题后只剩新话题这一轮、是新会话：${JSON.stringify(runs)}`,
+      `清空后只剩新的这一轮、是新会话：${JSON.stringify(runs)}`,
     );
-    const calls = t.provider.of('topic', 2);
+    const calls = t.provider.of('clear', 2);
     t.check(
       calls.some((c) => c.action === 'bash:0') && calls.every((c) => c.says === 1),
-      `新话题里 AI 不记得之前的事，从拷进来的那份改：${calls.map((c) => `${c.action}/${c.says}`).join(' ')}`,
+      `清空后 AI 不记得之前的事，从拷进来的那份改：${calls.map((c) => `${c.action}/${c.says}`).join(' ')}`,
     );
     const notes = (await t.user.artifacts(id)).filter((a) => a.path === '笔记.md');
     const texts = await Promise.all(
@@ -330,7 +330,7 @@ export const topic = {
     );
     t.check(
       notes.length === 2 &&
-        texts.some((x) => x.includes('第一版') && x.includes('结尾：新话题里改的')) &&
+        texts.some((x) => x.includes('第一版') && x.includes('结尾：清空后改的')) &&
         texts.some((x) => !x.includes('结尾')),
       `改好的另登记一份、原来那份不动：${texts.join(' | ')}`,
     );

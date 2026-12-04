@@ -4,9 +4,9 @@ import type { GroupSnapshot } from '@oasis/contracts/group';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Database, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { ApiError } from '../api/client.ts';
 import { depositToVault, vaultQuery, walletQuery } from '../api/queries.ts';
+import { Dialog } from '../ui/Dialog.tsx';
 import { formatUsd } from '../ui/format.ts';
 import { MemberAvatar } from './Members.tsx';
 import { runsOf } from './people.ts';
@@ -128,125 +128,113 @@ export function VaultDialog({ onClose }: { onClose: () => void }) {
     })),
   ];
   const balance = vault ? formatUsd(vault.availableMicro) : '…';
-  // 放到页面最外层：聊天窗是毛玻璃，fixed 的东西在它里面会被框住
-  return createPortal(
-    <div
-      className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-veil px-4 py-9 backdrop-blur-[14px]"
-      onPointerDown={(event) => event.target === event.currentTarget && onClose()}
-    >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-label="金库"
-        className="box-border flex w-[720px] max-w-full flex-col gap-5 rounded-dialog bg-glass-active p-[26px] shadow-dialog"
-      >
-        <header className="flex items-start gap-3.5">
-          <div className="min-w-0 flex-1">
-            <h2 className="m-0 text-[30px] font-light leading-[1.2]">金库</h2>
-            <p className="m-0 mt-1.5 text-[13px] text-ink-muted">
-              群里的 AI
-              花的钱都从这里出，包括云端沙箱。存进来就是群的；解散时剩下的按各人存入的比例退回。
-            </p>
-          </div>
-          <button
-            type="button"
-            aria-label="关闭"
-            onClick={onClose}
-            className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-glass-strong text-ink shadow-edge-strong"
-          >
-            <X size={18} aria-hidden="true" />
-          </button>
-        </header>
-
-        <div className="flex flex-wrap items-stretch gap-3.5">
-          <div className={`${CARD} flex-[1_1_220px] gap-1.5`}>
-            <span className="text-[12.5px] text-ink-muted">现在有</span>
-            <span className="font-display text-[40px] leading-none tracking-[-0.03em]">
-              {balance}
-            </span>
-            <span className="text-[12.5px] text-ink-muted">
-              {!vault
-                ? '正在读…'
-                : vault.depositedMicro
-                  ? `一共存入 ${formatUsd(vault.depositedMicro)}，花了 ${formatUsd(vault.spentMicro)}`
-                  : '还没有人存入'}
-            </span>
-          </div>
-          <form
-            className={`${CARD} m-0 flex-[1_1_280px] gap-2.5`}
-            onSubmit={(event) => {
-              event.preventDefault();
-              void deposit();
-            }}
-          >
-            <span className="text-[12.5px] text-ink-muted">
-              从我的钱包存入（钱包里有 {wallet ? formatUsd(wallet.availableMicro) : '…'}）
-            </span>
-            <div role="radiogroup" aria-label="存多少" className="flex flex-wrap gap-1.5">
-              {AMOUNTS.map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="radio"
-                  aria-checked={amount === value}
-                  onClick={() => setAmount(value)}
-                  className={`h-11 min-w-16 cursor-pointer rounded-full border-0 px-3.5 font-display text-sm text-ink ${
-                    amount === value
-                      ? 'bg-on-solid font-medium shadow-[0_0_0_1.5px_var(--oasis-ink)]'
-                      : 'bg-well'
-                  }`}
-                >
-                  ${value}
-                </button>
-              ))}
-            </div>
-            <button
-              type="submit"
-              disabled={saving || !wallet || wallet.availableMicro < amount * 1_000_000}
-              className="h-11 cursor-pointer rounded-full border-0 bg-solid text-sm font-medium text-on-solid disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              存入 ${amount}
-            </button>
-            {wallet && wallet.availableMicro < amount * 1_000_000 && (
-              <span className="text-[12.5px] text-ink-muted">钱包里不够存这么多。</span>
-            )}
-            {error && (
-              <span role="alert" className="text-[12.5px] text-accent">
-                {error}
-              </span>
-            )}
-          </form>
+  return (
+    <Dialog label="金库" onClose={onClose} className="w-[720px] gap-5 bg-glass-active p-[26px]">
+      <header className="flex items-start gap-3.5">
+        <div className="min-w-0 flex-1">
+          <h2 className="m-0 text-[30px] font-light leading-[1.2]">金库</h2>
+          <p className="m-0 mt-1.5 text-[13px] text-ink-muted">
+            群里的 AI
+            花的钱都从这里出，包括云端沙箱。存进来就是群的；解散时剩下的按各人存入的比例退回。
+          </p>
         </div>
+        <button
+          type="button"
+          aria-label="关闭"
+          onClick={onClose}
+          className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-glass-strong text-ink shadow-edge-strong"
+        >
+          <X size={18} aria-hidden="true" />
+        </button>
+      </header>
 
-        <section aria-label="每个人" className="flex flex-col gap-2">
-          <h3 className="m-0 text-sm font-medium leading-[1.3]">每个人存了多少、叫 AI 花了多少</h3>
-          <div
-            role="table"
-            aria-label="每个人的存入和花费"
-            className="flex flex-col gap-1 text-[13.5px] tabular-nums"
-          >
-            {people.map(({ member, depositedMicro, spentMicro }) => (
-              <div
-                key={member.userId}
-                role="row"
-                className="flex items-center gap-3 rounded-[18px] bg-well px-3 py-2"
+      <div className="flex flex-wrap items-stretch gap-3.5">
+        <div className={`${CARD} flex-[1_1_220px] gap-1.5`}>
+          <span className="text-[12.5px] text-ink-muted">现在有</span>
+          <span className="font-display text-[40px] leading-none tracking-[-0.03em]">
+            {balance}
+          </span>
+          <span className="text-[12.5px] text-ink-muted">
+            {!vault
+              ? '正在读…'
+              : vault.depositedMicro
+                ? `一共存入 ${formatUsd(vault.depositedMicro)}，花了 ${formatUsd(vault.spentMicro)}`
+                : '还没有人存入'}
+          </span>
+        </div>
+        <form
+          className={`${CARD} m-0 flex-[1_1_280px] gap-2.5`}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void deposit();
+          }}
+        >
+          <span className="text-[12.5px] text-ink-muted">
+            从我的钱包存入（钱包里有 {wallet ? formatUsd(wallet.availableMicro) : '…'}）
+          </span>
+          <div role="radiogroup" aria-label="存多少" className="flex flex-wrap gap-1.5">
+            {AMOUNTS.map((value) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={amount === value}
+                onClick={() => setAmount(value)}
+                className={`h-11 min-w-16 cursor-pointer rounded-full border-0 px-3.5 font-display text-sm text-ink ${
+                  amount === value
+                    ? 'bg-on-solid font-medium shadow-[0_0_0_1.5px_var(--oasis-ink)]'
+                    : 'bg-well'
+                }`}
               >
-                <MemberAvatar member={member} size={30} />
-                <span role="cell" className="min-w-0 flex-1 truncate font-medium">
-                  {member.displayName}
-                </span>
-                <span role="cell" className="w-[110px] shrink-0 text-right">
-                  存入 {formatUsd(depositedMicro)}
-                </span>
-                <span role="cell" className="w-[110px] shrink-0 text-right text-ink-muted">
-                  花了 {formatUsd(spentMicro)}
-                </span>
-              </div>
+                ${value}
+              </button>
             ))}
           </div>
-        </section>
+          <button
+            type="submit"
+            disabled={saving || !wallet || wallet.availableMicro < amount * 1_000_000}
+            className="h-11 cursor-pointer rounded-full border-0 bg-solid text-sm font-medium text-on-solid disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            存入 ${amount}
+          </button>
+          {wallet && wallet.availableMicro < amount * 1_000_000 && (
+            <span className="text-[12.5px] text-ink-muted">钱包里不够存这么多。</span>
+          )}
+          {error && (
+            <span role="alert" className="text-[12.5px] text-accent">
+              {error}
+            </span>
+          )}
+        </form>
+      </div>
+
+      <section aria-label="每个人" className="flex flex-col gap-2">
+        <h3 className="m-0 text-sm font-medium leading-[1.3]">每个人存了多少、叫 AI 花了多少</h3>
+        <div
+          role="table"
+          aria-label="每个人的存入和花费"
+          className="flex flex-col gap-1 text-[13.5px] tabular-nums"
+        >
+          {people.map(({ member, depositedMicro, spentMicro }) => (
+            <div
+              key={member.userId}
+              role="row"
+              className="flex items-center gap-3 rounded-[18px] bg-well px-3 py-2"
+            >
+              <MemberAvatar member={member} size={30} />
+              <span role="cell" className="min-w-0 flex-1 truncate font-medium">
+                {member.displayName}
+              </span>
+              <span role="cell" className="w-[110px] shrink-0 text-right">
+                存入 {formatUsd(depositedMicro)}
+              </span>
+              <span role="cell" className="w-[110px] shrink-0 text-right text-ink-muted">
+                花了 {formatUsd(spentMicro)}
+              </span>
+            </div>
+          ))}
+        </div>
       </section>
-    </div>,
-    document.body,
+    </Dialog>
   );
 }

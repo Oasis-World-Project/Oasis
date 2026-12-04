@@ -240,8 +240,14 @@ describe('画布', () => {
     expect(within(panel).getByRole('link', { name: '回到群' }).getAttribute('href')).toBe(
       `/groups/${GROUP}`,
     );
+    // 删除先弹确认弹窗，点了里面的「删除」才删
     fireEvent.click(within(panel).getByRole('button', { name: '删除' }));
-    fireEvent.click(within(panel).getByRole('button', { name: '删掉' }));
+    expect(api.requests.some((request) => request.startsWith('DELETE'))).toBe(false);
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: '删除这个任务？' })).getByRole('button', {
+        name: '删除',
+      }),
+    );
     await screen.findByRole('heading', { name: '画布' });
     expect(api.requests).toContain(`DELETE /conversation/v1/tasks/${GROUP_RUN}`);
   });
@@ -259,9 +265,8 @@ describe('画布', () => {
     expect(within(panel).getByRole('link', { name: '打包下载' })).toBeTruthy();
     await waitFor(() => expect(within(panel).queryByRole('link', { name: '看过程' })).toBeNull());
     expect(within(panel).queryByRole('link', { name: /回到/ })).toBeNull();
-    // 留下的成果能删：点「删除」再点「删掉」
     fireEvent.click(within(panel).getByRole('button', { name: '删除' }));
-    expect(within(panel).getByText('删掉这些成果？')).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: '删除这些成果？' })).toBeTruthy();
 
     cleanup();
     await open(`/canvas/artifacts/${left.id}`);
@@ -322,6 +327,7 @@ describe('画布', () => {
   it('做它的 AI 正在做一轮：「看过程」写着它正在做；进了「编辑」也不能让它改', async () => {
     installFakeApi({
       signedIn: true,
+      tasks: TASKS,
       dms: [
         {
           ...DMS[0]!,

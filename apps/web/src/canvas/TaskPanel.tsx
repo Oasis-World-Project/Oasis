@@ -3,7 +3,7 @@
 // 改了项目文件的，下面列着改了哪些。
 // 群里的任务（只有群主的画布里有）写着来自哪个群：看过程去群的工作台，回到群。不在做的任务都可以删掉
 // （私聊里的、群里的、群解散后留下的成果）。
-// 群解散了留下的成果：只能看、打包下载。
+// 群解散了留下的成果：只能看、打包下载。那段聊天清空过、任务卡不在了的成果：没有过程可看，别的照旧。
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Activity, Download, MessageCircle } from 'lucide-react';
@@ -119,7 +119,8 @@ export function TaskPanel({ group, maker, now }: { group: TaskGroup; maker?: Mak
           )}
         </div>
         <span className="flex flex-wrap items-center gap-1.5">
-          {gone ? null : from ? (
+          {/* 任务卡不在了（那段聊天清空过）：成果留着，没有过程可看 */}
+          {gone || !task ? null : from ? (
             <Link
               to="/groups/$groupId"
               params={{ groupId: from.id }}
@@ -162,8 +163,10 @@ export function TaskPanel({ group, maker, now }: { group: TaskGroup; maker?: Mak
           {!running && (
             <ConfirmButton
               label="删除"
-              question={gone || !task ? '删掉这些成果？' : '连它交的文件一起删？聊天记录留着'}
-              confirmLabel="删掉"
+              {...(gone || !task
+                ? { title: '删除这些成果？' }
+                : { title: '删除这个任务？', body: '它交的文件会一起删掉，聊天记录留着。' })}
+              confirmLabel="删除"
               disabled={remove.isPending}
               onConfirm={() => remove.mutate()}
             />

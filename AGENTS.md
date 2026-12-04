@@ -56,6 +56,7 @@
     - 颜色、阴影、圆角、字体一律来自 `@oasis/design-tokens`（CSS 变量 + Tailwind 主题），`apps/web/src` 里不写裸色值（`#xxx`、`rgb()` 等）；缺少的令牌先加进 `packages/design-tokens`。`pnpm check:engineering` 的 tokens 检查和 pre-commit 钩子会拦截。
     - 应用主体是「珍珠雾面」，广场和游戏是「午夜蓝 + 金线」（`data-theme="plaza"`），官网页是「清晨湖水」（`data-theme="site"`），群主题光用 `data-light="coral|mint|sky|honey"`。
     - 侧栏 7 个入口就是全部一级页面；群聊、私聊不显示未读数字或红点（PRD G-02）。
+    - **确认一律弹窗（用户 2026-12-04）**：删除、移出、清空这类要再问一句的事，用 `chat/parts.tsx` 的 `ConfirmDialog`（带按钮的 `ConfirmButton`）弹出确认弹窗，不在原地换成一行说明加「确定」「取消」。所有弹窗都建在 `ui/Dialog.tsx` 这一个外壳上，不另写遮罩。对一段聊天的重命名、清空、删除（解散、退出）在侧栏列表每一行的「⋯」里，不放在聊天页头。
     - 外壳（`layout/AppShell.tsx`）固定一屏高、整页不滚：页面不按窗口高度给自己定高（`100vh`、`h-screen`），不用 `sr-only`（给读屏的说明写 `aria-label`）；占满一屏的页面在路由上标 `fixedHeight`，其余的在外壳右侧那一块里滚。`pnpm check:engineering` 的 layout 检查和 pre-commit 钩子会拦截。
     - 前端只通过 gateway 的 `/api/*` 访问后端；开发时由 Vite 转发。
     - 新依赖在第一次真正用到时才装（TanStack Query、Zustand、Radix 等），不预装。
@@ -68,7 +69,7 @@
     - 跨服务的事件一律走 outbox（`startOutboxRelay`）+ 持久消费者（`startEventConsumer`）。消费者必须幂等，事件类型写在 `packages/contracts/src/events.ts`。
     - 密钥（`*_PASSWORD`、`*_SECRET_KEY`、`*_ACCESS_KEY`、`*_PEPPER`、`OPENROUTER_API_KEY`）只放在本地 `.env`，不进 git，不写进日志，也不要贴到聊天里。
 14. **用户删除即真删除**（用户 2026-11-05 确定）：
-    - 用户在产品里删除的任何东西（私聊、群聊、成果、附件，开新话题时之前话题的会话和工作目录，以及以后新增的任何可删除对象），数据库记录、对象存储里的文件、缓存、运行存档、派生数据（截图、预览、中间文件、聊天里的引用卡片）必须一起真删除。不做软删除、回收站、「已删除」标记或可恢复机制。用户自己下载到电脑上的文件不管。
+    - 用户在产品里删除的任何东西（私聊、群聊、成果、附件，清空一段聊天时它的消息和 AI 的记忆，换地方干活开新话题时之前话题的会话和工作目录，以及以后新增的任何可删除对象），数据库记录、对象存储里的文件、缓存、运行存档、派生数据（截图、预览、中间文件、聊天里的引用卡片）必须一起真删除。不做软删除、回收站、「已删除」标记或可恢复机制。用户自己下载到电脑上的文件不管。
     - 跨服务的数据靠删除事件（outbox + 持久消费者）或删除接口清掉；清理失败要能重试，不能留下孤儿数据。
     - 上传了但从没被用上的文件要有清扫（canvas `uploads.claimed_at`，24 小时）；发件箱已投递的行保留 1 天，NATS stream 保留 7 天，到期自动删除。
     - 唯一例外：billing 账本和 model-gateway 的调用/费用记录（只有金额、模型、ID，没有用户内容），它们是钱的凭证。

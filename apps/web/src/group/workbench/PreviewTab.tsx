@@ -88,15 +88,13 @@ export function PreviewTab({ bench }: { bench: Workbench }) {
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-            {group.kind === 'group' && (
-              <button
-                type="button"
-                onClick={() => room.bench.quote(file.path)}
-                className="h-9 cursor-pointer rounded-full border-0 bg-solid px-3.5 text-[12.5px] font-medium text-on-solid"
-              >
-                发到群里
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => room.bench.quote(file.path)}
+              className="h-9 cursor-pointer rounded-full border-0 bg-solid px-3.5 text-[12.5px] font-medium text-on-solid"
+            >
+              发到群里
+            </button>
             {file.artifactId && (
               <Link
                 to="/canvas/artifacts/$artifactId"
@@ -114,11 +112,11 @@ export function PreviewTab({ bench }: { bench: Workbench }) {
             >
               <Download size={15} aria-hidden="true" />
             </a>
-            {group.kind === 'group' && canDelete && (
+            {canDelete && (
               <ConfirmButton
                 label="删除"
-                question="从群文件里删掉？"
-                confirmLabel="删掉"
+                title={`删除 ${file.name}？`}
+                confirmLabel="删除"
                 disabled={busy}
                 onConfirm={() => void act(() => deleteGroupFile(group.id, file.id))}
               />

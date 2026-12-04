@@ -13,6 +13,7 @@ import { createFriendRepo } from './repo/friend-repo.ts';
 import { createGroupAssignRepo } from './repo/group-assign-repo.ts';
 import { createGroupFilesRepo } from './repo/group-files-repo.ts';
 import { createGroupRepo } from './repo/group-repo.ts';
+import { createRoomEditRepo } from './repo/room-edit-repo.ts';
 import { createGroupSeats } from './repo/group-seats.ts';
 import { createGroupTalk } from './repo/group-talk.ts';
 import { createLeases } from './repo/leases.ts';
@@ -28,6 +29,7 @@ import { createGroupSpeak } from './service/group-speak.ts';
 import { createGroupTurns } from './service/group-turns.ts';
 import { createProfiles } from './service/profiles.ts';
 import { createPurge } from './service/purge.ts';
+import { createRoomEdit } from './service/room-edit.ts';
 import { createRoomWake } from './service/room-wake.ts';
 import { createTaskRemove } from './service/task-remove.ts';
 import { createTurns } from './service/turns.ts';
@@ -151,6 +153,13 @@ await startService({
         store: repo,
         confirmations: createConfirmations({ repo, modelGateway }),
         logger,
+      }),
+      createRoomEdit({
+        repo: createRoomEditRepo(resources.postgres.pool),
+        store: repo,
+        purge,
+        files,
+        changed: rooms.wake,
       }),
       config.GROUP_STREAMS_PER_USER,
       watching,

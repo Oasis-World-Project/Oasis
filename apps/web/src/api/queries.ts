@@ -13,7 +13,6 @@ import { ArtifactBody, ArtifactList, type Annotation } from '@oasis/contracts/ca
 import {
   ConversationBody,
   ConversationList,
-  MessageBody,
   RemovedMessages,
   SendResult,
   type Mention,
@@ -30,7 +29,6 @@ import {
 import { Confirmation, type ConfirmDecision } from '@oasis/contracts/model-gateway';
 import { FriendChat, FriendRequestResult, FriendsBody } from '@oasis/contracts/social';
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
-import { z } from 'zod';
 import { api, ApiError, apiVoid } from './client.ts';
 
 export const meQuery = queryOptions({
@@ -165,6 +163,15 @@ export const depositToVault = (id: string, amountMicro: number) =>
 export const deleteGroup = (id: string) =>
   apiVoid(`/conversation/v1/groups/${id}`, { method: 'DELETE' });
 /**
+ * 清空（群、好友的私聊、和 AI 的私聊同一个接口）：聊天记录、AI 的记忆和工作目录真删除，成果留在画布；
+ * 群只有群主能清
+ */
+export const clearRoom = (id: string) =>
+  api(`${groupPath(id)}/clear`, GroupSnapshot, { method: 'POST', body: {} });
+/** 重命名：群主改群名；和 AI 的私聊是给这段私聊起个标题（空的就是不要标题，显示 AI 的名字） */
+export const renameRoom = (id: string, title: string) =>
+  api(`${groupPath(id)}/title`, GroupSnapshot, { method: 'PUT', body: { title } });
+/**
  * 发一句话；files：随这句发的文件（已经传到 canvas 的 id）、引用的群文件（路径）、是不是「云端派送」、
  * 要 AI 改的成果（画布里的 ID，任务卡上的「编辑」）
  */
@@ -279,13 +286,6 @@ export const prepareWorkplace = (kind: 'dm' | 'group', id: string) =>
 
 export const stopTurn = (conversationId: string) =>
   apiVoid(`${conversationPath(conversationId)}/stop`, { method: 'POST', body: {} });
-
-/** 开新话题：AI 从这里起不记得之前的事，返回分隔消息 */
-export const newTopic = (conversationId: string) =>
-  api(`${conversationPath(conversationId)}/topics`, z.object({ message: MessageBody }), {
-    method: 'POST',
-    body: {},
-  });
 
 /** 改在哪干活和权限（下一轮起生效）；换了地方从新话题开始，返回分隔消息 */
 export const saveSetup = (conversationId: string, body: SetupBody) =>

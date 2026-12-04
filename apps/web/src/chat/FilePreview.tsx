@@ -1,6 +1,8 @@
 // 预览窗和画布共享格式预览；网页在隔离框里真正运行（可切回清洗后的无脚本内容）。
+import { Link } from '@tanstack/react-router';
 import { Download, X } from 'lucide-react';
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { Dialog } from '../ui/Dialog.tsx';
 import { formatBytes } from '../ui/format.ts';
 import { baseName, previewKindOf } from './files.ts';
 import type { PreviewFile } from './files.ts';
@@ -182,54 +184,60 @@ export function PreviewBody({ file }: { file: PreviewFile }) {
   }
 }
 
-export function FilePreview({ file, onClose }: { file: PreviewFile; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const el = dialog.current;
-    if (el && !el.open) el.showModal?.();
-  }, []);
+export function FilePreview({
+  file,
+  artifactId,
+  onClose,
+}: {
+  file: PreviewFile;
+  /** 这是画布里的一份成果：多一个「在画布里打开」 */
+  artifactId?: string | undefined;
+  onClose: () => void;
+}) {
   const name = baseName(file.path);
   return (
-    <dialog
-      ref={dialog}
-      aria-label={`预览 ${name}`}
+    <Dialog
+      label={`预览 ${name}`}
+      place="center"
       onClose={onClose}
-      onCancel={onClose}
-      onClick={(event) => {
-        // 点到窗外（落在 dialog 自己身上）就关掉
-        if (event.target === event.currentTarget) onClose();
-      }}
-      className="m-auto h-[min(86vh,900px)] w-[min(92vw,1100px)] max-w-none overflow-hidden rounded-panel border-0 bg-transparent p-0 text-ink backdrop:bg-scrim backdrop:backdrop-blur-sm"
+      className="h-[min(86vh,900px)] w-[1100px] overflow-hidden bg-glass-active backdrop-blur-2xl"
     >
-      <div className="flex size-full flex-col rounded-panel bg-glass-active shadow-panel backdrop-blur-2xl">
-        <header className="flex items-center gap-3 border-b border-hairline px-6 py-3.5">
-          <div className="flex min-w-0 flex-1 flex-col">
-            <h2 className="m-0 truncate text-[15px] font-medium">{name}</h2>
-            {file.size !== undefined && (
-              <span className="text-xs text-ink-muted">{formatBytes(file.size)}</span>
-            )}
-          </div>
-          <a
-            href={file.downloadUrl}
-            download={name}
-            className="flex h-10 items-center gap-1.5 rounded-full bg-solid px-4 text-[13px] font-medium text-on-solid no-underline"
-          >
-            <Download size={15} aria-hidden="true" />
-            下载
-          </a>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="关闭预览"
-            className="flex size-10 items-center justify-center rounded-full border-0 bg-glass-active text-ink"
-          >
-            <X size={17} aria-hidden="true" />
-          </button>
-        </header>
-        <div className="min-h-0 flex-1 overflow-auto">
-          <PreviewBody file={file} />
+      <header className="flex items-center gap-3 border-b border-hairline px-6 py-3.5">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <h2 className="m-0 truncate text-[15px] font-medium">{name}</h2>
+          {file.size !== undefined && (
+            <span className="text-xs text-ink-muted">{formatBytes(file.size)}</span>
+          )}
         </div>
+        {artifactId && (
+          <Link
+            to="/canvas/artifacts/$artifactId"
+            params={{ artifactId }}
+            className="flex h-10 items-center rounded-full bg-glass-active px-4 text-[13px] text-ink no-underline shadow-edge-strong"
+          >
+            在画布里打开
+          </Link>
+        )}
+        <a
+          href={file.downloadUrl}
+          download={name}
+          className="flex h-10 items-center gap-1.5 rounded-full bg-solid px-4 text-[13px] font-medium text-on-solid no-underline"
+        >
+          <Download size={15} aria-hidden="true" />
+          下载
+        </a>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="关闭预览"
+          className="flex size-10 items-center justify-center rounded-full border-0 bg-glass-active text-ink"
+        >
+          <X size={17} aria-hidden="true" />
+        </button>
+      </header>
+      <div className="min-h-0 flex-1 overflow-auto">
+        <PreviewBody file={file} />
       </div>
-    </dialog>
+    </Dialog>
   );
 }

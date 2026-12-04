@@ -135,7 +135,8 @@ export function FriendsPanel() {
               </CardButton>
               <ConfirmButton
                 label="删除"
-                question="删除这位好友？你们的聊天记录会一起删掉。"
+                title={`删除好友 ${friend.profile.name}？`}
+                body="你们的聊天记录会一起删掉。"
                 confirmLabel="删除"
                 disabled={busy}
                 onConfirm={() => void run(() => removeFriend(friend.profile.id))}

@@ -16,3 +16,11 @@ export function aiName(
 ): string {
   return (dm.modelKey ? models.get(dm.modelKey)?.profile.name : undefined) ?? dm.title;
 }
+
+/** 列表和页头上这段私聊叫什么：用户给它起了标题就用标题，不然是这个 AI 的名字 */
+export function dmTitle(
+  models: Map<string, ModelEntry>,
+  dm: { title: string; customTitle?: string | undefined; modelKey?: string | null | undefined },
+): string {
+  return dm.customTitle ?? aiName(models, dm);
+}

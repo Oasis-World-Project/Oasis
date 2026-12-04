@@ -1,5 +1,6 @@
 // 很长的话（比如粘贴的大段材料、要改的地方）在聊天里只显示开头，全文在对话框里。
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { Dialog } from '../ui/Dialog.tsx';
 import { CardButton } from './parts.tsx';
 
 function MessageDialog({
@@ -11,24 +12,19 @@ function MessageDialog({
   onClose: () => void;
   children: ReactNode;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    dialog.current?.showModal?.();
-  }, []);
   return (
-    <dialog
-      ref={dialog}
-      aria-label={title}
+    <Dialog
+      label={title}
+      place="center"
       onClose={onClose}
-      onCancel={onClose}
-      className="m-auto max-h-[80vh] w-[min(90vw,640px)] max-w-none overflow-y-auto rounded-panel border-0 bg-glass-active p-6 text-ink shadow-panel backdrop:bg-scrim backdrop:backdrop-blur-sm"
+      className="max-h-[80vh] w-[640px] overflow-y-auto bg-glass-active p-6"
     >
       <header className="mb-4 flex items-center justify-between gap-4">
         <h2 className="m-0 text-base font-medium">{title}</h2>
         <CardButton onClick={onClose}>关闭</CardButton>
       </header>
-      {children}
-    </dialog>
+      <div>{children}</div>
+    </Dialog>
   );
 }
 

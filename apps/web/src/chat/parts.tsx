@@ -1,5 +1,6 @@
-// 卡片（问卷、任务单）和几处按钮共用的小东西：标题行、状态标签、按钮、点了再问一句的按钮。
+// 卡片（问卷、任务单）和几处按钮共用的小东西：标题行、状态标签、按钮、确认弹窗和点了弹出它的按钮。
 import { useState, type ReactNode } from 'react';
+import { Dialog } from '../ui/Dialog.tsx';
 
 /** 卡片顶上的小标题行：左边类别，右边状态 */
 export function CardHeading({
@@ -56,11 +57,14 @@ export function CardButton({
   tone = 'plain',
   onClick,
   disabled,
+  autoFocus,
   children,
 }: {
   tone?: ButtonTone;
   onClick: () => void;
   disabled?: boolean;
+  /** 弹窗一打开焦点就在它上面 */
+  autoFocus?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -68,6 +72,7 @@ export function CardButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
+      autoFocus={autoFocus}
       className={`inline-flex items-center gap-1.5 rounded-full border-0 text-[13.5px] disabled:cursor-not-allowed disabled:opacity-45 ${BUTTON[tone]}`}
     >
       {children}
@@ -75,51 +80,95 @@ export function CardButton({
   );
 }
 
-/** 不可撤销的操作（取消任务等）点两下：点了换成「确定」「取消」（要说明的前面加一句，放不下就换行）再做 */
+/**
+ * 确认弹窗（所有删除、移出、清空共用）：一句问话，要说后果的下面加一行；「取消」和动手的那个按钮。
+ * onConfirm 要等的（返回 Promise）等它做完才关；没做成就把原因写在弹窗里，不关
+ */
+export function ConfirmDialog({
+  title,
+  body,
+  confirmLabel,
+  onConfirm,
+  onClose,
+}: {
+  title: string;
+  body?: string | undefined;
+  confirmLabel: string;
+  onConfirm: () => unknown;
+  onClose: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const confirm = () => {
+    setBusy(true);
+    setError('');
+    Promise.resolve()
+      .then(onConfirm)
+      .then(onClose, (err: unknown) => {
+        setError(err instanceof Error ? err.message : '没做成，请重试');
+        setBusy(false);
+      });
+  };
+  return (
+    <Dialog
+      label={title}
+      place="center"
+      onClose={onClose}
+      className="glass-pop w-[400px] gap-2 p-6"
+    >
+      <h2 className="m-0 text-[17px] font-medium leading-snug">{title}</h2>
+      {body && <p className="m-0 text-[13.5px] leading-relaxed text-ink-muted">{body}</p>}
+      {error && (
+        <p role="alert" className="m-0 text-[13px] text-accent">
+          {error}
+        </p>
+      )}
+      <div className="flex justify-end gap-2 pt-3">
+        <CardButton onClick={onClose} autoFocus>
+          取消
+        </CardButton>
+        <CardButton tone="accent" onClick={confirm} disabled={busy}>
+          {confirmLabel}
+        </CardButton>
+      </div>
+    </Dialog>
+  );
+}
+
+/** 不可撤销的操作（删除、移出等）的按钮：点了弹出确认弹窗，确认了再做 */
 export function ConfirmButton({
   label,
-  question,
+  title,
+  body,
   confirmLabel,
   onConfirm,
   disabled,
   tone = 'text',
 }: {
   label: string;
-  question?: string;
+  title: string;
+  body?: string;
   confirmLabel: string;
-  onConfirm: () => void;
+  onConfirm: () => unknown;
   disabled?: boolean;
   tone?: ButtonTone;
 }) {
   const [asking, setAsking] = useState(false);
-  if (!asking) {
-    return (
+  return (
+    <>
       <CardButton tone={tone} onClick={() => setAsking(true)} disabled={disabled}>
         {label}
       </CardButton>
-    );
-  }
-  return (
-    <span
-      role="group"
-      aria-label={question ?? label}
-      className="inline-flex flex-wrap items-center gap-1.5"
-    >
-      {question && <span className="text-[13px] text-ink-muted">{question}</span>}
-      <CardButton
-        tone="accent"
-        onClick={() => {
-          setAsking(false);
-          onConfirm();
-        }}
-        disabled={disabled}
-      >
-        {confirmLabel}
-      </CardButton>
-      <CardButton tone="text" onClick={() => setAsking(false)}>
-        取消
-      </CardButton>
-    </span>
+      {asking && (
+        <ConfirmDialog
+          title={title}
+          body={body}
+          confirmLabel={confirmLabel}
+          onConfirm={onConfirm}
+          onClose={() => setAsking(false)}
+        />
+      )}
+    </>
   );
 }
 

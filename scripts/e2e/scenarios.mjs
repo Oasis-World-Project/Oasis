@@ -5,7 +5,7 @@ import { fault, gateway, takeover } from './scenarios/faults.mjs';
 import { group } from './scenarios/group.mjs';
 import { media, video } from './scenarios/media.mjs';
 import { retract } from './scenarios/retract.mjs';
-import { interject, revise, stop, topic, workspace } from './scenarios/revise.mjs';
+import { clear, interject, revise, stop, workspace } from './scenarios/revise.mjs';
 import { chat, solo, web } from './scenarios/web.mjs';
 
 export { PAGE_TEST } from './scenarios/web.mjs';
@@ -18,7 +18,7 @@ export const SCENARIOS = {
   revise,
   interject,
   stop,
-  topic,
+  clear,
   retract,
   workspace,
   group,

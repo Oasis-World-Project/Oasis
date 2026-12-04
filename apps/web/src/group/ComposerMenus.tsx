@@ -3,7 +3,7 @@ import { MAX_FILE_REFS } from '@oasis/contracts/group';
 import { useState } from 'react';
 import { AiAvatar } from '../ui/Avatar.tsx';
 import { aiLook, working } from './people.ts';
-import { Popover } from './RoomHeader.tsx';
+import { Popover } from '../ui/Popover.tsx';
 import { useRoom } from './room.ts';
 import { fileNote, useClock } from './workbench/files.tsx';
 

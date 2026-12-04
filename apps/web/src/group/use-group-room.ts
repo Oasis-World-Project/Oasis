@@ -12,7 +12,7 @@ import type { SendFiles } from './room.ts';
 /** 推送连接彻底关了（EventSource.CLOSED）：浏览器不会再自己重连 */
 const CLOSED = 2;
 
-/** 新来的一份并进手上的：消息按 id 换新、按序号排，不在了的去掉 */
+/** 新来的一份并进手上的：消息按 id 换新、按序号排，不在了的、清空掉的去掉 */
 function mergeSnapshot(previous: GroupSnapshot | null, next: GroupSnapshot): GroupSnapshot {
   const messages = new Map(previous?.messages.map((message) => [message.id, message]));
   for (const message of [...next.messages, ...next.live]) messages.set(message.id, message);
@@ -21,7 +21,9 @@ function mergeSnapshot(previous: GroupSnapshot | null, next: GroupSnapshot): Gro
     ...next,
     live: [],
     gone: [],
-    messages: [...messages.values()].sort((a, b) => a.seq - b.seq),
+    messages: [...messages.values()]
+      .filter((message) => message.seq > next.clearedSeq)
+      .sort((a, b) => a.seq - b.seq),
   };
 }
 
@@ -219,24 +221,18 @@ export function useGroupRoom(id: string, gone = '这个群已解散，或你已�
     }
   }, [apply, group, id]);
 
-  /** 自己退群、解散群之后：不再理会这个群的推送 */
-  const leave = useCallback(() => {
-    revoked.current = true;
-    setGroup(null);
-  }, []);
-
   return {
     group,
     error,
     online,
     sending,
     busy,
-    hasOlder: older && Boolean(group?.messages[0] && group.messages[0].seq > 1),
+    // 最早的一条前面还有没有：清空过的从清到的那一条之后算起
+    hasOlder: older && Boolean(group?.messages[0] && group.messages[0].seq > group.clearedSeq + 1),
     apply,
     refresh,
     act,
     send,
     loadOlder,
-    leave,
   };
 }

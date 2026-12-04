@@ -80,7 +80,7 @@ export function fileNote(room: Pick<Room, 'group' | 'models'>, file: GroupFile, 
 }
 
 /**
- * 预览工作台里的一个文件：网页带上同一目录下它可能引用的文件；Word、PPT 用同名的 PDF 预览。
+ * 预览一个文件：网页带上同一目录下它可能引用的文件；Word、PPT 用同名的 PDF 预览。
  * 群里读群文件；和 AI 的私聊里是任务交的成果，读画布里的那一份。
  */
 export function previewOf(
@@ -112,17 +112,18 @@ export function previewOf(
   };
 }
 
-/** 文件胶囊（聊天里话带的文件、任务交的成果）：格式标记加文件名，点开在工作台预览；已经不在了的点不了。照原型 ② */
+/** 文件胶囊（聊天里话带的文件、任务交的成果）：格式标记加文件名，点开预览（群里在工作台，私聊里弹出来）；已经不在了的点不了。照原型 ② */
 export function FilePill({ path, name }: { path: string; name?: string }) {
-  const { bench } = useRoom();
+  const { bench, group } = useRoom();
   const file = bench.files.find((item) => item.path === path);
   const label = name ?? baseName(path);
+  const open = group.kind === 'group' ? '在工作台打开' : '预览';
   return (
     <button
       type="button"
       disabled={!file}
       title={file ? undefined : '这个文件已经不在了'}
-      aria-label={file ? `在工作台打开 ${label}` : `${label}（已经不在了）`}
+      aria-label={file ? `${open} ${label}` : `${label}（已经不在了）`}
       onClick={() => bench.openFile(path)}
       className="flex h-[42px] max-w-full cursor-pointer items-center gap-2.5 self-start rounded-full border-0 bg-glass-active py-0 pl-1.5 pr-4 text-ink shadow-edge-strong disabled:cursor-not-allowed disabled:opacity-55"
     >

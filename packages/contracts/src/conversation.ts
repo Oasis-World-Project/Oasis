@@ -18,6 +18,8 @@ export const ConversationBody = z.object({
   id: z.uuid(),
   kind: z.enum(['dm', 'group']),
   title: z.string(),
+  /** 用户给这段私聊起的标题（没起就没有，显示 AI 的名字） */
+  customTitle: z.string().optional(),
   modelKey: z.string().nullable(),
   createdAt: z.iso.datetime(),
   lastMessageAt: z.iso.datetime().nullable(),

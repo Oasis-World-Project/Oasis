@@ -306,7 +306,8 @@ export function ArtifactPage() {
           )}
         </h1>
         <span className="flex-1" />
-        {gone ? null : from ? (
+        {/* 任务卡不在了（那段聊天清空过）：没有过程可看 */}
+        {gone || (tasksLoaded && !task) ? null : from ? (
           <Link
             to="/groups/$groupId"
             params={{ groupId: from.id }}

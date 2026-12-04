@@ -482,11 +482,7 @@ describe('工作台', () => {
     expect(screen.getByRole('button', { name: '发文件' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '预览 合照.txt' }));
     // 预览读的是这条消息带的那份文件
-    const dialog = await waitFor(() => {
-      const found = document.querySelector('dialog[aria-label="预览 合照.txt"]');
-      expect(found).not.toBeNull();
-      return found!;
-    });
+    const dialog = await screen.findByRole('dialog', { name: '预览 合照.txt' });
     expect(dialog.querySelector('a[download]')?.getAttribute('href')).toBe(
       `/api/conversation/v1/groups/${id}/attachments/${uuid(8)}/content?download=1`,
     );

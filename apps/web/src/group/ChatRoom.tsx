@@ -1,11 +1,12 @@
-// 聊天页：群、和一个好友的私聊、和一个 AI 的私聊是同一页。左边聊天窗（页头、消息、输入框），右边工作台
-// （收起、展开、拉宽；和好友的私聊没有）。整屏是这个群的光。点开一个任务弹出它的窗。照原型 ②。
+// 聊天页：群、和一个好友的私聊、和一个 AI 的私聊是同一页。左边聊天窗（页头、消息、输入框）；群的右边还有
+// 工作台（收起、展开、拉宽），私聊没有工作台。整屏是这个群的光。点开一个任务弹出它的窗；和 AI 的私聊里点
+// 任务交的文件弹出预览。照原型 ②。
 import type { Mention } from '@oasis/contracts/conversation';
-import { useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useRef, useState, type DragEvent } from 'react';
 import { meQuery } from '../api/queries.ts';
 import { useModelMap } from '../api/use-model-map.ts';
+import { FilePreview } from '../chat/FilePreview.tsx';
 import { useAttachments } from '../chat/use-attachments.ts';
 import { ChatActionsContext } from '../chat/use-chat-actions.ts';
 import { actionsFor } from './ai-actions.ts';
@@ -16,6 +17,7 @@ import { RoomContext, type Bench, type Room } from './room.ts';
 import { Stage } from './Stage.tsx';
 import { useGroupRoom } from './use-group-room.ts';
 import { useVault, VaultDialog } from './Vault.tsx';
+import { previewOf } from './workbench/files.tsx';
 import { TaskDialog } from './workbench/TaskDialog.tsx';
 import { useWorkbench } from './workbench/use-workbench.ts';
 import { useWorkplace } from './use-workplace.ts';
@@ -30,11 +32,11 @@ const CHAT_WIDTH = {
 };
 
 type Kind = 'group' | 'direct' | 'dm';
-/** 这个房间不在了时写在页面上的话，和回哪去 */
-const GONE: Record<Kind, { text: string; back: '/groups' | '/dms' }> = {
-  group: { text: '这个群已解散，或你已不在群里。', back: '/groups' },
-  direct: { text: '这个聊天不在了：你们已经不是好友。', back: '/dms' },
-  dm: { text: '这段私聊已经删掉了。', back: '/dms' },
+/** 这个房间不在了时写在页面上的话 */
+const GONE: Record<Kind, string> = {
+  group: '这个群已解散，或你已不在群里。',
+  direct: '这个聊天不在了：你们已经不是好友。',
+  dm: '这段私聊已经删掉了。',
 };
 
 export function ChatRoom({
@@ -45,14 +47,13 @@ export function ChatRoom({
   id: string;
   /** 从哪个入口进来的：还没连上时页面上的话按它写 */
   kind?: Kind;
-  /** 进来就在工作台里展开这个任务的过程（从画布的「看过程」来） */
+  /** 进来就弹出这个任务的窗（从画布的「看过程」来） */
   task?: string;
 }) {
-  const state = useGroupRoom(id, GONE[kind].text);
+  const state = useGroupRoom(id, GONE[kind]);
   const { group, error } = state;
   const me = useQuery(meQuery);
   const models = useModelMap();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   /** 输入框里引用着的群文件（路径） */
   const [refs, setRefs] = useState<string[]>([]);
@@ -69,6 +70,8 @@ export function ChatRoom({
     [files, tasks, openFile, openTasks],
   );
   const focused = tasks.find((item) => item.runId === workbench.focus);
+  /** 和 AI 的私聊里点开的文件：弹出预览 */
+  const popup = workbench.current;
   const { vault, ...vaultWindow } = useVault(group);
   const myId = me.data?.id;
   const { online, busy, sending, act, send } = state;
@@ -169,20 +172,12 @@ export function ChatRoom({
   const chat = room && (
     <section
       aria-label="聊天"
-      className={`${WINDOW} relative ${CHAT_WIDTH[scene === 'direct' ? 'collapsed' : workbench.mode]} ${
+      className={`${WINDOW} relative ${CHAT_WIDTH[scene === 'group' ? workbench.mode : 'collapsed']} ${
         dragging ? 'outline-2 -outline-offset-8 outline-dashed outline-accent' : ''
       }`}
       {...dropProps}
     >
-      <RoomHeader
-        onLeft={() => {
-          state.leave();
-          void queryClient.invalidateQueries({ queryKey: ['dms'] });
-          void navigate({ to: GONE[scene].back });
-        }}
-      >
-        {scene === 'group' && <Stage />}
-      </RoomHeader>
+      <RoomHeader>{scene === 'group' && <Stage />}</RoomHeader>
       {error && (
         <p role="alert" className="m-0 px-7 pb-1 text-[13px] text-accent">
           {error}
@@ -228,7 +223,14 @@ export function ChatRoom({
           ) : (
             chat
           )}
-          {scene !== 'direct' && <Workbench bench={workbench} />}
+          {scene === 'group' && <Workbench bench={workbench} />}
+          {scene === 'dm' && popup && (
+            <FilePreview
+              file={previewOf(room.group, popup, files)}
+              artifactId={popup.artifactId}
+              onClose={() => workbench.closeFile(popup.path)}
+            />
+          )}
           {vaultWindow.shown && <VaultDialog onClose={vaultWindow.close} />}
           {focused && (
             <TaskDialog

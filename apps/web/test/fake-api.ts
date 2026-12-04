@@ -93,7 +93,16 @@ const withSetup = (dm: unknown) => ({
  * （GET …/conversations/:id/messages），这里拼成房间的样子。
  */
 function dmRoom(
-  dm: { id: string; modelKey?: string; title?: string; workplace?: unknown; permissions?: unknown },
+  dm: {
+    id: string;
+    modelKey?: string;
+    title?: string;
+    /** 用户给这段私聊起的标题、清到第几条（测试里清空、重命名后自己改） */
+    customTitle?: string;
+    clearedSeq?: number;
+    workplace?: unknown;
+    permissions?: unknown;
+  },
   list: { messages: { role: string }[]; turn: { runId: string; startedAt: string } | null },
 ) {
   const key = dm.modelKey ?? 'claude';
@@ -102,6 +111,8 @@ function dmRoom(
     id: dm.id,
     kind: 'dm',
     title,
+    ...(dm.customTitle ? { customTitle: dm.customTitle } : {}),
+    clearedSeq: dm.clearedSeq ?? 0,
     ownerId: USER.id,
     memberCount: 1,
     aiCount: 1,
@@ -121,7 +132,7 @@ function dmRoom(
     ],
     messages: list.messages.map((message, index) => ({
       ...message,
-      seq: index + 1,
+      seq: (dm.clearedSeq ?? 0) + index + 1,
       authorId: message.role === 'user' ? USER.id : key,
       displayName: message.role === 'user' ? USER.name : title,
     })),

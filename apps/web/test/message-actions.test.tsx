@@ -1,7 +1,7 @@
 // 一句话下面的小字按钮：复制每句都有；和 AI 的私聊里我的最后一句能编辑、删除（AI 的回复一起删）。
 import type { MessageBody, TurnState } from '@oasis/contracts/conversation';
 import { createMemoryHistory } from '@tanstack/react-router';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.tsx';
 import { installFakeApi, json } from './fake-api.ts';
@@ -82,7 +82,7 @@ describe('一句话下面的按钮', () => {
     expect(await screen.findByRole('button', { name: '已复制' })).toBeTruthy();
   });
 
-  it('删除要再点一次确定：这句话和 AI 的回复一起没了；编辑是删掉后把话放回输入框', async () => {
+  it('删除先弹确认弹窗：取消什么都不做，确认了这句话和 AI 的回复一起没了；编辑是删掉后把话放回输入框', async () => {
     const second = said('user', '第二句');
     const third = said('user', '第三句');
     const { api } = fakeChat([
@@ -96,8 +96,19 @@ describe('一句话下面的按钮', () => {
     await openChat();
     await screen.findByText('第三句的回复');
     fireEvent.click(screen.getByRole('button', { name: '删除' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: '删除这句话？' })).getByRole('button', {
+        name: '取消',
+      }),
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(api.requests.some((request) => request.startsWith('DELETE'))).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: '确定删除' }));
+    fireEvent.click(screen.getByRole('button', { name: '删除' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: '删除这句话？' })).getByRole('button', {
+        name: '删除',
+      }),
+    );
     await waitFor(() => expect(api.requests).toContain(`DELETE ${PATH}/${third.id}`));
     await waitFor(() => expect(screen.queryByText('第三句的回复')).toBeNull());
     expect(screen.queryByText('第三句')).toBeNull();

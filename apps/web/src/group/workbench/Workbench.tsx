@@ -1,4 +1,4 @@
-// 工作台：聊天窗右边的窗口。收起时是一条（任务做完了几个、谁在忙）；展开后三个页签：
+// 工作台：群的聊天窗右边的窗口（只有群有）。收起时是一条（任务做完了几个、谁在忙）；展开后三个页签：
 // 预览（打开的群文件）、文件（群文件）、任务（每个 AI 的任务，过程在这里看），还能拉宽。照原型 ②⑥。
 import { ChevronLeft, ChevronRight, Maximize2, Minimize2 } from 'lucide-react';
 import { AiAvatar } from '../../ui/Avatar.tsx';
@@ -90,10 +90,7 @@ function Rail({ bench }: { bench: State }) {
 }
 
 export function Workbench({ bench }: { bench: State }) {
-  const { group } = useRoom();
   if (bench.mode === 'collapsed') return <Rail bench={bench} />;
-  // 和 AI 的私聊没有大家传的文件：只有预览和任务
-  const tabs = group.kind === 'group' ? TABS : TABS.filter((tab) => tab.id !== 'files');
   const wide = bench.mode === 'wide';
   return (
     <section
@@ -106,7 +103,7 @@ export function Workbench({ bench }: { bench: State }) {
           aria-label="工作台视图"
           className="flex gap-0.5 rounded-full bg-well p-1"
         >
-          {tabs.map((tab) => {
+          {TABS.map((tab) => {
             const on = bench.tab === tab.id;
             return (
               <button

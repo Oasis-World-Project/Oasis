@@ -1,7 +1,8 @@
 // 一句话下面的几个小字按钮（照原型）：复制每条都有；编辑、删除只有和 AI 的私聊里我的最后一句有——
-// 删掉这句话和 AI 对它的回复，AI 的记忆退回这句话之前（编辑是删掉后放回输入框，改好再发）。
+// 删掉这句话和 AI 对它的回复，AI 的记忆退回这句话之前（删除先弹窗确认；编辑是删掉后放回输入框，改好再发）。
 import { useState } from 'react';
 import { groupSnapshot, removeMessage } from '../api/queries.ts';
+import { ConfirmDialog } from '../chat/parts.tsx';
 import { useRoom } from './room.ts';
 
 const button =
@@ -40,7 +41,7 @@ export function MessageActions({
       >
         {copied ? '已复制' : '复制'}
       </button>
-      {retract && !confirming && (
+      {retract && (
         <>
           <button
             type="button"
@@ -50,28 +51,24 @@ export function MessageActions({
           >
             编辑
           </button>
-          <button type="button" className={button} onClick={() => setConfirming(true)}>
+          <button
+            type="button"
+            className={button}
+            disabled={room.busy}
+            onClick={() => setConfirming(true)}
+          >
             删除
           </button>
         </>
       )}
-      {retract && confirming && (
-        <>
-          <span className="flex h-[30px] items-center px-2.5 text-[12.5px] text-ink-muted">
-            这句话和 AI 的回复一起删掉，AI 不再记得
-          </span>
-          <button
-            type="button"
-            className={`${button} font-medium text-ink`}
-            disabled={room.busy}
-            onClick={() => void remove()}
-          >
-            确定删除
-          </button>
-          <button type="button" className={button} onClick={() => setConfirming(false)}>
-            取消
-          </button>
-        </>
+      {confirming && (
+        <ConfirmDialog
+          title="删除这句话？"
+          body="AI 对它的回复会一起删掉。"
+          confirmLabel="删除"
+          onConfirm={() => void remove()}
+          onClose={() => setConfirming(false)}
+        />
       )}
     </div>
   );

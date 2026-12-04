@@ -36,6 +36,11 @@ export const CreateGroupBody = z.object({
 export const GroupOptionsPatch = GroupOptions.partial();
 /** 群主把一个好友拉进群 */
 export const AddGroupMemberBody = z.object({ userId: z.uuid() });
+/**
+ * 重命名：群主改群名（不能空）；和 AI 的私聊是给这段私聊起个标题，只在列表和页头显示，AI 自己的名字不变
+ * （空的就是不要标题，显示 AI 的名字）
+ */
+export const RoomTitleBody = z.object({ title: z.string().trim().max(40) });
 /** 改自己在这个群里的昵称；空的就是不设（显示账号的名字） */
 export const GroupNicknameBody = z.object({ nickname: z.string().trim().max(40) });
 /** 一句话最多引用几个群文件 */
@@ -171,9 +176,13 @@ export const inFlux = (message: GroupMessage): boolean =>
 export const GroupSnapshot = GroupSummary.extend({
   /**
    * 群；两个好友的私聊（direct：没有 AI、没有群主能做的那些事）；和一个 AI 的私聊（dm：成员只有我、AI 只有它，
-   * 读消息和推送用群的这一套，发话、停下、开新话题走私聊自己的接口）
+   * 读消息、推送、清空、重命名用群的这一套，发话、停下走私聊自己的接口）
    */
   kind: z.enum(['group', 'direct', 'dm']).default('group'),
+  /** 和 AI 的私聊：用户给这段私聊起的标题（没起就没有，显示 AI 的名字；title 一直是 AI 的名字） */
+  customTitle: z.string().optional(),
+  /** 清空到第几条：序号不大于它的消息都已经删掉（网页把手上的去掉）；没清空过是 0 */
+  clearedSeq: z.number().int().nonnegative().safe().default(0),
   members: z.array(GroupMember),
   ais: z.array(GroupAi),
   options: GroupOptions,

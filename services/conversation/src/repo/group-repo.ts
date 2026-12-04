@@ -148,6 +148,10 @@ export function createGroupRepo(pool: pg.Pool, limits: Limits) {
       id: row.id,
       kind: row.kind,
       title: row.title,
+      ...(dm && typeof row.options.customTitle === 'string'
+        ? { customTitle: row.options.customTitle }
+        : {}),
+      clearedSeq: Number(row.options.clearedSeq ?? 0),
       ownerId: row.owner_id,
       createdAt: row.created_at.toISOString(),
       memberCount: members.length,

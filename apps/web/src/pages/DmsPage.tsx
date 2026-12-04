@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { dmsQuery, meQuery } from '../api/queries.ts';
-import { aiName, useModelMap } from '../api/use-model-map.ts';
+import { dmTitle, useModelMap } from '../api/use-model-map.ts';
 import { AddFriendDialog } from '../friends/AddFriendDialog.tsx';
 import { FriendsPanel } from '../friends/FriendsPanel.tsx';
 import { AiAvatar } from '../ui/Avatar.tsx';
@@ -53,7 +53,7 @@ export function DmsPage() {
                 >
                   {model && <AiAvatar mono={model.mono} glow={model.glow} size={36} />}
                   <span className="flex flex-col">
-                    <span className="text-[15px] font-medium">{aiName(models, dm)}</span>
+                    <span className="text-[15px] font-medium">{dmTitle(models, dm)}</span>
                     <span className="text-xs text-ink-muted">{model?.versionLabel ?? ''}</span>
                   </span>
                 </Link>

@@ -135,6 +135,22 @@
   scrollbar-color: var(--oasis-hairline) transparent;
 }
 
+/* 看得见的竖向滚动条（侧栏的群聊、私聊列表）：一条浅轨道，上面一段深一点的滑块，像进度条。
+   内容放得下时不出现。桌面端是 Chromium，用它的滚动条样式 */
+@utility scroll-rail {
+  &::-webkit-scrollbar {
+    width: 5px;
+  }
+  &::-webkit-scrollbar-track {
+    border-radius: 3px;
+    background: var(--oasis-track);
+  }
+  &::-webkit-scrollbar-thumb {
+    border-radius: 3px;
+    background: var(--oasis-dot-idle);
+  }
+}
+
 /* AI 头像的珍珠白材质 */
 @utility pearl {
   background: var(--oasis-pearl);

@@ -192,7 +192,7 @@ describe('群页里的 AI', () => {
     expect(await screen.findByText('改到周六')).toBeTruthy();
     expect(screen.getByText('场地定在 B 栋天台')).toBeTruthy();
   });
-  it('干活的过程在群聊里收成一行：开工前和收工后说的话在外面，步骤和边做边说的话点开才看；群主能换成「看情况」、解散只问「确定」「取消」', async () => {
+  it('干活的过程在群聊里收成一行：开工前和收工后说的话在外面，步骤和边做边说的话点开才看；群主能换成「看情况」；群设置里没有解散、退出（在侧栏列表的「⋯」里）', async () => {
     const step = (id: string, status: string) => ({
       type: 'step',
       id,
@@ -243,16 +243,9 @@ describe('群页里的 AI', () => {
       }),
     );
 
-    // 解散：点了只换成「确定」「取消」，不多写字；取消回去，确定才删
     fireEvent.click(screen.getByRole('button', { name: '群设置' }));
-    let menu = screen.getByRole('menu', { name: '群设置' });
-    fireEvent.click(within(menu).getByRole('button', { name: '解散群' }));
-    expect(within(menu).getByRole('group', { name: '解散群' }).textContent).toBe('确定取消');
-    fireEvent.click(within(menu).getByRole('button', { name: '取消' }));
-    fireEvent.click(within(menu).getByRole('button', { name: '解散群' }));
-    menu = screen.getByRole('menu', { name: '群设置' });
-    fireEvent.click(within(menu).getByRole('button', { name: '确定' }));
-    await waitFor(() => expect(state.requests).toContain(`DELETE /conversation/v1/groups/${id}`));
+    const menu = screen.getByRole('menu', { name: '群设置' });
+    expect(within(menu).queryByRole('button', { name: /解散|退出/ })).toBeNull();
   });
 
   it('金库：页头上是现在有多少；空了时输入框上面提示一句；点开能看每个人存了、花了多少，从钱包存入', async () => {

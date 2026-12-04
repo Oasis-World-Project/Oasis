@@ -147,7 +147,8 @@ export async function signIn(options) {
       throw new Error(`等「${label}」超时：\n${list ? describe(list.messages) : '没读到消息'}`);
     },
     stop: (conversationId) => api.post(`${dm(conversationId)}/stop`),
-    newTopic: (conversationId) => api.post(`${dm(conversationId)}/topics`),
+    /** 清空这段私聊（聊天记录、AI 的记忆真删除，成果留在画布）；返回它现在的样子 */
+    clear: (conversationId) => api.post(`/conversation/v1/groups/${conversationId}/clear`),
     /** 删掉我的一句话（最后一句：AI 的回复一起删，它的记忆退回这句话之前）；返回删掉的消息 */
     removeMessage: async (conversationId, messageId) =>
       (await api.del(`${dm(conversationId)}/messages/${messageId}`)).removed,

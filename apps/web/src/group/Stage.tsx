@@ -8,7 +8,7 @@ import { addGroupAi, modelsQuery, removeGroupAi, setGroupAiRole, stopRun } from 
 import { ConfirmButton } from '../chat/parts.tsx';
 import { AiAvatar } from '../ui/Avatar.tsx';
 import { aiLook, runsOf, working } from './people.ts';
-import { Popover } from './RoomHeader.tsx';
+import { Popover } from '../ui/Popover.tsx';
 import { useRoom } from './room.ts';
 
 /** 这个 AI 现在在做什么：正在做的那一步；还没到第一步就是在想；有空 */
@@ -137,7 +137,7 @@ function AiCard({ ai, onClose }: { ai: GroupAi; onClose: () => void }) {
           {owner && (
             <ConfirmButton
               label="移出群"
-              question="移出后它不记得群里的事"
+              title={`把 ${look.name} 移出群？`}
               confirmLabel="移出"
               disabled={busy}
               onConfirm={() =>

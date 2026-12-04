@@ -151,23 +151,7 @@ describe('让 AI 改画布里的成果', () => {
   });
 });
 
-describe('开新话题、删对话', () => {
-  it('开新话题：清掉 AI 的会话和工作目录（聊天记录留着），下一轮开新会话；一轮进行中不能开', async () => {
-    const runId = (await send('你好')).turn!.runId;
-    await expect(dms.newTopic(OWNER, conversation.id, 'r')).rejects.toMatchObject({
-      code: 'turn_active',
-    });
-    fake.runs.set(runId, run(runId, { status: 'succeeded', finishedAt: new Date().toISOString() }));
-    await finished();
-    const divider = await dms.newTopic(OWNER, conversation.id, 'r');
-    expect(divider).toMatchObject({ kind: 'topic', role: 'user' });
-    expect(fake.purged).toEqual([`harness:${conversation.id}`]);
-    expect(await repo.find(conversation.id)).toMatchObject({ lastRunId: null });
-    await send('新的事');
-    expect(fake.starts[1]).not.toHaveProperty('continueFrom');
-    expect((await repo.find(conversation.id))?.turn?.title).toBe('新的事');
-  });
-
+describe('删对话', () => {
   it('删对话：先取消正在进行的一轮，再清掉 AI 的工作目录、工具结果、画布成品和附件，消息全删', async () => {
     const file = { id: randomUUID() };
     const runId = (await send('看看这张图', { attachments: [file.id] })).turn!.runId;

@@ -1,4 +1,5 @@
-// 私聊：建对话、列消息、发消息（开一轮或插话，见 turns.ts）、停下这一轮、开新话题、删对话。
+// 私聊：建对话、列消息、发消息（开一轮或插话，见 turns.ts）、停下这一轮、换地方干活、删对话。
+// 清空、重命名和群是同一套，见 room-edit.ts。
 // 私聊里的 AI 就是干活的主 AI；花的钱由对话的主人付。
 import { isDeepStrictEqual } from 'node:util';
 import { ModelRoute } from '@oasis/contracts/agent';
@@ -51,6 +52,9 @@ function toConversationBody(row: Conversation): ConversationBody {
     // 这里只有私聊（群里的席位不经这个接口给出去）
     kind: 'dm',
     title: row.title,
+    ...(typeof row.options.customTitle === 'string'
+      ? { customTitle: row.options.customTitle }
+      : {}),
     modelKey: row.modelKey,
     createdAt: row.createdAt.toISOString(),
     lastMessageAt: row.lastMessageAt?.toISOString() ?? null,
@@ -113,7 +117,7 @@ export function createDmService(deps: {
     work: (store: ConversationRepo) => Promise<T>,
   ) => lockMessages(repo, conversationId, work);
 
-  /** 从新话题开始：AI 的会话记录和工作目录真删除（成品已经在画布里），聊天里插一条分隔 */
+  /** 换地方干活时从新话题开始：AI 的会话记录和工作目录真删除（成品已经在画布里），聊天里插一条分隔 */
   async function startTopic(
     store: ConversationRepo,
     conversation: Conversation,
@@ -415,21 +419,6 @@ export function createDmService(deps: {
             always: [...new Set([...(permissions.always ?? []), kind])],
           },
         });
-      });
-    },
-
-    /**
-     * 开新话题：AI 从这里起不记得之前的事——它的会话记录和工作目录真删除（成品已经在画布里），
-     * 聊天记录留着。一轮还在进行时先停下才能开。
-     */
-    async newTopic(ownerId: string, conversationId: string, requestId: string) {
-      const conversation = await owned(conversationId, ownerId);
-      return withMessageLock(conversation.id, async (store) => {
-        const latest = (await store.find(conversation.id))!;
-        if (latest.turn) throw new HttpError(409, 'turn_active', '这一轮还在做，先停下再开新话题');
-        const divider = await startTopic(store, latest, '开了新话题', requestId);
-        deps.logger.info({ conversationId: conversation.id }, '开了新话题');
-        return divider;
       });
     },
 

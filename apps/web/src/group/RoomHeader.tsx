@@ -1,21 +1,17 @@
 // 聊天页顶上。群：群名、几个人几个 AI、金库、真人头像叠放（点开是成员）、「⋯」群设置。照原型 ②。
-// 和一个好友的私聊：页头是对方的头像和名字。和一个 AI 的私聊：它的头像和名字、在哪干活，「开新话题」、删除。
+// 和一个好友的私聊：页头是对方的头像和名字。和一个 AI 的私聊：这段私聊的标题（没起就是它的名字）、在哪干活。
+// 重命名、清空、删除（解散、退出）都在侧栏列表每一行的「⋯」里（layout/SidebarChats.tsx）。
 import type { GroupSpeak } from '@oasis/contracts/group';
 import { Ellipsis } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
-import {
-  deleteDm,
-  deleteGroup,
-  newTopic,
-  removeGroupMember,
-  setGroupOptions,
-} from '../api/queries.ts';
+import { useState, type ReactNode } from 'react';
+import { removeGroupMember, setGroupOptions } from '../api/queries.ts';
 import { placeLabel } from '../chat/HomeBar.tsx';
 import { ConfirmButton } from '../chat/parts.tsx';
 import { AiAvatar } from '../ui/Avatar.tsx';
+import { Popover } from '../ui/Popover.tsx';
 import { MemberAvatar, MyNickname, PullFriends } from './Members.tsx';
 import { aiLook, headcount } from './people.ts';
-import { dmAct, useRoom } from './room.ts';
+import { useRoom } from './room.ts';
 import { VaultButton } from './Vault.tsx';
 
 /** 没人被 @ 的时候 AI 们怎么办（后两种按概率开口，见《群聊》§3） */
@@ -25,50 +21,8 @@ const SPEAK: { id: GroupSpeak; label: string; desc: string }[] = [
   { id: 'active', label: '积极参与', desc: '更爱接话、互相讨论，偶尔自己起个话头' },
 ];
 
-/** 弹层：点外面或按 Esc 收起 */
-export function Popover({
-  label,
-  role = 'dialog',
-  className,
-  onClose,
-  children,
-}: {
-  label: string;
-  role?: 'dialog' | 'menu' | 'listbox';
-  className: string;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  // 焦点不在弹层里（还在打开它的按钮上）时按 Esc 也要收起
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
-  return (
-    <>
-      <button
-        type="button"
-        aria-hidden="true"
-        tabIndex={-1}
-        onClick={onClose}
-        className="fixed inset-0 z-10 cursor-default border-0 bg-transparent"
-      />
-      <div
-        role={role}
-        aria-label={label}
-        className={`glass-pop absolute z-20 box-border flex flex-col ${className}`}
-      >
-        {children}
-      </div>
-    </>
-  );
-}
-
-function RoomMenu({ onClose, onLeft }: { onClose: () => void; onLeft: () => void }) {
-  const { group, me, owner, busy, act } = useRoom();
+function RoomMenu({ onClose }: { onClose: () => void }) {
+  const { group, owner, busy, act } = useRoom();
   return (
     <Popover
       label="群设置"
@@ -108,31 +62,6 @@ function RoomMenu({ onClose, onLeft }: { onClose: () => void; onLeft: () => void
           </button>
         );
       })}
-      <div className="mt-1 border-0 border-t border-solid border-hairline px-1 pt-1.5">
-        {owner ? (
-          <ConfirmButton
-            label="解散群"
-            confirmLabel="确定"
-            disabled={busy}
-            onConfirm={() =>
-              void act(() => deleteGroup(group.id)).then((done) => {
-                if (done) onLeft();
-              })
-            }
-          />
-        ) : (
-          <ConfirmButton
-            label="退出群"
-            confirmLabel="确定"
-            disabled={busy}
-            onConfirm={() =>
-              void act(() => removeGroupMember(group.id, me)).then((done) => {
-                if (done) onLeft();
-              })
-            }
-          />
-        )}
-      </div>
     </Popover>
   );
 }
@@ -160,7 +89,7 @@ function MembersPopover({ onClose }: { onClose: () => void }) {
             {owner && member.userId !== me && (
               <ConfirmButton
                 label="移除"
-                question="移除这位成员？"
+                title={`移除 ${member.displayName}？`}
                 confirmLabel="移除"
                 disabled={busy}
                 onConfirm={() => void act(() => removeGroupMember(group.id, member.userId))}
@@ -193,13 +122,9 @@ function DirectHeader() {
   );
 }
 
-/**
- * 和一个 AI 的私聊：页头是它。「开新话题」：AI 从这里起不记得之前的事（它的记忆和工作目录清掉，聊天记录和
- * 成果都留着）。删除是真删除：消息、成果、AI 的记忆和工作目录都删掉，再点开这个 AI 是全新的空白私聊。
- */
-function DmHeader({ onLeft }: { onLeft: () => void }) {
-  const room = useRoom();
-  const { group, models, online, busy } = room;
+/** 和一个 AI 的私聊：页头是它的头像、这段私聊的标题（没起就是它的名字）、在哪干活 */
+function DmHeader() {
+  const { group, models, online } = useRoom();
   const ai = group.ais[0];
   const look = aiLook(models, ai?.key ?? '', group.title);
   const working = Boolean(ai?.runId);
@@ -213,7 +138,7 @@ function DmHeader({ onLeft }: { onLeft: () => void }) {
       <AiAvatar mono={look.mono} glow={look.glow} size={46} glowing={working} />
       <div className="min-w-0 flex-1">
         <h1 className="m-0 truncate text-[26px] font-light leading-[1.2] tracking-[0.02em]">
-          {look.name}
+          {group.customTitle ?? look.name}
         </h1>
         <p className="mb-0 mt-0.5 truncate text-[13px] text-ink-muted" title={place}>
           {working ? '正在做… · ' : ''}
@@ -221,37 +146,17 @@ function DmHeader({ onLeft }: { onLeft: () => void }) {
           {!online && ' · 连接中…'}
         </p>
       </div>
-      <ConfirmButton
-        label="开新话题"
-        question="AI 会忘掉之前聊的，成果都还在"
-        confirmLabel="开新话题"
-        disabled={busy || working || group.messages.length === 0}
-        onConfirm={() => void dmAct(room, () => newTopic(group.id))}
-      />
-      <ConfirmButton
-        label="删除私聊"
-        question="聊天、成果和 AI 的记忆都删掉，不能恢复"
-        confirmLabel="删除"
-        disabled={busy}
-        onConfirm={() =>
-          void room
-            .act(() => deleteDm(group.id))
-            .then((done) => {
-              if (done) onLeft();
-            })
-        }
-      />
     </header>
   );
 }
 
-export function RoomHeader(props: { onLeft: () => void; children: ReactNode }) {
+export function RoomHeader({ children }: { children: ReactNode }) {
   const { group } = useRoom();
   if (group.kind === 'direct') return <DirectHeader />;
-  return group.kind === 'dm' ? <DmHeader onLeft={props.onLeft} /> : <GroupHeader {...props} />;
+  return group.kind === 'dm' ? <DmHeader /> : <GroupHeader>{children}</GroupHeader>;
 }
 
-function GroupHeader({ onLeft, children }: { onLeft: () => void; children: ReactNode }) {
+function GroupHeader({ children }: { children: ReactNode }) {
   const { group, online } = useRoom();
   const [open, setOpen] = useState<'menu' | 'members' | null>(null);
   const shown = group.members.slice(0, 5);
@@ -294,7 +199,7 @@ function GroupHeader({ onLeft, children }: { onLeft: () => void; children: React
       </div>
       {children}
       {open === 'members' && <MembersPopover onClose={() => setOpen(null)} />}
-      {open === 'menu' && <RoomMenu onClose={() => setOpen(null)} onLeft={onLeft} />}
+      {open === 'menu' && <RoomMenu onClose={() => setOpen(null)} />}
     </header>
   );
 }

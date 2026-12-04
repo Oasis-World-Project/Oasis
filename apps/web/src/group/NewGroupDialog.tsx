@@ -6,6 +6,7 @@ import { X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { avatarUrl, createGroup, friendsQuery, modelsQuery } from '../api/queries.ts';
 import { AiAvatar, PersonAvatar } from '../ui/Avatar.tsx';
+import { Dialog } from '../ui/Dialog.tsx';
 
 const LIGHTS: { id: GroupLight; label: string }[] = [
   { id: 'coral', label: '珊瑚' },
@@ -56,20 +57,14 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div
-      className="fixed inset-0 z-40 box-border flex items-start justify-center overflow-y-auto bg-veil px-4 py-9 backdrop-blur-[14px]"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') onClose();
-      }}
+    <Dialog
+      label="拉个新群"
+      onClose={onClose}
+      closeOnOutside={false}
+      data-light={light}
+      className="oasis-room w-[720px] p-[26px]"
     >
-      <form
-        role="dialog"
-        aria-modal="true"
-        aria-label="拉个新群"
-        data-light={light}
-        onSubmit={(event) => void create(event)}
-        className="oasis-room box-border flex w-[720px] max-w-full flex-col gap-4 rounded-dialog p-[26px] shadow-dialog"
-      >
+      <form onSubmit={(event) => void create(event)} className="flex flex-col gap-4">
         <div className="flex items-start gap-3.5">
           <div className="flex-1">
             <h2 className="m-0 text-[32px] font-light leading-[1.2]">拉个新群</h2>
@@ -224,6 +219,6 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
           </button>
         </div>
       </form>
-    </div>
+    </Dialog>
   );
 }

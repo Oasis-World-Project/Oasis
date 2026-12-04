@@ -2,8 +2,7 @@
 // 是分工单里还没结束的一项还能改派、改要求、撤掉。照原型 ㉕ ㉚。
 import type { AssignEditBody } from '@oasis/contracts/group';
 import { X } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useState } from 'react';
 import { confirmTurn, editAssign, stopRun } from '../../api/queries.ts';
 import { ChangedFiles } from '../../chat/ChangedFiles.tsx';
 import { ConfirmationCards } from '../../chat/ConfirmationCards.tsx';
@@ -11,6 +10,7 @@ import { ConfirmButton } from '../../chat/parts.tsx';
 import { ProcessBody } from '../../chat/Process.tsx';
 import { elapsedText, useNow } from '../../chat/task-status.ts';
 import { AiAvatar } from '../../ui/Avatar.tsx';
+import { Dialog } from '../../ui/Dialog.tsx';
 import { formatCost } from '../../ui/format.ts';
 import { actionsFor } from '../ai-actions.ts';
 import { aiLook, runsOf } from '../people.ts';
@@ -160,11 +160,6 @@ export function TaskDialog({
     plan?.open &&
     (plan.item.status === 'waiting' || plan.item.status === 'running') &&
     (owner || plan.callers.includes(me));
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
   const facts = [
     `${look.name} 负责`,
     task.live || ended !== undefined
@@ -172,121 +167,113 @@ export function TaskDialog({
       : '',
     task.spentMicro > 0 ? formatCost(task.spentMicro) : '还没花钱',
   ].filter(Boolean);
-  // 放到页面最外层：工作台这块是毛玻璃，fixed 的东西在它里面会被框住
-  return createPortal(
-    <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-veil p-6 backdrop-blur-sm"
-      onPointerDown={(event) => event.target === event.currentTarget && onClose()}
+  return (
+    <Dialog
+      label={task.title}
+      place="center"
+      onClose={onClose}
+      className="max-h-full w-[760px] gap-[18px] bg-glass-active p-6"
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-label={task.title}
-        className="box-border flex max-h-full w-[760px] max-w-full flex-col gap-[18px] rounded-dialog bg-glass-active p-6 shadow-dialog"
-      >
-        <header className="flex items-start gap-3.5">
-          <AiAvatar mono={look.mono} glow={look.glow} size={48} glowing={task.live} />
-          <div className="min-w-0 flex-1">
-            <h2 className="m-0 break-words text-[28px] font-light leading-[1.2]">{task.title}</h2>
-            <p className="m-0 mt-1.5 text-[13px] text-ink-muted">{facts.join(' · ')}</p>
-          </div>
-          {canStop && (
-            <button type="button" disabled={busy} onClick={() => void stop()} className={QUIET}>
-              停下
-            </button>
-          )}
-          {task.resumable && !run && (
-            <button
-              type="button"
-              disabled={busy || room.sending}
-              onClick={() => void actions.say('continue', '继续')}
-              className="h-9 cursor-pointer rounded-full border-0 bg-accent px-3.5 text-[12.5px] font-medium text-on-accent disabled:opacity-45"
-            >
-              让它继续
-            </button>
-          )}
-          {removable && (
-            <ConfirmButton
-              label="删除"
-              question="连它交的文件一起删？"
-              confirmLabel="删掉"
-              disabled={busy}
-              onConfirm={() => void removeTask(task).then((done) => done && onClose())}
-            />
-          )}
+      <header className="flex items-start gap-3.5">
+        <AiAvatar mono={look.mono} glow={look.glow} size={48} glowing={task.live} />
+        <div className="min-w-0 flex-1">
+          <h2 className="m-0 break-words text-[28px] font-light leading-[1.2]">{task.title}</h2>
+          <p className="m-0 mt-1.5 text-[13px] text-ink-muted">{facts.join(' · ')}</p>
+        </div>
+        {canStop && (
+          <button type="button" disabled={busy} onClick={() => void stop()} className={QUIET}>
+            停下
+          </button>
+        )}
+        {task.resumable && !run && (
           <button
             type="button"
-            aria-label="关闭"
-            onClick={onClose}
-            className="flex size-9 flex-none cursor-pointer items-center justify-center rounded-full border-0 bg-well text-ink"
+            disabled={busy || room.sending}
+            onClick={() => void actions.say('continue', '继续')}
+            className="h-9 cursor-pointer rounded-full border-0 bg-accent px-3.5 text-[12.5px] font-medium text-on-accent disabled:opacity-45"
           >
-            <X size={16} aria-hidden="true" />
+            让它继续
           </button>
-        </header>
-        {task.live &&
-        group.confirmations.length > 0 &&
-        (group.kind === 'dm' || ai?.runId === task.runId) ? (
-          // 我叫的这一轮在等我点的确认卡：就在这个进行中的任务里点
-          <ConfirmationCards
-            decide={(id, decision) => confirmTurn(group, id, decision)}
-            cards={group.confirmations}
-            messages={group.messages}
-            onDecided={() => void room.refresh()}
-          />
-        ) : (
-          task.asking && (
-            <p className="m-0 rounded-bubble bg-accent-tint px-4 py-3 text-[13.5px] text-accent-ink">
-              <span className="font-medium">在等人：</span>
-              {task.note}。到聊天里回它。
-            </p>
-          )
         )}
-        <div className="scroll-quiet flex min-h-0 flex-col gap-[18px] overflow-y-auto">
-          {task.files.length > 0 && (
-            <section aria-label="成果" className="flex flex-col gap-2.5">
-              <h3 className="m-0 flex items-baseline gap-2 text-sm font-medium">
-                成果
-                {task.main && (
-                  <span className="text-xs font-normal text-ink-muted">
-                    第一个是 {look.name} 自己标的主成果
-                  </span>
-                )}
-              </h3>
-              <span className="flex flex-wrap gap-1.5">
-                {task.files.map((file) => (
-                  <button
-                    key={file.artifactId}
-                    type="button"
-                    onClick={() => {
-                      onFile(file.path);
-                      onClose();
-                    }}
-                    aria-current={file.path === task.main ? 'true' : undefined}
-                    className={`h-[30px] max-w-full cursor-pointer truncate rounded-full border-0 px-3 text-xs font-medium ${
-                      file.path === task.main ? 'bg-solid text-on-solid' : 'bg-well text-ink'
-                    }`}
-                  >
-                    {file.name}
-                  </button>
-                ))}
-              </span>
-            </section>
-          )}
-          {task.changed && <ChangedFiles paths={task.changed} heading="m-0 text-sm font-medium" />}
-          {plan && editable && (
-            <PlanActions key={`${plan.messageId}:${plan.item.id}`} plan={plan} />
-          )}
-          <section aria-label="过程" className="flex flex-col gap-2.5">
-            <h3 className="m-0 text-sm font-medium">过程</h3>
-            {task.parts.length > 0 || task.todos?.length ? (
-              <ProcessBody parts={task.parts} todos={task.todos} live={task.live} />
-            ) : (
-              <p className="m-0 text-[13px] text-ink-muted">{task.note}。还没有可以看的步骤。</p>
-            )}
+        {removable && (
+          <ConfirmButton
+            label="删除"
+            title="删除这个任务？"
+            body="它交的文件会一起删掉。"
+            confirmLabel="删除"
+            disabled={busy}
+            onConfirm={() => void removeTask(task).then((done) => done && onClose())}
+          />
+        )}
+        <button
+          type="button"
+          aria-label="关闭"
+          onClick={onClose}
+          className="flex size-9 flex-none cursor-pointer items-center justify-center rounded-full border-0 bg-well text-ink"
+        >
+          <X size={16} aria-hidden="true" />
+        </button>
+      </header>
+      {task.live &&
+      group.confirmations.length > 0 &&
+      (group.kind === 'dm' || ai?.runId === task.runId) ? (
+        // 我叫的这一轮在等我点的确认卡：就在这个进行中的任务里点
+        <ConfirmationCards
+          decide={(id, decision) => confirmTurn(group, id, decision)}
+          cards={group.confirmations}
+          messages={group.messages}
+          onDecided={() => void room.refresh()}
+        />
+      ) : (
+        task.asking && (
+          <p className="m-0 rounded-bubble bg-accent-tint px-4 py-3 text-[13.5px] text-accent-ink">
+            <span className="font-medium">在等人：</span>
+            {task.note}。到聊天里回它。
+          </p>
+        )
+      )}
+      <div className="scroll-quiet flex min-h-0 flex-col gap-[18px] overflow-y-auto">
+        {task.files.length > 0 && (
+          <section aria-label="成果" className="flex flex-col gap-2.5">
+            <h3 className="m-0 flex items-baseline gap-2 text-sm font-medium">
+              成果
+              {task.main && (
+                <span className="text-xs font-normal text-ink-muted">
+                  第一个是 {look.name} 自己标的主成果
+                </span>
+              )}
+            </h3>
+            <span className="flex flex-wrap gap-1.5">
+              {task.files.map((file) => (
+                <button
+                  key={file.artifactId}
+                  type="button"
+                  onClick={() => {
+                    onFile(file.path);
+                    onClose();
+                  }}
+                  aria-current={file.path === task.main ? 'true' : undefined}
+                  className={`h-[30px] max-w-full cursor-pointer truncate rounded-full border-0 px-3 text-xs font-medium ${
+                    file.path === task.main ? 'bg-solid text-on-solid' : 'bg-well text-ink'
+                  }`}
+                >
+                  {file.name}
+                </button>
+              ))}
+            </span>
           </section>
-        </div>
-      </section>
-    </div>,
-    document.body,
+        )}
+        {task.changed && <ChangedFiles paths={task.changed} heading="m-0 text-sm font-medium" />}
+        {plan && editable && <PlanActions key={`${plan.messageId}:${plan.item.id}`} plan={plan} />}
+        <section aria-label="过程" className="flex flex-col gap-2.5">
+          <h3 className="m-0 text-sm font-medium">过程</h3>
+          {task.parts.length > 0 || task.todos?.length ? (
+            <ProcessBody parts={task.parts} todos={task.todos} live={task.live} />
+          ) : (
+            <p className="m-0 text-[13px] text-ink-muted">{task.note}。还没有可以看的步骤。</p>
+          )}
+        </section>
+      </div>
+    </Dialog>
   );
 }
