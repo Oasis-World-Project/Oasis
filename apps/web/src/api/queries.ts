@@ -15,6 +15,7 @@ import {
   ConversationList,
   RemovedMessages,
   SendResult,
+  type Dispatch,
   type Mention,
   SetupResult,
   TaskList,
@@ -180,7 +181,13 @@ export const sendGroupMessage = (
   content: string,
   requestId: string,
   mentions: Mention[] = [],
-  files: { attachments?: string[]; refs?: string[]; cloud?: boolean; artifacts?: string[] } = {},
+  files: {
+    attachments?: string[];
+    refs?: string[];
+    dispatch?: Dispatch;
+    box?: string;
+    artifacts?: string[];
+  } = {},
 ) =>
   api(`${groupPath(id)}/messages`, GroupSnapshot, {
     method: 'POST',
@@ -190,7 +197,8 @@ export const sendGroupMessage = (
       mentions,
       attachments: files.attachments ?? [],
       refs: files.refs ?? [],
-      cloud: files.cloud ?? false,
+      ...(files.dispatch ? { dispatch: files.dispatch } : {}),
+      ...(files.box ? { box: files.box } : {}),
       artifacts: files.artifacts ?? [],
     },
   });
@@ -251,7 +259,7 @@ const conversationPath = (conversationId: string) =>
 
 /**
  * 发一条消息：没有一轮在进行就开一轮，有就先排队（这一轮做完接着做）；可以带文件、带要改的画布成果。
- * cloud：「云端派送」，做它的那一轮可以租云端机器
+ * dispatch：派送出去的才是任务（本地派送、云端派送）；box：点开任务箱在里面说的（任务卡那条消息的 ID）
  */
 export const sendMessage = (
   conversationId: string,
@@ -259,7 +267,8 @@ export const sendMessage = (
     content: string;
     attachments?: string[];
     artifacts?: string[];
-    cloud?: boolean;
+    dispatch?: Dispatch;
+    box?: string;
   },
 ) => api(`${conversationPath(conversationId)}/messages`, SendResult, { method: 'POST', body });
 

@@ -1,6 +1,6 @@
 // 群里的 AI（名单）和群这份会话听到什么：轮到一个 AI 时，群里有谁、群里人新说的话。
 import type pg from 'pg';
-import type { Mention } from '@oasis/contracts/conversation';
+import type { Dispatch, Mention } from '@oasis/contracts/conversation';
 import {
   MEMBER_NAME,
   MEMBER_ORDER,
@@ -91,6 +91,7 @@ export function createGroupSeats(pool: pg.Pool) {
         heard: rows.map((row) => {
           const revising = revisingOf(row.data);
           return {
+            id: row.id,
             seq: Number(row.seq),
             authorKind: row.author_kind,
             authorId: row.author_id,
@@ -99,7 +100,10 @@ export function createGroupSeats(pool: pg.Pool) {
             createdAt: row.created_at,
             mentions: (Array.isArray(row.data.mentions) ? row.data.mentions : []) as Mention[],
             files: fileNames(row.data),
-            ...(row.data.cloud === true ? { cloud: true } : {}),
+            ...(row.data.dispatch === 'local' || row.data.dispatch === 'cloud'
+              ? { dispatch: row.data.dispatch as Dispatch }
+              : {}),
+            ...(typeof row.data.box === 'string' ? { box: row.data.box } : {}),
             ...(typeof row.data.lead === 'string' ? { lead: row.data.lead } : {}),
             ...(revising.length ? { revising } : {}),
           };

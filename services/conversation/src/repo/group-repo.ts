@@ -4,7 +4,12 @@
 // 和一个 AI 的私聊（kind = 'dm'）只有读消息和推送走这里：它在网页上和群是同一页。
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
-import type { Mention, MessageArtifact, MessageAttachment } from '@oasis/contracts/conversation';
+import type {
+  Dispatch,
+  Mention,
+  MessageArtifact,
+  MessageAttachment,
+} from '@oasis/contracts/conversation';
 import { GROUP_HISTORY_NOTICE, GroupOptions, type GroupSnapshot } from '@oasis/contracts/group';
 import { defaultPermissions } from '@oasis/contracts/harness';
 import { HttpError } from '@oasis/service-kit';
@@ -405,7 +410,10 @@ export function createGroupRepo(pool: pg.Pool, limits: Limits) {
       files: {
         attachments?: MessageAttachment[];
         refs?: { path: string; name: string }[];
-        cloud?: boolean;
+        /** 派送出去的（一个任务） */
+        dispatch?: Dispatch;
+        /** 在哪个任务箱里说的（任务卡那条消息的 ID） */
+        box?: string;
         /** 让 AI 改的成果（任务卡上的「编辑」） */
         artifacts?: MessageArtifact[];
       } = {},
@@ -466,7 +474,8 @@ export function createGroupRepo(pool: pg.Pool, limits: Limits) {
                 ...(mentions.length ? { mentions } : {}),
                 ...(files.attachments?.length ? { attachments: files.attachments } : {}),
                 ...(files.refs?.length ? { refs: files.refs } : {}),
-                ...(files.cloud ? { cloud: true } : {}),
+                ...(files.dispatch ? { dispatch: files.dispatch } : {}),
+                ...(files.box ? { box: files.box } : {}),
                 ...(files.artifacts?.length ? { artifacts: files.artifacts } : {}),
               },
             ],

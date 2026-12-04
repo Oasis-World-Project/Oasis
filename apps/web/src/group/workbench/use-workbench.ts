@@ -42,24 +42,28 @@ export interface Workbench {
   current: GroupFile | undefined;
   openFile: (path: string) => void;
   closeFile: (path: string) => void;
-  /** 展开着过程的那个任务 */
+  /** 点开着的那个任务：任务箱（任务卡那条消息）的 ID，或它哪一轮的编号 */
   focus: string | undefined;
-  setFocus: (runId: string | undefined) => void;
-  openTasks: (runId?: string) => void;
+  setFocus: (task: string | undefined) => void;
+  openTasks: (task?: string) => void;
 }
 
 const EMPTY: never[] = [];
 
 /**
- * 和 AI 的私聊没有群文件：能点开看的是任务交的成果，按任务卡拼成和群文件一样的形状
- * （同一个路径后交的算数，新的在前）。
+ * 和 AI 的私聊没有群文件：能点开看的是它交的成果——任务的在任务卡上，不是任务的那几轮写在 AI 的话上——
+ * 拼成和群文件一样的形状（同一个路径后交的算数，新的在前）。
  */
 function deliveredFiles(messages: GroupMessage[]): GroupFile[] {
   const files = new Map<string, GroupFile>();
   for (const message of messages) {
-    if (message.kind !== 'task') continue;
+    if (message.kind !== 'task' && message.kind !== 'text') continue;
     const author = { kind: 'ai' as const, id: message.authorId };
-    for (const file of message.data.files) {
+    const at =
+      message.kind === 'task'
+        ? (message.data.finishedAt ?? message.data.startedAt)
+        : message.createdAt;
+    for (const file of message.data.files ?? []) {
       files.delete(file.path);
       files.set(file.path, {
         id: file.artifactId,
@@ -69,8 +73,8 @@ function deliveredFiles(messages: GroupMessage[]): GroupFile[] {
         size: file.size,
         madeBy: author,
         changedBy: author,
-        runId: message.data.runId,
-        updatedAt: message.data.finishedAt ?? message.data.startedAt,
+        runId: message.data.runId ?? null,
+        updatedAt: at,
       });
     }
   }

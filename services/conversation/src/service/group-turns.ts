@@ -123,8 +123,9 @@ export function createGroupTurns(deps: {
 
     /**
      * 有一轮在做时群里第 seq 条话（调用方拿着群的锁）：没 @ 谁、@ 正在做的那个 AI 的，连同之前没听过的作为
-     * 插话送进去，它做完手上这一步就看到；@ 了别的 AI 的排着。派到云端的、让 AI 改任务的整句排着
-     * （要另开一轮）。返回送进去了或排上了没有（没叫 AI、也没送进去是 false）。
+     * 插话送进去，它做完手上这一步就看到（正在做的是任务箱时，箱子里、箱子外说的话都这样进去）；@ 了
+     * 别的 AI 的排着。派送的、让 AI 改成果的、在另一个任务箱里说的整句排着（要另开一轮）。返回送进去了
+     * 或排上了没有（没叫 AI、也没送进去是 false）。
      */
     async during(locked: ConversationRepo, group: Conversation, seq: number): Promise<boolean> {
       const running = group.turn?.key;
@@ -133,8 +134,11 @@ export function createGroupTurns(deps: {
       const said = hearing?.heard.find((item) => item.seq === seq);
       if (!hearing || !said) return false;
       const keys = called(said);
-      // 派到云端、让 AI 改成果的话要单开一轮（这一轮才能租云端机器、拿到要改的成果），不插话
-      const whole = said.cloud === true || Boolean(said.revising?.length);
+      // 派送的话（一个新任务）、让 AI 改成果的话、另一个任务箱里说的话要单开一轮，不插话
+      const whole =
+        said.dispatch !== undefined ||
+        Boolean(said.revising?.length) ||
+        (said.box !== undefined && said.box !== group.turn.cardId);
       const others = keys.filter((key) => key !== running || whole);
       await seats.enqueue(
         group.id,

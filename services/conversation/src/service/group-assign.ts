@@ -92,16 +92,21 @@ export function createGroupAssign(deps: {
    * 让 key 这个 AI 在群这份会话里开一轮（群有空才开）：先听群里新说的话，最后一行是 ending。
    * 返回这一轮的编号；群正忙、锁被占着返回 undefined（之后再试）；开不成返回 error。
    */
-  function open(
-    groupId: string,
+  async function open(
+    row: AssignRow,
     key: string,
     requestId: string,
     ending: (names: Map<string, string>) => string,
     title?: string,
   ) {
-    return deps.groupTurns.open(groupId, requestId, (hearing) => {
+    // 发单的那一轮在一个任务箱里：分出去的活、收口都还是这个任务（箱子跟任务走，不跟 AI 走）
+    const box = (await deps.store.taskCardOfRun(row.card.runId))?.card.id;
+    return deps.groupTurns.open(row.groupId, requestId, (hearing) => {
       const names = new Map(hearing.roster.ais.map((ai) => [ai.key, ai.name]));
-      return seatBrief(key, hearing.roster, hearing.heard, hearing.skipped, ending(names), title);
+      return {
+        ...seatBrief(key, hearing.roster, hearing.heard, hearing.skipped, ending(names), title),
+        ...(box ? { box } : {}),
+      };
     });
   }
 
@@ -117,7 +122,7 @@ export function createGroupAssign(deps: {
       : '';
     const from = item.from;
     const opened = await open(
-      row.groupId,
+      row,
       item.key,
       `assign:${row.id}:${item.id}`,
       (names) =>
@@ -136,7 +141,7 @@ export function createGroupAssign(deps: {
     // 发单的 AI 已经不在群里：没人收口，直接关上
     if (!(await seats.seat(row.groupId, row.key))) return true;
     const opened = await open(
-      row.groupId,
+      row,
       row.key,
       `assign-report:${row.id}:${Date.now()}`,
       (names) =>

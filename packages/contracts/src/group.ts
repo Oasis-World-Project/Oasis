@@ -2,7 +2,7 @@
 // 自己的会话和工作目录、同一时间只有一轮）。群消息和私聊消息是同一个形状（MessageBody），
 // 多了序号、作者和 @ 了谁。两个好友的私聊（kind = 'direct'，见 social.ts）也是这个形状：两个人、没有 AI。
 import { z } from 'zod';
-import { MAX_ATTACHMENTS, Mention, MessageBody, SetupBody } from './conversation.ts';
+import { Dispatch, MAX_ATTACHMENTS, Mention, MessageBody, SetupBody } from './conversation.ts';
 import { Confirmation } from './model-gateway.ts';
 
 export const GROUP_HISTORY_NOTICE = '加入后可查看本群全部历史消息。';
@@ -59,10 +59,12 @@ export const GroupSendBody = z
     /** 引用的群文件（路径）；只有群里能用 */
     refs: z.array(FilePath).max(MAX_FILE_REFS).default([]),
     /**
-     * 「云端派送」：做这件事的那一轮可以租云端机器；没 @ 某个 AI 时挑最对口的一个出来负责。
-     * 群正有一轮在做时排着（不插话）
+     * 派送：这句话是一个任务（本地派送、云端派送），群里出一个任务箱、上工作台；没 @ 某个 AI 时挑最对口的
+     * 一个出来负责。群正有一轮在做时排着（不插话）
      */
-    cloud: z.boolean().default(false),
+    dispatch: Dispatch.optional(),
+    /** 点开任务箱在里面说的（任务卡那条消息的 ID）：接着做那个任务；没 @ 谁就交给最近做它的那个 AI */
+    box: z.uuid().optional(),
     /** 这句话是让 AI 改它做的成果（任务卡上的「编辑」）：画布里成果的 ID；要 @ 做它的 AI。只有群里能用 */
     artifacts: z.array(z.uuid()).max(MAX_ATTACHMENTS).default([]),
   })

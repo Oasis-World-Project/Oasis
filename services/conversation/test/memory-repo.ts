@@ -153,6 +153,12 @@ export function memoryRepo(): ConversationRepo & {
       );
       return row ? structuredClone(row) : undefined;
     },
+    findDispatchCard: async (conversationId, from) => {
+      const row = messages.find(
+        (m) => m.conversationId === conversationId && m.kind === 'task' && m.data.from === from,
+      );
+      return row ? structuredClone(row) : undefined;
+    },
     recentTaskCards: async (conversationId, limit) => {
       // 在做的（没有结束时间）在前，其余按结束时间从新到旧
       const at = (m: Message) => String(m.data.finishedAt ?? '9999');

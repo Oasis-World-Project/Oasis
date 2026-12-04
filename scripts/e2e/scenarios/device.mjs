@@ -85,7 +85,9 @@ export const device = {
         setup.message === null && setup.conversation.workplace.kind === 'device',
         `还没说过话的对话定在电脑上，不该插分隔：${JSON.stringify(setup).slice(0, 300)}`,
       );
-      await t.user.say(id, `整理一下这个项目，再做一张封面 ${marker('device', 1)}`);
+      await t.user.say(id, `整理一下这个项目，再做一张封面 ${marker('device', 1)}`, {
+        dispatch: 'local',
+      });
 
       // 用户点确认卡（第一次在这台电脑上干活要先装 dsh，等得久一些）
       const answer = async (kind, decision) => {
@@ -125,7 +127,7 @@ export const device = {
         artifacts.some((a) => a.path === '封面.png'),
         `画布里没有封面（有：${artifacts.map((a) => a.path).join('、')}）`,
       );
-      t.check(cardOf(messages, run?.id)?.data.status === 'done', '用了生图的一轮应有任务卡');
+      t.check(cardOf(messages, run?.id)?.data.status === 'done', '派送出去的一轮应有任务卡');
       const { conversations } = await t.user.api.get('/conversation/v1/dms');
       t.check(
         conversations.find((c) => c.id === id)?.permissions.always?.includes('tool'),

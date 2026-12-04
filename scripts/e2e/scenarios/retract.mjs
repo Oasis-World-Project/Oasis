@@ -14,7 +14,7 @@ export const retract = {
     3: { reply: '第三句收到。' },
   },
   async run(t) {
-    const id = await start(t, 'retract', '记住暗号：青柠');
+    const id = await start(t, 'retract', '记住暗号：青柠', { dispatch: 'local' });
     await t.user.waitTurn(id, '第一句');
     await t.user.say(id, `另外写一页多余的 ${marker('retract', 2)}`);
     let messages = await t.user.waitTurn(id, '第二句');

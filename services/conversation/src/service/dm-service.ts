@@ -6,6 +6,7 @@ import { ModelRoute } from '@oasis/contracts/agent';
 import { ArtifactLookupResult, UploadLookupResult } from '@oasis/contracts/canvas';
 import type {
   ConversationBody,
+  Dispatch,
   MessageArtifact,
   MessageAttachment,
   MessageBody,
@@ -233,6 +234,9 @@ export function createDmService(deps: {
      * 发一条消息：没有正在进行的一轮就开一轮；有就先排队，这一轮做完接着开下一轮
      * （用户可以点「引导」现在交给这一轮，见 steer）。带的文件和要改的成果都要核对过才收，
      * 有一个不在或不是这个人的就整条消息不收。
+     * dispatch：派送出去的才是任务（用户 2026-12-04），开的那一轮有任务箱。box：点开任务箱在里面说的，
+     * 接着做那个任务。任务箱正在做着时，在它里面说的、在箱子外面说的话都直接送进这一轮（只是看着隔开，
+     * 上下文是同一份）；送不进去（正在交接、收尾）就照旧排着。
      */
     async sendMessage(input: {
       ownerId: string;
@@ -242,13 +246,24 @@ export function createDmService(deps: {
       attachments: string[];
       /** 「让 AI 改」：画布里要改的成果 id */
       artifacts: string[];
-      /** 「云端派送」：做这件事的那一轮可以租云端机器（还是这段私聊的一轮，忙着就排队） */
-      cloud?: boolean;
+      /** 派送：这句话是一个任务（忙着就排队，要单开一轮） */
+      dispatch?: Dispatch;
+      /** 在哪个任务箱里说的（任务卡那条消息的 ID） */
+      box?: string;
       requestId: string;
     }): Promise<SendResult> {
       const conversation = await owned(input.conversationId, input.ownerId);
       return withMessageLock(conversation.id, async (store) => {
         const latest = (await store.find(conversation.id))!;
+        if (input.box && (await store.findMessage(conversation.id, input.box))?.kind !== 'task')
+          throw new HttpError(404, 'task_not_found', '这个任务已经不在了');
+        // 在箱子里说的就是接着做那个任务，不另派一个
+        const dispatch = input.box ? undefined : input.dispatch;
+        // 任务箱正在做着：它里面说的、箱子外面说的（没另派任务的）直接送进去
+        const joins =
+          latest.turn?.boxed === true &&
+          !dispatch &&
+          (!input.box || input.box === latest.turn.cardId);
         // 文件只能在一轮开始时放进工作目录
         if (latest.turn && (input.attachments.length || input.artifacts.length))
           throw new HttpError(
@@ -273,12 +288,21 @@ export function createDmService(deps: {
           data: {
             ...(attachments.length ? { attachments } : {}),
             ...(artifacts.length ? { artifacts } : {}),
-            ...(input.cloud ? { cloud: true } : {}),
-            ...(latest.turn ? { pending: true } : {}),
+            ...(dispatch ? { dispatch } : {}),
+            ...(input.box ? { box: input.box } : {}),
+            ...(latest.turn && !joins ? { pending: true } : {}),
           },
         });
         let added: Message[];
-        if (latest.turn) {
+        if (latest.turn && joins) {
+          added = await turns.steer(store, latest, user, input.requestId).catch(async (err) => {
+            if (!(err instanceof HttpError && err.code === 'turn_not_ready')) throw err;
+            const queued = await store.updateMessage(user.id, {
+              data: { ...user.data, pending: true },
+            });
+            return [queued ?? user];
+          });
+        } else if (latest.turn) {
           turns.follow(conversation.id);
           added = [user];
         } else {
@@ -302,9 +326,14 @@ export function createDmService(deps: {
       return withMessageLock(conversation.id, async (store) => {
         const latest = (await store.find(conversation.id))!;
         const queued = await queuedMessage(store, conversation.id, input.messageId);
-        // 派到云端的要单开一轮（这一轮才能租云端机器），不插话
-        if (queued.data.cloud && latest.turn)
-          throw new HttpError(409, 'cloud_queued', '派到云端的事要单开一轮：等这一轮做完接着做');
+        // 派送的事是一个新任务、另一个任务箱里说的话是接着做那个任务：都要单开一轮，不插进正在做的这一轮
+        const elsewhere = queued.data.box && queued.data.box !== latest.turn?.cardId;
+        if ((queued.data.dispatch || elsewhere) && latest.turn)
+          throw new HttpError(
+            409,
+            'task_queued',
+            '这是另一个任务的事，要单开一轮：等这一轮做完接着做',
+          );
         const added = await turns.steer(store, latest, queued, input.requestId);
         const fresh = (await store.find(conversation.id)) ?? latest;
         return { messages: added.map(toMessageBody), turn: turnState(fresh) };

@@ -79,11 +79,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的分工', () => {
         'r',
       )
     ).id;
-  const say = (id: string, content: string, key?: string, cloud = false) =>
+  const say = (id: string, content: string, key?: string, dispatch?: 'local' | 'cloud') =>
     groups.send(owner, id, content, randomUUID(), key ? [{ kind: 'ai' as const, key }] : [], {
       attachments: [],
       refs: [],
-      cloud,
+      ...(dispatch ? { dispatch } : {}),
     });
   /** 这个 AI 现在在做的一轮（群里一次只有一轮） */
   const runOf = async (id: string, key: string) =>
@@ -111,16 +111,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的分工', () => {
   const block = (kind: string, value: unknown) =>
     `\`\`\`oasis-${kind}\n${JSON.stringify(value)}\n\`\`\``;
 
-  it('派到云端（没点名）：判断模型挑最对口的一个先出来负责，别的 AI 不动；它说完了让别的 AI 看看要不要补话', async () => {
+  it('派送（没点名）：判断模型挑最对口的一个先出来负责，别的 AI 不动；它说完了让别的 AI 看看要不要补话', async () => {
     const id = await setup();
-    const sent = await say(id, '做一份竞品 A 的分析', undefined, true);
+    const sent = await say(id, '做一份竞品 A 的分析', undefined, 'cloud');
     expect(sent.messages.find((m) => m.role === 'user')).toMatchObject({
-      data: { cloud: true, lead: 'glm' },
+      data: { dispatch: 'cloud', lead: 'glm' },
     });
     expect(fake.starts).toHaveLength(1);
     expect(await runOf(id, 'glm')).toBe(fake.starts[0]!.runId);
     expect(lastPrompt()).toContain(
-      '轮到你了：阿杰 把一件事派到云端做，判断下来你最对口，由你先出来负责。',
+      '轮到你了：阿杰 用「云端派送」派出一个任务，判断下来你最对口，由你先出来负责。',
     );
     await finish(id, 'glm', '这件事我自己做完了。');
     // 收尾在它空下来之后才做：等一下
@@ -129,10 +129,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的分工', () => {
     expect(await card(id)).toBeUndefined();
     // 派到云端又点了名：点到的那个负责，不再挑
     speak.pick = 'kimi';
-    await say(id, '再做一份英文版', 'claude', true);
+    await say(id, '再做一份英文版', 'claude', 'cloud');
     expect(await runOf(id, 'claude')).toBeTruthy();
     expect(await runOf(id, 'kimi')).toBeNull();
-    expect(lastPrompt()).toContain('轮到你了：阿杰 @ 了你，这件事派到云端做，由你负责。');
+    expect(lastPrompt()).toContain(
+      '轮到你了：阿杰 @ 了你，这件事是用「云端派送」派出来的一个任务。',
+    );
   });
 
   it('分工单：各项在群这份会话里一项一项做，上游做完了才轮到；有人没接、都结束了，轮到发单的 AI', async () => {

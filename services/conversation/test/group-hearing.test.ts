@@ -12,6 +12,7 @@ const roster: Roster = {
   ],
 };
 const heard = (seq: number, content: string, keys: string[]): Heard => ({
+  id: `m${seq}`,
   seq,
   authorKind: 'user',
   authorId: 'u1',

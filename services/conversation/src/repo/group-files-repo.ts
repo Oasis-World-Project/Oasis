@@ -236,20 +236,25 @@ export function createGroupFilesRepo(pool: pg.Pool) {
       ).rows;
     },
     /**
-     * 工作台「任务」页签要的消息：最近 limit 轮里动过手（有步骤）或带着问卷、任务单的 AI 的话，
-     * 和这些轮的任务卡，按先后
+     * 工作台「任务」页签、任务弹窗要的消息：最近 limit 个任务的任务卡，和这些任务每一轮里的话（派送的那句、
+     * 在箱子里和箱子外插进来的话、AI 的话和步骤），按先后
      */
     async work(groupId: string, limit: number) {
       const rows = (
         await pool.query<MessageRow>(
-          `with runs as (
-             select data->>'runId' as run_id, max(seq) as last from messages
-              where conversation_id=$1 and author_kind='ai' and kind='text' and data ? 'runId'
-                and (content like '%\`\`\`oasis-%' or exists (
-                  select 1 from jsonb_array_elements(coalesce(data->'parts','[]'::jsonb)) p where p->>'type'='step'))
-              group by 1 order by last desc limit ${Math.trunc(limit)})
+          `with cards as (
+             select id, seq, data from messages where conversation_id=$1 and kind='task'
+              order by seq desc limit ${Math.trunc(limit)}),
+           runs as (
+             select distinct r as run_id from cards,
+               jsonb_array_elements_text(coalesce(data->'runs', jsonb_build_array(data->>'runId'))) r)
            select ${MESSAGE_COLUMNS} from messages
-            where conversation_id=$1 and author_kind='ai' and data->>'runId' in (select run_id from runs)
+            where conversation_id=$1 and (
+              (kind='task' and seq in (select seq from cards)) or
+              (kind='text' and (
+                data->>'runId' in (select run_id from runs) or
+                id::text in (select data->>'from' from cards) or
+                data->>'box' in (select id::text from cards))))
             order by seq`,
           [groupId],
         )

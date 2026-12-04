@@ -77,6 +77,14 @@
   --oasis-accent-ink: #b5321c;
   --oasis-accent-soft: #ff9a84;
 
+  /* 任务箱：本地派送是暖的砂色，云端派送是冷的雾蓝。底色是很淡的一层平色，标记是同色系、字深一点 */
+  --oasis-box-local: rgb(252 247 238 / 0.92);
+  --oasis-box-local-badge: #f1e4ce;
+  --oasis-box-local-ink: #6e4f1f;
+  --oasis-box-cloud: rgb(240 246 253 / 0.92);
+  --oasis-box-cloud-badge: #d9e7f8;
+  --oasis-box-cloud-ink: #274f86;
+
   /* 分段选择的底槽；舞台上有空的 AI 名字前的点 */
   --oasis-well: rgb(38 39 52 / 0.06);
   --oasis-dot-idle: rgb(38 39 52 / 0.25);

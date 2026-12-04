@@ -8,7 +8,7 @@ import { formatCost } from '../ui/format.ts';
 import { splitBlocks } from './blocks.ts';
 import { Markdown } from './Markdown.tsx';
 import { CardButton } from './parts.tsx';
-import { ProcessFold, stepFacts, Todos } from './Process.tsx';
+import { ProcessBody, ProcessFold, stepFacts, Todos } from './Process.tsx';
 import { QuestionsCard } from './QuestionsCard.tsx';
 import { SheetCard } from './SheetCard.tsx';
 import { useChatActions } from './use-chat-actions.ts';
@@ -77,17 +77,20 @@ export function AiBody({
   message,
   latest,
   bubble,
+  inTask = false,
 }: {
   message: TextMessage;
   /** 是最新的一条（后面没有新的话）：问卷能答、任务单能确认、出错了能「继续」 */
   latest: boolean;
   bubble: Bubble;
+  /** 在任务弹窗里：过程直接列出来（不收成一行），不带「继续」（弹窗页头有） */
+  inTask?: boolean;
 }) {
   const actions = useChatActions();
   const { parts = [], todos, stopped, spentMicro } = message.data;
   const live = message.status === 'streaming';
   const canContinue =
-    latest && !actions.turnActive && (message.status === 'failed' || Boolean(stopped));
+    latest && !inTask && !actions.turnActive && (message.status === 'failed' || Boolean(stopped));
   const { before, process, after } = splitProcess(parts);
   const steps = stepFacts(process).count;
   const said = (list: MessagePart[], offset: number) =>
@@ -112,7 +115,12 @@ export function AiBody({
     <>
       {said(before, 0)}
       {parts.length === 0 && live && <span className="text-ink-muted">正在想…</span>}
-      {steps > 0 && <ProcessFold parts={process} todos={todos} live={live} />}
+      {steps > 0 &&
+        (inTask ? (
+          <ProcessBody parts={process} todos={todos} live={live} />
+        ) : (
+          <ProcessFold parts={process} todos={todos} live={live} />
+        ))}
       {steps === 0 && todos && todos.length > 0 && <Todos items={todos} live={live} />}
       {said(after, before.length + process.length)}
       {message.status === 'failed' && (

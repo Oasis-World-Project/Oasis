@@ -204,6 +204,19 @@ export function refused(err: unknown): string {
   return '这一轮没能开始，请稍后再发一次';
 }
 
+/** 没开成的一轮：AI 那条消息写上原因 */
+export async function markRefused(
+  store: ConversationRepo,
+  conversation: Conversation,
+  message: Message,
+  err: unknown,
+): Promise<Message> {
+  await store.touchConversation(roomOf(conversation));
+  return (
+    (await store.updateMessage(message.id, { status: 'failed', error: refused(err) })) ?? message
+  );
+}
+
 /**
  * harness 明确说了这一轮开不了（4xx，或它自己说正在重启、目录没就绪）。别的（超时、连不上、5xx）
  * 说不准它收没收下，不能当成没开成
@@ -236,34 +249,22 @@ function deliveredFiles(segment: Segment, events: RunEventBody[]): string[] {
   );
 }
 
-/**
- * 动手做了：写了、存下了文件（不只是看），或列了待办。这样的一轮是一个任务（只聊天、只看了看的不是）
- */
-const worked = (segment: Segment) =>
-  Boolean(segment.todos?.length) ||
-  segment.parts.some(
-    (part) => part.type === 'step' && part.status === 'done' && part.files?.length,
-  );
-
-/**
- * 把一段事件写进这条 AI 消息（room：消息在哪个对话里），返回这段里做好的 out/ 里的文件，和这条消息里
- * 动没动手
- */
+/** 把一段事件写进这条 AI 消息（room：消息在哪个对话里），返回这段里做好的 out/ 里的文件 */
 async function append(
   store: ConversationRepo,
   room: string,
   segmentId: string,
   events: RunEventBody[],
   durations: Durations | undefined,
-): Promise<{ files: string[]; worked: boolean }> {
+): Promise<string[]> {
   const message = events.length ? await store.findMessage(room, segmentId) : undefined;
-  if (!message) return { files: [], worked: false };
+  if (!message) return [];
   const next = applyEvents(segmentOf(message), events, durations);
   await store.updateMessage(message.id, {
     content: contentOf(next),
     data: { ...message.data, parts: next.parts, ...(next.todos ? { todos: next.todos } : {}) },
   });
-  return { files: deliveredFiles(next, events), worked: worked(next) };
+  return deliveredFiles(next, events);
 }
 
 /**
@@ -296,6 +297,8 @@ async function afterInterjection(
     kind: 'text',
     data: {
       runId,
+      // 在任务箱里做的一轮：接着写的这一段也在箱子里
+      ...(previous?.data.box ? { box: previous.data.box } : {}),
       parts: running,
       ...(before.todos ? { todos: before.todos } : {}),
     },
@@ -324,10 +327,8 @@ export async function writeEvents(
       let { segmentId, unheard = 0 } = turn;
       const room = roomOf(conversation);
       const delivering = [...(turn.delivering ?? [])];
-      let did = turn.worked === true;
-      const deliver = ({ files, worked }: { files: string[]; worked: boolean }) => {
+      const deliver = (files: string[]) => {
         for (const path of files) if (!delivering.includes(path)) delivering.push(path);
-        did ||= worked;
       };
       let pending: RunEventBody[] = [];
       for (const event of events) {
@@ -349,7 +350,6 @@ export async function writeEvents(
         segmentId,
         unheard,
         ...(delivering.length ? { delivering } : {}),
-        ...(did ? { worked: true } : {}),
       });
       return true;
     });

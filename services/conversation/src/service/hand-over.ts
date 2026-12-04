@@ -1,7 +1,7 @@
 // 开一轮时交给 AI 的文件：用户随消息发的文件、「让 AI 改」的画布成果，
 // 以及接在用户的话后面、告诉 AI 文件在哪的说明。
 import type { ArtifactBody, ArtifactLookupResult } from '@oasis/contracts/canvas';
-import type { MessageArtifact, MessageAttachment } from '@oasis/contracts/conversation';
+import type { Dispatch, MessageArtifact, MessageAttachment } from '@oasis/contracts/conversation';
 import type { StartRunBody } from '@oasis/contracts/harness';
 
 const sizeText = (bytes: number) =>
@@ -60,11 +60,17 @@ export function handOver(
 export const CLOUD_NOTE =
   '（这件事用户选了「云端派送」：重活放到租来的云端机器上做，用 oasis-tool cloud，按这件事挑大小，做法见技能 cloud。）';
 
-/** 这一轮用户说的话（几句连起来）、带的文件、要改的画布成果，有没有派到云端 */
-export function gather(messages: { content: string; data: Record<string, unknown> }[]) {
+/**
+ * 这一轮用户说的话（几句连起来）、带的文件、要改的画布成果；是不是派送出去的（哪一种、哪句话派的），
+ * 是不是在哪个任务箱里说的
+ */
+export function gather(messages: { id: string; content: string; data: Record<string, unknown> }[]) {
+  const sent = messages.find((m) => m.data.dispatch === 'local' || m.data.dispatch === 'cloud');
+  const inBox = messages.find((m) => typeof m.data.box === 'string');
   return {
     text: messages.map((m) => m.content).join('\n\n'),
-    cloud: messages.some((m) => m.data.cloud === true),
+    dispatch: sent ? { via: sent.data.dispatch as Dispatch, from: sent.id } : undefined,
+    box: inBox ? (inBox.data.box as string) : undefined,
     attachments: messages.flatMap(
       (m) => (m.data as { attachments?: MessageAttachment[] }).attachments ?? [],
     ),
@@ -76,6 +82,17 @@ export function gather(messages: { content: string; data: Record<string, unknown
       ),
     ],
   };
+}
+
+/**
+ * 排着队的话里下一轮带走哪几句：派送的一句单开一轮（它是一个新任务）；别的从头数到「换了地方」为止——
+ * 在同一个任务箱里说的连着的几句、或聊天里连着的几句一起交给 AI，剩下的等再下一轮
+ */
+export function nextBatch<M extends { data: Record<string, unknown> }>(pending: M[]): M[] {
+  const [first] = pending;
+  if (!first || first.data.dispatch) return pending.slice(0, 1);
+  const end = pending.findIndex((m) => m.data.dispatch || m.data.box !== first.data.box);
+  return end < 0 ? pending : pending.slice(0, end);
 }
 
 /** 用户的话后面接上说明 */

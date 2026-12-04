@@ -40,6 +40,7 @@ export const media = {
       t,
       'media',
       '做一张活动海报、一张横幅（PNG）和一份插着海报的说明文档（DOCX）',
+      { dispatch: 'local' },
     );
     const messages = await t.user.waitTurn(id, '图文交付');
     const [run] = runsOf(id);
@@ -116,7 +117,9 @@ export const video = {
     },
   },
   async run(t) {
-    const id = await start(t, 'video', '生成两段 5 秒的短片：落叶飘下、枫叶特写');
+    const id = await start(t, 'video', '生成两段 5 秒的短片：落叶飘下、枫叶特写', {
+      dispatch: 'local',
+    });
     const messages = await t.user.waitTurn(id, '短片交付');
     const [run] = runsOf(id);
     t.check(run?.status === 'succeeded', `这一轮应成功：${run?.status} ${run?.error ?? ''}`);

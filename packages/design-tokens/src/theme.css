@@ -20,6 +20,12 @@
   --color-glass-active: var(--oasis-glass-active);
   --color-nav-on: var(--oasis-nav-on);
   --color-nav-here: var(--oasis-nav-here);
+  --color-box-local: var(--oasis-box-local);
+  --color-box-local-badge: var(--oasis-box-local-badge);
+  --color-box-local-ink: var(--oasis-box-local-ink);
+  --color-box-cloud: var(--oasis-box-cloud);
+  --color-box-cloud-badge: var(--oasis-box-cloud-badge);
+  --color-box-cloud-ink: var(--oasis-box-cloud-ink);
   --color-person-me: var(--oasis-person-me);
   --color-person-2: var(--oasis-person-2);
   --color-person-3: var(--oasis-person-3);

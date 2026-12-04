@@ -1,6 +1,8 @@
-// 输入框上的两样：「＋」弹出的菜单（云端派送、上传文件、引用工作台里的文件）和上面那行「几个 AI 在忙」。
+// 输入框上的两样：「＋」弹出的菜单（本地派送、云端派送、上传文件、引用工作台里的文件）和上面那行「几个 AI 在忙」。
+import type { Dispatch } from '@oasis/contracts/conversation';
 import { MAX_FILE_REFS } from '@oasis/contracts/group';
 import { useState } from 'react';
+import { DISPATCHES, VIA, ViaBadge } from '../chat/dispatch.tsx';
 import { AiAvatar } from '../ui/Avatar.tsx';
 import { aiLook, working } from './people.ts';
 import { Popover } from '../ui/Popover.tsx';
@@ -13,22 +15,23 @@ const MENU_ITEM =
   'h-11 cursor-pointer rounded-[20px] border-0 bg-transparent px-3 text-left text-sm font-medium text-ink hover:bg-glass-active disabled:cursor-not-allowed disabled:opacity-45';
 
 /**
- * 「＋」弹出的菜单：云端派送的开关、上传文件；群里还有引用工作台里的文件（再点开是群文件的单子）
+ * 「＋」弹出的菜单：本地派送、云端派送两个开关（选了，这句话发出去就是一个任务）、上传文件；群里还有引用
+ * 工作台里的文件（再点开是群文件的单子）
  */
 export function PlusMenu({
   anchor,
   refs,
-  cloud,
-  onCloud,
+  dispatch,
+  onDispatch,
   onUpload,
   onRef,
   onClose,
 }: {
   anchor: string;
   refs: string[];
-  /** 这句话是不是「云端派送」：做它的那一轮 AI 可以租云端机器 */
-  cloud: boolean;
-  onCloud: (next: boolean) => void;
+  /** 这句话要不要派送出去：是不是任务由用户定，派送的才是（本地派送、云端派送） */
+  dispatch: Dispatch | null;
+  onDispatch: (next: Dispatch | null) => void;
   onUpload: () => void;
   onRef: (path: string) => void;
   onClose: () => void;
@@ -68,30 +71,40 @@ export function PlusMenu({
         </>
       ) : (
         <>
-          <button
-            type="button"
-            role="menuitemcheckbox"
-            aria-checked={cloud}
-            onClick={() => onCloud(!cloud)}
-            className="flex cursor-pointer items-center gap-2.5 rounded-[20px] border-0 bg-transparent px-3 py-2.5 text-left text-ink hover:bg-glass-active"
-          >
-            <span className="flex flex-1 flex-col">
-              <span className="text-sm font-medium">云端派送</span>
-              <span className="text-xs text-ink-muted">
-                {dm
-                  ? 'AI 按这件事租一台合适的云端机器干重活（按时长收费），过程照样在这里看'
-                  : 'AI 按这件事租一台合适的云端机器干重活（按时长收费）；没 @ 谁时挑最对口的 AI 负责'}
-              </span>
-            </span>
-            <span
-              aria-hidden="true"
-              className={`relative h-[22px] w-[38px] shrink-0 rounded-full ${cloud ? 'bg-accent' : 'bg-dot-idle'}`}
-            >
-              <span
-                className={`absolute top-[3px] size-4 rounded-full bg-on-solid shadow-raised ${cloud ? 'left-[19px]' : 'left-[3px]'}`}
-              />
-            </span>
-          </button>
+          {DISPATCHES.map((via) => {
+            const on = dispatch === via;
+            return (
+              <button
+                key={via}
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={on}
+                onClick={() => onDispatch(on ? null : via)}
+                className={`flex cursor-pointer items-center gap-2.5 rounded-[20px] border-0 px-3 py-2.5 text-left text-ink hover:bg-glass-active ${on ? 'bg-glass-active' : 'bg-transparent'}`}
+              >
+                <ViaBadge via={via} size={28} />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="text-sm font-medium">{VIA[via].label}</span>
+                  <span className="text-xs text-ink-muted">
+                    {via === 'cloud'
+                      ? '租一台云端机器做'
+                      : dm
+                        ? '就在这段对话干活的地方做'
+                        : '在群的文件夹里做'}
+                  </span>
+                </span>
+                <span
+                  aria-hidden="true"
+                  className={`relative h-[22px] w-[38px] shrink-0 rounded-full ${on ? 'bg-accent' : 'bg-dot-idle'}`}
+                >
+                  <span
+                    className={`absolute top-[3px] size-4 rounded-full bg-on-solid shadow-raised ${on ? 'left-[19px]' : 'left-[3px]'}`}
+                  />
+                </span>
+              </button>
+            );
+          })}
+          <span aria-hidden="true" className="mx-3 my-1 h-px bg-hairline" />
           <button type="button" role="menuitem" onClick={onUpload} className={MENU_ITEM}>
             上传文件
           </button>

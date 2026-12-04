@@ -1,5 +1,6 @@
-// 点开一个任务弹出的窗：谁负责、用时、花费，成果在上、过程在下；能停下、让它继续、结束了的能删；它在等你点确认卡时就在这里点；
-// 是分工单里还没结束的一项还能改派、改要求、撤掉。照原型 ㉕ ㉚。
+// 点开任务箱（聊天里的、工作台上的一条）弹出的窗：哪种派送、谁在做、状态、用时、花费；成果在上，下面是这个
+// 任务里的全部记录（TaskThread.tsx：它做的每一步、它问的、你说的），底下能接着对它说；能停下、让它继续、结束了
+// 的能删；它在等你点确认卡时就在这里点；是分工单里还没结束的一项还能改派、改要求、撤掉。照原型 ㉕ ㉚ ㉜。
 import type { AssignEditBody } from '@oasis/contracts/group';
 import { X } from 'lucide-react';
 import { useState } from 'react';
@@ -7,7 +8,7 @@ import { confirmTurn, editAssign, stopRun } from '../../api/queries.ts';
 import { ChangedFiles } from '../../chat/ChangedFiles.tsx';
 import { ConfirmationCards } from '../../chat/ConfirmationCards.tsx';
 import { ConfirmButton } from '../../chat/parts.tsx';
-import { ProcessBody } from '../../chat/Process.tsx';
+import { ViaTag } from '../../chat/dispatch.tsx';
 import { elapsedText, useNow } from '../../chat/task-status.ts';
 import { AiAvatar } from '../../ui/Avatar.tsx';
 import { Dialog } from '../../ui/Dialog.tsx';
@@ -16,7 +17,9 @@ import { actionsFor } from '../ai-actions.ts';
 import { aiLook, runsOf } from '../people.ts';
 import { dmAct, useRoom } from '../room.ts';
 import { useRemoveTask } from './remove-task.ts';
+import { AiStack, StateTag, useAiNames } from './TaskBox.tsx';
 import type { RoomTask } from './tasks.ts';
+import { TaskThread } from './TaskThread.tsx';
 
 const QUIET =
   'h-9 cursor-pointer rounded-full border-0 bg-glass-active px-3.5 text-[12.5px] text-ink shadow-edge-strong disabled:opacity-45';
@@ -128,7 +131,7 @@ function PlanActions({ plan }: { plan: NonNullable<RoomTask['plan']> }) {
   );
 }
 
-/** 点开的那个任务：谁负责、用时、花费，停下或让它继续，是分工单里的一项还能改它；成果在上，过程在下 */
+/** 点开的那个任务：哪种派送、谁在做、状态，停下或让它继续，是分工单里的一项还能改它；成果在上，过程和对话在下 */
 export function TaskDialog({
   task,
   onClose,
@@ -140,8 +143,10 @@ export function TaskDialog({
 }) {
   const room = useRoom();
   const { group, me, owner, models, busy } = room;
-  const actions = actionsFor(room, task.key);
+  // 「让它继续」是在这个任务里说的：带着任务箱发
+  const actions = actionsFor(room, task.key, task.box);
   const look = aiLook(models, task.key);
+  const names = useAiNames(task.ais);
   const now = useNow(task.live);
   const ai = group.ais.find((item) => item.key === task.key);
   // 这个任务正在做的那一轮。群主和引来它的人能停
@@ -161,7 +166,7 @@ export function TaskDialog({
     (plan.item.status === 'waiting' || plan.item.status === 'running') &&
     (owner || plan.callers.includes(me));
   const facts = [
-    `${look.name} 负责`,
+    task.ais.length > 1 ? `${names} 一起做` : `${look.name} 负责`,
     task.live || ended !== undefined
       ? `用时 ${elapsedText((ended ?? now) - Date.parse(task.startedAt))}`
       : '',
@@ -175,10 +180,16 @@ export function TaskDialog({
       className="max-h-full w-[760px] gap-[18px] bg-glass-active p-6"
     >
       <header className="flex items-start gap-3.5">
-        <AiAvatar mono={look.mono} glow={look.glow} size={48} glowing={task.live} />
+        <AiStack keys={task.ais} size={48} glowing={task.live} />
         <div className="min-w-0 flex-1">
-          <h2 className="m-0 break-words text-[28px] font-light leading-[1.2]">{task.title}</h2>
-          <p className="m-0 mt-1.5 text-[13px] text-ink-muted">{facts.join(' · ')}</p>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="m-0 break-words text-[28px] font-light leading-[1.2]">{task.title}</h2>
+            <StateTag state={task.state} />
+          </div>
+          <p className="m-0 mt-1.5 flex flex-wrap items-center gap-2 text-[13px] text-ink-muted">
+            {task.box && <ViaTag via={task.via} />}
+            {facts.join(' · ')}
+          </p>
         </div>
         {canStop && (
           <button type="button" disabled={busy} onClick={() => void stop()} className={QUIET}>
@@ -192,7 +203,7 @@ export function TaskDialog({
             onClick={() => void actions.say('continue', '继续')}
             className="h-9 cursor-pointer rounded-full border-0 bg-accent px-3.5 text-[12.5px] font-medium text-on-accent disabled:opacity-45"
           >
-            让它继续
+            继续
           </button>
         )}
         {removable && (
@@ -225,10 +236,9 @@ export function TaskDialog({
           onDecided={() => void room.refresh()}
         />
       ) : (
-        task.asking && (
+        task.state === 'confirm' && (
           <p className="m-0 rounded-bubble bg-accent-tint px-4 py-3 text-[13.5px] text-accent-ink">
-            <span className="font-medium">在等人：</span>
-            {task.note}。到聊天里回它。
+            在等叫它做这件事的人点确认。
           </p>
         )
       )}
@@ -265,13 +275,9 @@ export function TaskDialog({
         )}
         {task.changed && <ChangedFiles paths={task.changed} heading="m-0 text-sm font-medium" />}
         {plan && editable && <PlanActions key={`${plan.messageId}:${plan.item.id}`} plan={plan} />}
-        <section aria-label="过程" className="flex flex-col gap-2.5">
-          <h3 className="m-0 text-sm font-medium">过程</h3>
-          {task.parts.length > 0 || task.todos?.length ? (
-            <ProcessBody parts={task.parts} todos={task.todos} live={task.live} />
-          ) : (
-            <p className="m-0 text-[13px] text-ink-muted">{task.note}。还没有可以看的步骤。</p>
-          )}
+        <section aria-label="过程和对话" className="flex flex-col gap-2.5">
+          <h3 className="m-0 text-sm font-medium">过程和对话</h3>
+          <TaskThread task={task} />
         </section>
       </div>
     </Dialog>

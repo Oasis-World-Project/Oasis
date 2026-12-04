@@ -69,7 +69,14 @@ export function ChatRoom({
     }),
     [files, tasks, openFile, openTasks],
   );
-  const focused = tasks.find((item) => item.runId === workbench.focus);
+  // 点开的那个任务：按任务箱找，也认它做过的任何一轮（在箱子里接着说会多出新的一轮，弹窗不能因此关掉）
+  const opened = workbench.focus;
+  const focused =
+    opened === undefined
+      ? undefined
+      : tasks.find(
+          (item) => item.box === opened || item.runId === opened || item.runs?.includes(opened),
+        );
   /** 和 AI 的私聊里点开的文件：弹出预览 */
   const popup = workbench.current;
   const { vault, ...vaultWindow } = useVault(group);

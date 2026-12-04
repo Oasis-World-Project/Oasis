@@ -1,17 +1,14 @@
 // 聊天里的消息（群、好友、和 AI 的私聊同一套）。照原型 ②：每句话都有头像和名字，别人的在左、我的在右；
-// 时间分隔、话带的文件、AI 的话（气泡带它的光色；干活的过程收成一行，点开看）、任务（和工作台里是同一条）。
+// 时间分隔、话带的文件、AI 的话（气泡带它的光色；干活的过程收成一行，点开看）。
+// 任务箱（照原型 ㉛）：派送出去的那句话下面跟一个任务箱，这个任务里的话（AI 在箱子里说的做的、用户点开箱子在里面
+// 说的）不在聊天里一条条显示，都收在箱子里；箱子在做着时在外面说的话，AI 接着回的那一句在聊天里也显示一份。
 // 群里一次只有一个 AI 在做：排着等这一轮做完的话，下面写着轮到谁。和 AI 的私聊里排着队还没交给它的话
 // 不在这里（在输入框上面），开新话题的地方有一条分隔。
-import type { Mention, MessageArtifact, MessageAttachment } from '@oasis/contracts/conversation';
+import type { Mention } from '@oasis/contracts/conversation';
 import type { GroupMessage, GroupSnapshot } from '@oasis/contracts/group';
-import { Link } from '@tanstack/react-router';
-import { PencilLine } from 'lucide-react';
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { groupAttachmentUrl } from '../api/queries.ts';
-import { uploadUrl } from '../api/upload.ts';
+import { Fragment, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { AiBody } from '../chat/AiMessage.tsx';
-import { FileChip } from '../chat/FileChip.tsx';
-import { FilePreview, type PreviewFile } from '../chat/FilePreview.tsx';
+import { ViaTag } from '../chat/dispatch.tsx';
 import { MessageText } from '../chat/MessageText.tsx';
 import { splitBlocks } from '../chat/blocks.ts';
 import { ChatActionsContext } from '../chat/use-chat-actions.ts';
@@ -20,13 +17,14 @@ import { AiAvatar } from '../ui/Avatar.tsx';
 import { actionsFor } from './ai-actions.ts';
 import { AssignProgress } from './AssignProgress.tsx';
 import { MemberAvatar } from './Members.tsx';
+import { MessageFiles, RevisedArtifacts } from './MessageFiles.tsx';
 import { MessageActions } from './MessageActions.tsx';
 import { aiLook, DIVIDER_GAP_MS, dividerText } from './people.ts';
 import { splitMentions } from './mention-text.ts';
-import { mentionText, uploadPath, useRoom } from './room.ts';
+import { mentionText, useRoom } from './room.ts';
 import { FilePill } from './workbench/files.tsx';
+import { TaskBox, TaskRef } from './workbench/TaskBox.tsx';
 import { tasksOf } from './workbench/tasks.ts';
-import { TaskRow } from './workbench/TasksTab.tsx';
 
 type TextMessage = Extract<GroupMessage, { kind: 'text' }>;
 
@@ -107,73 +105,6 @@ function SaidText({
   );
 }
 
-/**
- * 一句话带的文件、引用的群文件。群里发的文件就是群文件，点开在工作台看（看到的是现在最新的那一版）；
- * 私聊里文件只跟着这条消息，点开弹出预览。
- */
-function MessageFiles({ message, mine }: { message: TextMessage; mine: boolean }) {
-  const { group } = useRoom();
-  const [preview, setPreview] = useState<PreviewFile | null>(null);
-  const attachments = message.data.attachments ?? [];
-  const refs = message.data.refs ?? [];
-  if (!attachments.length && !refs.length) return null;
-  // 和好友的私聊里文件跟着这个聊天，和 AI 的私聊里是我自己传的
-  const urlOf = (id: string, download?: boolean) =>
-    group.kind === 'direct' ? groupAttachmentUrl(group.id, id, download) : uploadUrl(id, download);
-  const toPreview = (file: MessageAttachment): PreviewFile => ({
-    path: file.name,
-    size: file.size,
-    url: urlOf(file.id),
-    downloadUrl: urlOf(file.id, true),
-  });
-  return (
-    <>
-      <ul
-        aria-label="带的文件"
-        className={`m-0 flex w-full max-w-[320px] list-none flex-col gap-1.5 p-0 ${mine ? 'items-end' : 'items-start'}`}
-      >
-        {group.kind !== 'group'
-          ? attachments.map((file) => (
-              <FileChip
-                key={file.id}
-                file={toPreview(file)}
-                onOpen={() => setPreview(toPreview(file))}
-              />
-            ))
-          : [
-              ...attachments.map((file) => ({ path: uploadPath(file.name), name: file.name })),
-              ...refs,
-            ].map((file, index) => (
-              <li key={index} className="flex max-w-full">
-                <FilePill path={file.path} name={file.name} />
-              </li>
-            ))}
-      </ul>
-      {preview && <FilePreview file={preview} onClose={() => setPreview(null)} />}
-    </>
-  );
-}
-
-/** 「让 AI 改」时带上的成果：点开回到画布里的这份成果 */
-function RevisedArtifacts({ artifacts }: { artifacts: MessageArtifact[] }) {
-  return (
-    <ul aria-label="要改的成果" className="m-0 flex list-none flex-wrap justify-end gap-1.5 p-0">
-      {artifacts.map((a) => (
-        <li key={a.id}>
-          <Link
-            to="/canvas/artifacts/$artifactId"
-            params={{ artifactId: a.id }}
-            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-glass-active px-3 text-[12.5px] text-ink no-underline shadow-edge-strong"
-          >
-            <PencilLine size={13} aria-hidden="true" />
-            要改：{a.name}
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 function UserMessage({
   message,
   unseen,
@@ -191,19 +122,20 @@ function UserMessage({
   const running = group.ais.find((ai) => ai.runId);
   // 只发了文件、没写字，也没 @ 谁：不画空气泡
   const said = message.content.length > 0 || mentions.length > 0;
-  // 派到云端的写明；对全体说的话（@ 了全体，或派到云端又没点名）写明挑了谁先出来负责
-  const { cloud, lead, interjection, artifacts = [] } = message.data;
-  const note = (cloud || lead || interjection) && (
-    <span>
-      {[
-        cloud ? '云端派送' : '',
-        lead ? `由 ${aiLook(models, lead).name} 先出来负责` : '',
-        // 私聊里的插话：送进去了，AI 做完手上这一步才看
-        interjection ? (unseen ? '插话 · AI 做完手上这一步就会看到' : '插话') : '',
-      ]
-        .filter(Boolean)
-        .join(' · ')}
-    </span>
+  // 派送出去的写明是哪一种；对全体说的话（@ 了全体，或派送时没点名）写明挑了谁先出来负责
+  const { dispatch, lead, interjection, artifacts = [] } = message.data;
+  const words = [
+    lead ? `由 ${aiLook(models, lead).name} 先出来负责` : '',
+    // 私聊里的插话：送进去了，AI 做完手上这一步才看
+    interjection ? (unseen ? '插话 · AI 做完手上这一步就会看到' : '插话') : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const note = (dispatch || words) && (
+    <>
+      {dispatch && <ViaTag via={dispatch} />}
+      {words && <span>{words}</span>}
+    </>
   );
   return (
     <Row
@@ -275,51 +207,102 @@ function AiSays({ message, latest }: { message: TextMessage; latest: boolean }) 
             style: { background: `color-mix(in srgb, ${look.glow} 14%, transparent)` },
           }}
         />
+        {/* 不是任务的一轮交的成果（任务的在任务箱里） */}
+        {(message.data.files?.length ?? 0) > 0 && (
+          <ul aria-label="交出的文件" className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+            {message.data.files?.map((file) => (
+              <li key={file.artifactId} className="flex max-w-full">
+                <FilePill path={file.path} name={file.name} />
+              </li>
+            ))}
+          </ul>
+        )}
         {message.status !== 'streaming' && said && <MessageActions text={said} />}
       </div>
     </Row>
   );
 }
 
+/** AI 在箱子里的一段话开头说的那几句（第一步之前的文字） */
+const leadText = (message: TextMessage) => {
+  const parts = message.data.parts ?? [];
+  const end = parts.findIndex((part) => part.type !== 'text');
+  return (end < 0 ? parts : parts.slice(0, end)).filter((part) => part.type === 'text');
+};
+
 /**
- * 聊天里的一个任务：和群工作台「任务」里是同一条（点开弹出它的窗：成果、过程），下面是它交的文件（点开预览：
- * 群里在工作台，和 AI 的私聊里弹出来）。
+ * 任务箱在做着时在箱子外面说的话，AI 接着回的那一句：它在箱子里，聊天里也显示一份，下面带着说的是哪个任务
+ * （只是看着隔开，上下文是同一份；点那个任务也是打开任务箱）
  */
+function AsideReply({ message }: { message: TextMessage }) {
+  const { models, bench } = useRoom();
+  const look = aiLook(models, message.authorId, message.displayName);
+  const task = bench.tasks.find((item) => item.box === message.data.box);
+  const reply = { ...message, status: 'complete' as const, data: { parts: leadText(message) } };
+  return (
+    <Row name={look.name} avatar={<AiAvatar mono={look.mono} glow={look.glow} size={30} />}>
+      <div className="flex min-w-0 max-w-[min(640px,100%)] flex-col items-start gap-2 text-[14.5px] leading-[1.65]">
+        <AiBody
+          message={reply}
+          latest={false}
+          bubble={{
+            className: 'bubble-in shadow-bubble-edge',
+            style: { background: `color-mix(in srgb, ${look.glow} 14%, transparent)` },
+          }}
+        />
+        {task && <TaskRef task={task} onOpen={() => bench.openTasks(task.box)} />}
+      </div>
+    </Row>
+  );
+}
+
+/** 聊天里的任务箱：和工作台「任务」里是同一个任务，点开弹出它的窗（成果、过程和对话） */
 function TaskStrip({ message }: { message: Extract<GroupMessage, { kind: 'task' }> }) {
   const { bench } = useRoom();
-  const card = message.data;
   // 已经读到这个任务就用那一条（带着过程）；太早的任务没读到，就按这张卡拼
   const task = useMemo(
-    () => bench.tasks.find((item) => item.runId === card.runId) ?? tasksOf([message])[0],
-    [bench.tasks, card.runId, message],
+    () => bench.tasks.find((item) => item.box === message.id) ?? tasksOf([message])[0],
+    [bench.tasks, message],
   );
-  return (
-    <div className="flex flex-col gap-2 pl-10">
-      {task && (
-        <div className="max-w-[min(640px,100%)]">
-          <TaskRow task={task} onOpen={() => bench.openTasks(card.runId)} />
-        </div>
-      )}
-      {card.files.length > 0 && (
-        <ul aria-label="交出的文件" className="m-0 flex list-none flex-wrap gap-1.5 p-0">
-          {card.files.map((file) => (
-            <li key={file.artifactId} className="flex max-w-full">
-              <FilePill path={file.path} name={file.name} />
-            </li>
-          ))}
-        </ul>
-      )}
+  return task ? (
+    <div className="flex pl-10">
+      <TaskBox task={task} onOpen={() => bench.openTasks(message.id)} />
     </div>
-  );
+  ) : null;
 }
 
 export function RoomMessages({ hasOlder, onOlder }: { hasOlder: boolean; onOlder: () => void }) {
   const room = useRoom();
   const { group, busy } = room;
   // 私聊里排着队、还没交给 AI 的话不在聊天里（在输入框上面），交给它时才进来
-  const messages = useMemo(
+  const all = useMemo(
     () => group.messages.filter((m) => !(m.kind === 'text' && m.data.pending)),
     [group.messages],
+  );
+  // 箱子里的一段 AI 的话，前一句是用户在箱子外面说的：它开头回的那几句在聊天里也显示一份
+  const asides = useMemo(
+    () =>
+      new Set(
+        all.flatMap((m, index) => {
+          const before = all[index - 1];
+          return m.kind === 'text' &&
+            m.role === 'assistant' &&
+            m.data.box &&
+            before?.kind === 'text' &&
+            before.role === 'user' &&
+            !before.data.box &&
+            !before.data.dispatch &&
+            leadText(m).length > 0
+            ? [m.id]
+            : [];
+        }),
+      ),
+    [all],
+  );
+  // 任务箱里的话（AI 在箱子里说的做的、用户点开箱子在里面说的）不在聊天里一条条显示
+  const messages = useMemo(
+    () => all.filter((m) => !(m.kind === 'text' && m.data.box) || asides.has(m.id)),
+    [all, asides],
   );
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -425,14 +408,16 @@ export function RoomMessages({ hasOlder, onOlder }: { hasOlder: boolean; onOlder
                   retractable={message.id === lastMine}
                   // AI 看到插话才在它后面接着写：前面那段还在写、后面还没有它的话，就是还没看到
                   unseen={
-                    messages
-                      .slice(0, index)
+                    all
+                      .slice(0, all.indexOf(message))
                       .some((m) => m.role === 'assistant' && m.status === 'streaming') &&
-                    !messages
-                      .slice(index + 1)
+                    !all
+                      .slice(all.indexOf(message) + 1)
                       .some((m) => m.role === 'assistant' && m.kind === 'text')
                   }
                 />
+              ) : asides.has(message.id) ? (
+                <AsideReply message={message} />
               ) : (
                 <ChatActionsContext.Provider
                   value={actions.get(message.authorId) ?? actionsFor(room, message.authorId)}

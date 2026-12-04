@@ -138,13 +138,16 @@ export const TaskFile = z.object({
 });
 export type TaskFile = z.infer<typeof TaskFile>;
 
+/** 派送的两种：local 就在这段对话干活的地方做；cloud 另租一台云端机器把重活放上去做（machine.ts） */
+export const Dispatch = z.enum(['local', 'cloud']);
+export type Dispatch = z.infer<typeof Dispatch>;
+
 /**
- * 任务卡：一件有成果或明确在做的事（用户 2026-12-02 定）——这一轮交了成果、用了生图视频这类工具、列了待办、
- * 写了或改了文件，就是一个任务；只聊天、只看了看的不是。进行中实时更新状态、花费和登记进画布的成果
- * （做好一个进一个），结束时写上用时、花费和全部成果。
- * 一个任务不止一轮：没做完（出错、停下、在等用户回答、待办没做完）后接着做的、做完后修改的（画布里编辑、
- * 聊天里让它改），都算在这张卡上（runs 多一轮；修改时 revision 加一），卡回到进行中，做完原地换新，花费累加。
- * AI 收尾时在 oasis-deliver 里写明这一轮是哪个任务，按它的。
+ * 任务卡（聊天里画成任务箱）：**是不是任务由用户定**（用户 2026-12-04）——用「本地派送」「云端派送」发出去的那件事
+ * 才是任务，哪怕只是聊聊天；没派送的话，交代得再明确也不出卡，AI 照常在聊天里做。派送开的那一轮一开始就有卡，
+ * 进行中实时更新状态、花费和登记进画布的成果（做好一个进一个），结束时写上用时、花费和全部成果。
+ * 一个任务不止一轮（runs）：用户在箱子里接着说的、画布里让 AI 改的、AI 收尾时在 oasis-deliver 里写明是这个任务的，
+ * 都算在这张卡上，花费累加，成果原地换新。箱子跟任务走、不跟 AI 走：群里几个 AI 做同一件事是同一张卡（ais）。
  */
 export const TaskCard = z.object({
   /** 最近的一轮（看过程看的是它） */
@@ -155,6 +158,16 @@ export const TaskCard = z.object({
   revision: z.number().int().positive().optional(),
   /** 这一轮正等着用户点确认卡 */
   asking: z.boolean().optional(),
+  /** 最近一轮结束时 AI 在等用户回答（问卷、任务单）：还没做完，算进行中 */
+  open: z.boolean().optional(),
+  /** 正在做的这一轮是修改（画布里让 AI 改，或箱子外面说要改）：在「修改中」；箱子里接着说的不算 */
+  fixing: z.boolean().optional(),
+  /** 哪种派送（2026-12-04 以前的卡没有，按本地的显示） */
+  via: Dispatch.optional(),
+  /** 派送它的那条用户消息：群里一次派送叫了几个 AI，靠它找到同一张卡 */
+  from: z.uuid().optional(),
+  /** 做过它的 AI（key），按先后；只有一个时就是这条消息的作者，不记 */
+  ais: z.array(z.string()).optional(),
   /**
    * 做它的那份会话：群里的是群（成果在画布里记在它名下）；更早的私聊云端任务、群里的席位是挂在下面的那一行。
    * 私聊自己做的不记
@@ -177,10 +190,19 @@ export const TaskCard = z.object({
 });
 export type TaskCard = z.infer<typeof TaskCard>;
 
-/** 任务现在在哪一栏：进行中、修改中（做完过、正在改）、已完成（做完、停下、出错都算）。待开始的还没有卡 */
+/**
+ * 任务现在在哪一栏（用户 2026-12-04）：已完成里只有做完的；停下的、出错的、等用户回答的都还没完，在进行中；
+ * 修改中是做完过、从箱子外面要求改的（画布里让 AI 改、聊天里说要改）。待开始的还没有卡
+ */
 export type TaskPhase = 'doing' | 'fixing' | 'done';
-export const taskPhase = (card: Pick<TaskCard, 'status' | 'revision'>): TaskPhase =>
-  card.status !== 'running' ? 'done' : card.revision ? 'fixing' : 'doing';
+export const taskPhase = (card: Pick<TaskCard, 'status' | 'fixing' | 'open'>): TaskPhase =>
+  card.status === 'running'
+    ? card.fixing
+      ? 'fixing'
+      : 'doing'
+    : card.status === 'done' && !card.open
+      ? 'done'
+      : 'doing';
 
 /**
  * 画布上的一个任务：任务卡，加上做它的那份会话（conversationId，成果上记的也是这个 ID）和聊天在哪
@@ -259,9 +281,14 @@ export const MessageBody = z.discriminatedUnion('kind', [
       pending: z.boolean().optional(),
       /** 群里，用户：这句 @ 了谁 */
       mentions: z.array(Mention).optional(),
-      /** 用户：打开「云端派送」发的——做它的那一轮可以租云端机器（machine.ts） */
-      cloud: z.boolean().optional(),
-      /** 群里，用户：对全体说的话（@ 了全体，或派到云端又没点名），挑中先出来负责的那个 AI（它的 key） */
+      /** 用户：用派送发的——这句话是一个任务，下面跟着它的任务箱 */
+      dispatch: Dispatch.optional(),
+      /**
+       * 在哪个任务箱里（任务卡那条消息的 ID）。用户：这句是点开箱子在里面说的；AI：这一段是在箱子里做的
+       * （派送开的轮、箱子里说话开的轮）。带着它的消息聊天里不单独显示，只在箱子里
+       */
+      box: z.uuid().optional(),
+      /** 群里，用户：对全体说的话（@ 了全体，或派送时没点名），挑中先出来负责的那个 AI（它的 key） */
       lead: z.string().optional(),
       /** 群里，用户：这句引用的群文件 */
       refs: z.array(z.object({ path: z.string(), name: z.string() })).optional(),
@@ -275,6 +302,8 @@ export const MessageBody = z.discriminatedUnion('kind', [
       stopped: z.boolean().optional(),
       /** AI：这一轮结束时的花费（写在这一轮最后一段话上） */
       spentMicro: z.number().int().nonnegative().optional(),
+      /** AI：不是任务的一轮交的成果（已登记进画布），写在这一轮最后一段话上；任务的成果在任务卡上 */
+      files: z.array(TaskFile).optional(),
     }),
   }),
   z.object({ ...MessageBase, kind: z.literal('task'), data: TaskCard }),
@@ -299,8 +328,10 @@ export const SendMessageBody = z.object({
   attachments: z.array(z.uuid()).max(MAX_ATTACHMENTS).default([]),
   /** 「让 AI 改」：画布里要改的成果 id（画布里批注后点「让 AI 改」时带上） */
   artifacts: z.array(z.uuid()).max(MAX_ATTACHMENTS).default([]),
-  /** 「云端派送」：做这件事的那一轮可以租云端机器（还是私聊这份会话的一轮） */
-  cloud: z.boolean().default(false),
+  /** 派送：这句话是一个任务（本地派送、云端派送），聊天里出一个任务箱 */
+  dispatch: Dispatch.optional(),
+  /** 点开任务箱在里面说的：任务卡那条消息的 ID */
+  box: z.uuid().optional(),
 });
 
 /** 发消息的结果：这次新增的消息（用户的话，开了新一轮时还有 AI 的消息）和正在进行的一轮 */

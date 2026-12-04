@@ -23,7 +23,7 @@ const cardFiles = () => (taskCard()?.data.files ?? []) as { path: string }[];
 
 describe('做好一个就进画布', () => {
   it('进行中做完的步骤存下的 out/ 文件马上登记、写到任务卡上；别处的、隐藏的不登记；结束时再登记一遍', async () => {
-    const runId = (await send('画两张海报')).turn!.runId;
+    const runId = (await send('画两张海报', { dispatch: 'local' })).turn!.runId;
     fake.events.set(runId, [
       event(0, 'user_message', { text: '画两张海报' }),
       event(1, 'tool_call', {
@@ -92,12 +92,12 @@ describe('做好一个就进画布', () => {
   });
 
   it('画布的任务列表：这个人私聊里的任务卡，新的在前，带上在哪个私聊', async () => {
-    const first = (await send('画一只猫')).turn!.runId;
+    const first = (await send('画一只猫', { dispatch: 'local' })).turn!.runId;
     Object.assign(activity, { tools: ['image.generate'] });
     await until(taskCard);
     fake.runs.set(first, run(first, { status: 'succeeded', finishedAt: new Date().toISOString() }));
     await finished();
-    const second = (await send('再画一只狗')).turn!.runId;
+    const second = (await send('再画一只狗', { dispatch: 'local' })).turn!.runId;
     await until(() => repo.messages.filter((m) => m.kind === 'task').length === 2 || undefined);
     const tasks = await dms.listTasks(OWNER);
     expect(tasks.map((t) => [t.runId, t.title, t.status, t.conversationId])).toEqual([
@@ -114,7 +114,7 @@ describe('做好一个就进画布', () => {
 
   it('AI 收尾时用 oasis-deliver 写明主成果：记在任务卡上、排在最前面；写的不是这一轮的文件就没有主成果', async () => {
     const deliver = async (said: string) => {
-      const runId = (await send('写报告')).turn!.runId;
+      const runId = (await send('写报告', { dispatch: 'local' })).turn!.runId;
       fake.events.set(runId, [event(0, 'assistant_text', { text: said })]);
       fake.runs.set(
         runId,

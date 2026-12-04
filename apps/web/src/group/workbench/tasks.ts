@@ -1,10 +1,19 @@
-// 工作台「任务」页签上的任务，四栏：待开始、进行中、已完成、修改中。
-// 有任务卡的每一件事是一条（交了文件、列了待办、写了改了文件的才有卡，只聊天的没有）；接着做、让 AI 改，
-// 那几轮算在同一条上（改的时候在「修改中」，改完回「已完成」）；分工单里还没开工的每一项也是一条（在「待开始」）。
-// 从群消息里拼出来：AI 的话（带步骤、待办）和它的任务卡（任务名、花费、交的文件、做过的每一轮）。
-import type { AssignItem, MessagePart, TaskFile, TodoItem } from '@oasis/contracts/conversation';
+// 这段聊天里的任务（聊天里的任务箱、任务弹窗、工作台「任务」页签用的是同一份），四栏：待开始、进行中、已完成、
+// 修改中。是不是任务由用户定：派送出去的才有任务卡，一张卡一条；在箱子里接着说的、让 AI 改的那几轮算在同一条上
+// （箱子里接着说的回到「进行中」，从外面要求改的在「修改中」）；停下的、出错的、等人回答的都还没完，在「进行中」；
+// 分工单里还没开工的每一项也是一条（在「待开始」）。
+// 从消息里拼出来：任务卡（任务名、花费、交的文件、做过的每一轮），和这个任务里的每一句话——派送的那句、
+// 在箱子里说的、在聊天里插进来的，AI 的每一段（带步骤、待办）。
+import type {
+  AssignItem,
+  Dispatch,
+  MessagePart,
+  TaskFile,
+  TodoItem,
+} from '@oasis/contracts/conversation';
 import type { GroupMessage } from '@oasis/contracts/group';
 import { splitBlocks } from '../../chat/blocks.ts';
+import { cardState, type TaskState } from '../../chat/task-status.ts';
 
 export type TaskColumn = 'wait' | 'doing' | 'done' | 'fixing';
 export const TASK_COLUMNS: { id: TaskColumn; title: string }[] = [
@@ -14,12 +23,31 @@ export const TASK_COLUMNS: { id: TaskColumn; title: string }[] = [
   { id: 'fixing', title: '修改中' },
 ];
 
+/** 任务里的一句：用户的话带着在哪说的（派送时、在箱子里、在聊天里），AI 的一段没有 */
+export interface ThreadEntry {
+  message: Extract<GroupMessage, { kind: 'text' }>;
+  where?: 'dispatch' | 'box' | 'chat';
+}
+
 export interface RoomTask {
+  /** 最近的那一轮 */
   runId: string;
-  /** 哪个 AI 的 */
+  /** 做过的每一轮（点开任务用哪一轮的编号都找得到它）；分工单里还没有自己那张卡的一项没有 */
+  runs?: string[];
+  /** 任务箱：任务卡那条消息的 ID（在箱子里说的话带着它）。分工单里还没有自己那张卡的一项没有 */
+  box?: string;
+  /** 最近做它的那个 AI */
   key: string;
+  /** 做过它的 AI，按先后（箱子跟任务走，不跟 AI 走） */
+  ais: string[];
+  /** 哪种派送（2026-12-04 以前的任务没记，按本地的显示） */
+  via: Dispatch;
   title: string;
   column: TaskColumn;
+  /** 现在的状态：任务箱、弹窗上写的那个词 */
+  state: TaskState;
+  /** 这个任务里的每一句，按先后 */
+  thread: ThreadEntry[];
   /** 那句说明：正在做哪一步、在等什么、做了几步 */
   note: string;
   /** 在等人：回答它的问题、点确认卡（这一条上亮一个红点） */
@@ -87,8 +115,12 @@ function itemTasks(message: Assign, shown: Set<string>): RoomTask[] {
     .map((item) => ({
       runId: `${message.id}:${item.id}`,
       key: item.key,
+      ais: [item.key],
+      via: 'local' as const,
       title: item.task,
       column: item.status === 'waiting' ? 'wait' : item.status === 'running' ? 'doing' : 'done',
+      state: item.status === 'waiting' ? 'wait' : item.status === 'running' ? 'doing' : 'done',
+      thread: [],
       note: itemNote(item),
       parts: [],
       files: [],
@@ -120,12 +152,29 @@ export function tasksOf(messages: GroupMessage[]): RoomTask[] {
       (card.data.runs ?? []).map((runId): [string, string] => [runId, card.data.runId]),
     ),
   );
-  const runs = new Map<string, { texts: Text[]; card?: Card }>();
+  const runs = new Map<string, { texts: Text[]; said: Text[]; card?: Card }>();
+  /** 用户的一句话算在哪个任务里：在它箱子里说的、派送出它的那句、开了或插进了它某一轮的 */
+  const taskOfSaid = (message: Text) => {
+    const { box, runId } = message.data;
+    const card =
+      (box && cards.find((found) => found.id === box)) ||
+      cards.find((found) => found.data.from === message.id);
+    return card?.data.runId ?? (runId ? (taskOf.get(runId) ?? runId) : undefined);
+  };
   const plans: Assign[] = [];
   /** 每个 AI 最新说的那条话：只有它上面的问卷还等着人答，只有它出错、停下了还等着人说「继续」 */
   const latest = new Map<string, string>();
   for (const message of unique) {
-    if (message.role !== 'assistant') continue;
+    if (message.role !== 'assistant') {
+      // 排着队还没交给 AI 的话不算
+      const runId = message.kind === 'text' && !message.data.pending && taskOfSaid(message);
+      if (runId && message.kind === 'text') {
+        const run = runs.get(runId) ?? { texts: [], said: [] };
+        runs.set(runId, run);
+        run.said.push(message);
+      }
+      continue;
+    }
     if (message.kind === 'assign') {
       plans.push(message);
       continue;
@@ -133,7 +182,7 @@ export function tasksOf(messages: GroupMessage[]): RoomTask[] {
     const own = message.kind === 'topic' ? undefined : message.data.runId;
     if (!own) continue;
     const runId = taskOf.get(own) ?? own;
-    const run = runs.get(runId) ?? { texts: [] };
+    const run = runs.get(runId) ?? { texts: [], said: [] };
     runs.set(runId, run);
     if (message.kind === 'text') {
       run.texts.push(message);
@@ -141,7 +190,7 @@ export function tasksOf(messages: GroupMessage[]): RoomTask[] {
     } else if (message.kind === 'task') run.card = message;
   }
   const tasks: RoomTask[] = [];
-  for (const [runId, { texts, card }] of runs) {
+  for (const [runId, { texts, said, card }] of runs) {
     const last = texts.at(-1);
     const parts = texts.flatMap((message) => message.data.parts ?? []);
     const steps = parts.filter((part) => part.type === 'step');
@@ -152,11 +201,26 @@ export function tasksOf(messages: GroupMessage[]): RoomTask[] {
     const running = live || card.data.status === 'running';
     const failed = last?.status === 'failed' || card.data.status === 'failed';
     const stopped = Boolean(last?.data.stopped) || card.data.status === 'stopped';
-    // 问了人还没等到回答的，这件事还没完：留在进行中
+    // 现在的状态：卡上记的，加上从消息里看出来的（这一段还在写、最新这段话里的问卷还没人答）
+    const known = cardState(card.data);
+    const state: TaskState = running
+      ? known === 'confirm' || known === 'fixing'
+        ? known
+        : 'doing'
+      : failed
+        ? 'failed'
+        : stopped
+          ? 'paused'
+          : answering
+            ? 'asking'
+            : known === 'asking'
+              ? 'asking'
+              : 'done';
+    // 已完成里只有做完的；修改中是从箱子外面要求改的那一轮正在做；别的都还没完，在进行中
     const column: TaskColumn =
-      running || answering ? (card.data.revision ? 'fixing' : 'doing') : 'done';
-    const resumable = !running && newest && (failed || stopped);
-    const asking = answering || Boolean(running && card.data.asking);
+      state === 'done' ? 'done' : running && card.data.fixing ? 'fixing' : 'doing';
+    const resumable = !running && (failed || stopped);
+    const asking = state === 'asking' || state === 'confirm';
     const todos = texts.findLast((message) => message.data.todos?.length)?.data.todos;
     const doing = steps.findLast((step) => step.status === 'running');
     const { files } = card.data;
@@ -170,20 +234,37 @@ export function tasksOf(messages: GroupMessage[]): RoomTask[] {
       .join('，');
     tasks.push({
       runId,
+      runs: card.data.runs ?? [card.data.runId],
+      box: card.id,
       key: (last ?? card).authorId,
+      ais: card.data.ais ?? [card.authorId],
+      via: card.data.via ?? 'local',
       title: card.data.title ?? texts.find((message) => message.data.title)?.data.title ?? '任务',
       column,
-      note: answering
-        ? '在等人回答它的问题'
-        : running
-          ? card.data.asking
-            ? '在等确认'
-            : (doing?.label ?? '正在想…')
-          : failed
-            ? `出错了${resumable ? '，可以让它继续' : ''}`
-            : stopped
-              ? `停下了${resumable ? '，可以让它继续' : ''}`
-              : did,
+      state,
+      thread: [
+        ...texts.map((message) => ({ message })),
+        ...said.map((message) => ({
+          message,
+          where: message.data.dispatch
+            ? ('dispatch' as const)
+            : message.data.box
+              ? ('box' as const)
+              : ('chat' as const),
+        })),
+      ].sort((a, b) => a.message.seq - b.message.seq),
+      note:
+        state === 'asking'
+          ? '在等人回答它的问题'
+          : running
+            ? card.data.asking
+              ? '在等确认'
+              : (doing?.label ?? '正在想…')
+            : failed
+              ? '出错了，点开可以让它继续'
+              : stopped
+                ? '停下了，点开可以让它继续'
+                : did,
       ...(asking ? { asking } : {}),
       ...(resumable ? { resumable } : {}),
       ...(running && todos?.length
@@ -223,7 +304,7 @@ export const workMark = (messages: GroupMessage[]) =>
       message.kind === 'assign'
         ? `${message.id}:${message.data.status}:${message.data.items.map((item) => `${item.status}${item.key}${item.task.length}${item.removed ? 'x' : ''}`).join('')}`
         : message.kind === 'task'
-          ? `${message.id}:${message.data.status}:${message.data.runId}:${message.data.asking ?? ''}`
+          ? `${message.id}:${message.data.status}:${message.data.runId}:${message.data.asking ?? ''}${message.data.open ?? ''}`
           : message.status === 'streaming'
             ? `${message.id}:live`
             : '',

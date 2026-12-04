@@ -4,7 +4,8 @@ import { removeMessage, steerMessage, stopRun, stopTurn } from '../api/queries.t
 import type { ChatActions } from '../chat/use-chat-actions.ts';
 import { dmAct, type Room } from './room.ts';
 
-export function actionsFor(room: Room, key: string): ChatActions {
+/** box：这些事是在哪个任务箱里做的（答它在箱子里问的、让它接着做）——发的话带着它，接着做那个任务 */
+export function actionsFor(room: Room, key: string, box?: string): ChatActions {
   const { group } = room;
   const dm = group.kind === 'dm';
   // 它正在做的那一轮（群里一次只有一轮；私聊是这段私聊的）；私聊派到云端的任务在任务那一条上停
@@ -15,7 +16,10 @@ export function actionsFor(room: Room, key: string): ChatActions {
     error: null,
     turnActive: Boolean(runId),
     say: (_name, content, attachments) =>
-      room.send(content, dm ? [] : [{ kind: 'ai', key }], attachments ? { attachments } : {}),
+      room.send(content, dm ? [] : [{ kind: 'ai', key }], {
+        ...(attachments ? { attachments } : {}),
+        ...(box ? { box } : {}),
+      }),
     steer: async (messageId) => {
       if (dm) await dmAct(room, () => steerMessage(group.id, messageId));
     },

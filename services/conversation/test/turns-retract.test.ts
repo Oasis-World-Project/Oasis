@@ -73,11 +73,13 @@ describe('删掉我的最后一句', () => {
     expect((await repo.find(conversation.id))?.lastRunId).toBe(second);
 
     fake.undoError = undefined;
-    // 派到云端的也是这份会话的一轮：一样撤回
-    const cloud = await turn('渲染一段动画', '渲染好了', { cloud: true });
+    // 派送出去的也是这份会话的一轮：一样撤回，它的任务箱跟着这句话一起删
+    const cloud = await turn('渲染一段动画', '渲染好了', { dispatch: 'cloud' });
+    expect(repo.messages.some((m) => m.kind === 'task')).toBe(true);
     fake.undoTo = second;
     await remove('渲染一段动画');
     expect(fake.undone).toContain(cloud);
+    expect(repo.messages.some((m) => m.kind === 'task')).toBe(false);
     expect(said()).toEqual(['第一句', '好', '第二句', '好的']);
   });
 

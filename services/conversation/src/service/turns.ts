@@ -18,16 +18,17 @@ import {
   type Message,
 } from '../repo/conversation-repo.ts';
 import type { Turn } from '../repo/schema.ts';
-import { CLOUD_NOTE, gather, handOver, withNote } from './hand-over.ts';
+import { CLOUD_NOTE, gather, handOver, nextBatch, withNote } from './hand-over.ts';
 import type { SeatBrief } from './group-hearing.ts';
 import { createTaskCards } from './task-cards.ts';
-import { tasksNote, unfinishedTask } from './task-identity.ts';
+import { tasksNote } from './task-identity.ts';
 import { taskTitle } from './task-title.ts';
 import { createPrepare, runSettings, SESSION_GONE } from './turn-prepare.ts';
 import {
   contentOf,
   definite,
   failure,
+  markRefused,
   refused,
   segmentOf,
   settleSteps,
@@ -116,19 +117,27 @@ export function createTurns(deps: TurnDeps) {
     const spend = run
       ? await cards.activityOf(accountOf(conversation), run.id).catch((err: unknown) => {
           logger.warn({ err, runId: run.id }, '读这一轮的花费失败');
-          return { spentMicro: 0, tools: [] };
+          return { spentMicro: 0 };
         })
-      : { spentMicro: 0, tools: [] };
+      : { spentMicro: 0 };
     const message = await store.findMessage(roomOf(conversation), turn.segmentId);
-    let said = '';
-    if (message) {
-      const settled = settleSteps(
-        segmentOf(message),
-        status === 'succeeded',
-        run?.finishedAt ?? new Date().toISOString(),
-      );
-      for (const text of notices) settled.parts.push({ type: 'notice', text });
-      said = contentOf(settled);
+    const settled = message
+      ? settleSteps(
+          segmentOf(message),
+          status === 'succeeded',
+          run?.finishedAt ?? new Date().toISOString(),
+        )
+      : undefined;
+    for (const text of notices) settled?.parts.push({ type: 'notice', text });
+    const said = settled ? contentOf(settled) : '';
+    const isTask = await cards.close(store, conversation, turn, {
+      run,
+      status,
+      said,
+      files,
+      spend,
+    });
+    if (message && settled) {
       await store.updateMessage(message.id, {
         content: said,
         status: status === 'failed' ? 'failed' : 'complete',
@@ -138,11 +147,12 @@ export function createTurns(deps: TurnDeps) {
           parts: settled.parts,
           ...(settled.todos ? { todos: settled.todos } : {}),
           spentMicro: spend.spentMicro,
+          // 不是任务的一轮：交的成果列在这段话下面（任务的在任务卡上）
+          ...(!isTask && files.length ? { files } : {}),
           ...(status === 'stopped' || status === 'cancelled' ? { stopped: true } : {}),
         },
       });
     }
-    await cards.close(store, conversation, turn, { run, status, said, files, spend });
     // 和用户的操作错开：拿到 message 锁再收尾，免得用户这时发的话两头落空
     for (let attempt = 0; ; attempt += 1) {
       try {
@@ -158,7 +168,7 @@ export function createTurns(deps: TurnDeps) {
             );
             return;
           }
-          const pending = await locked.pendingMessages(conversation.id);
+          const pending = nextBatch(await locked.pendingMessages(conversation.id));
           if (pending.length) await begin(locked, latest, pending, `pending:${turn.runId}`);
         });
         break;
@@ -263,8 +273,9 @@ export function createTurns(deps: TurnDeps) {
     const runId = (await store.takeRunId(conversation.id)) ?? randomUUID();
     const roomId = roomOf(conversation);
     const { attachments, ...gathered } = gather(userMessages);
-    // 用户打开「云端派送」发的：这一轮可以租云端机器（harness 的 /run/v1/machine）
-    const cloud = brief?.cloud ?? gathered.cloud;
+    // 派送出去的才是任务；在哪个任务箱里说的，就接着做那个任务
+    const dispatch = brief?.dispatch ?? gathered.dispatch;
+    const box = brief?.box ?? gathered.box;
     const revisingIds = brief?.revising ?? gathered.revisingIds;
     const text = brief?.text ?? gathered.text;
     for (const m of userMessages) {
@@ -311,7 +322,6 @@ export function createTurns(deps: TurnDeps) {
       return [await aiMessage('failed', {}, refused(err))];
     }
     const handed = merge(brief?.files, handOver(attachments, revising, sessionId));
-    const said = cloud ? withNote(text, CLOUD_NOTE) : text;
     // 任务名：往回看这一轮之前的话（确认的任务单、答的题）；群里用叫它的那句话
     const history = brief ? [] : await store.listMessages(roomId, TITLE_HISTORY);
     const own = new Set(userMessages.map((m) => m.id));
@@ -326,11 +336,19 @@ export function createTurns(deps: TurnDeps) {
         })),
         text,
       );
-    const segment = await aiMessage('streaming', { parts: [], title });
     const startedAt = new Date().toISOString();
-    const revised = await cards.revised(store, conversation, revisingIds);
-    // 上一个任务没做完：这一轮动手了就接着算在它上面（task-identity.ts）
-    const follows = revised ? undefined : await unfinishedTask(store, conversation);
+    // 这一轮算在哪个任务上（新派送的现在就建卡，排在这句话后面）；在箱子里做的，AI 的话带着 box
+    const placed = await cards.place(store, conversation, {
+      runId,
+      title,
+      startedAt,
+      revisingIds,
+      dispatch,
+      box,
+    });
+    const said = placed.cloud ? withNote(text, CLOUD_NOTE) : text;
+    const inBox = placed.turn.boxed ? { box: placed.turn.cardId } : {};
+    const segment = await aiMessage('streaming', { parts: [], title, ...inBox });
     const turn: Turn = {
       runId,
       startedAt,
@@ -338,19 +356,20 @@ export function createTurns(deps: TurnDeps) {
       cursor: -1,
       segmentId: segment.id,
       ...(brief ? { callers: brief.callers, key: brief.key } : {}),
-      ...revised,
-      ...(follows ? { follows } : {}),
+      ...placed.turn,
     };
     if (!(await store.startTurn(conversation.id, turn))) {
       await store.deleteMessage(segment.id);
+      if (placed.opened) await store.deleteMessage(placed.opened);
       throw new HttpError(409, 'turn_active', '这个对话还有一轮在进行');
     }
+    if (turn.revises) await cards.resume(store, conversation, turn);
     const body: StartRunBody = {
       runId,
       ...runSettings(conversation, route, brief),
       prompt: withNote(withNote(said, handed.note), await tasksNote(store, conversation)),
       materials: handed.materials,
-      cloud,
+      cloud: placed.cloud,
     };
     try {
       try {
@@ -369,6 +388,7 @@ export function createTurns(deps: TurnDeps) {
           data: {
             runId,
             title,
+            ...inBox,
             parts: [
               {
                 type: 'notice',
@@ -384,7 +404,8 @@ export function createTurns(deps: TurnDeps) {
       if (definite(err)) {
         logger.warn({ err, conversationId: conversation.id, runId }, '这一轮没能开始');
         await store.endTurn(conversation.id, runId, conversation.lastRunId);
-        return [await finishRefused(store, conversation, segment, err)];
+        await cards.refused(store, conversation, turn);
+        return [await markRefused(store, conversation, segment, err)];
       }
       logger.warn(
         { err, conversationId: conversation.id, runId },
@@ -418,19 +439,6 @@ export function createTurns(deps: TurnDeps) {
     await store.updateTurn(conversation.id, turn.runId, { unheard: (turn.unheard ?? 0) + 1 });
   }
 
-  /** 没开成的一轮：AI 那条消息写上原因 */
-  async function finishRefused(
-    store: ConversationRepo,
-    conversation: Conversation,
-    message: Message,
-    err: unknown,
-  ): Promise<Message> {
-    await store.touchConversation(roomOf(conversation));
-    return (
-      (await store.updateMessage(message.id, { status: 'failed', error: refused(err) })) ?? message
-    );
-  }
-
   return {
     begin,
     /** 打开对话时把这份会话干活的地方提前备好（turn-prepare.ts） */
@@ -446,7 +454,7 @@ export function createTurns(deps: TurnDeps) {
      * 「引导」（调用方拿着 message 锁）：把排着队的一句现在交给 AI，返回新增的消息。有一轮在进行就作为
      * 插话交给它，AI 做完手上这一步就看到（AI 还没开始的话开头那句之后就看到），看到时跟进那边换一条
      * 新的 AI 消息接着写（见 writeEvents），这句挪到聊天最后；没有就用它开一轮。这一轮在交接或收尾、
-     * 送不进去时 409（还排着，做完接着做）。
+     * 送不进去时 409（还排着，做完接着做）。任务箱在做着时新说的话也走这里（dm-service 的 sendMessage）。
      */
     async steer(
       store: ConversationRepo,

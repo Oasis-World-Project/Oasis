@@ -4,7 +4,7 @@
 // 在做就作为插话送进去，没有就看有没有 AI 想接话（group-speak.ts）。群里 AI 花的钱从群的金库出。
 import { randomUUID } from 'node:crypto';
 import { ModelRoute } from '@oasis/contracts/agent';
-import type { Mention } from '@oasis/contracts/conversation';
+import type { Dispatch, Mention, TaskCard } from '@oasis/contracts/conversation';
 import type { AssignEditBody, GroupOptions, GroupSnapshot } from '@oasis/contracts/group';
 import { HttpError, type Logger, type ServiceClient } from '@oasis/service-kit';
 import {
@@ -241,7 +241,8 @@ export function createGroupService(deps: {
     /**
      * 发一句话，可以带文件、引用群文件、让 AI 改它做的成果。群里发的文件同时进群文件。@ 了 AI 的：群有空
      * 就由它开一轮，正忙就排着；没 @ 谁的：正有一轮在做就作为插话送进去，没有就看有没有 AI 想接话。
-     * 返回这句话和刚开的那一轮里 AI 的消息。
+     * dispatch：派送出去的才是任务，没点名就挑最对口的一个负责；box：在哪个任务箱里说的，没点名就交给
+     * 最近做这个任务的那个 AI。返回这句话和刚开的那一轮里 AI 的消息。
      */
     async send(
       userId: string,
@@ -252,17 +253,22 @@ export function createGroupService(deps: {
       files: {
         attachments: string[];
         refs: string[];
-        cloud?: boolean;
+        dispatch?: Dispatch;
+        box?: string;
         artifacts?: string[];
       } = {
         attachments: [],
         refs: [],
       },
     ) {
-      // 先核对是成员；引用群文件、派到云端、让 AI 改成果只有群里能用（私聊发话走 dm-service）
+      // 先核对是成员；引用群文件、派送、任务箱、让 AI 改成果只有群里能用（私聊发话走 dm-service）
       const room = await repo.get(userId, id, NO_MESSAGES);
       const inGroup = room.kind === 'group';
-      const cloud = inGroup && files.cloud === true;
+      const card = inGroup && files.box ? await store.findMessage(id, files.box) : undefined;
+      if (files.box && card?.kind !== 'task')
+        throw new HttpError(404, 'task_not_found', '这个任务已经不在了');
+      // 在箱子里说的就是接着做那个任务，不另派一个
+      const dispatch = inGroup && !card ? files.dispatch : undefined;
       if (!inGroup && (files.refs.length || files.artifacts?.length))
         throw new HttpError(400, 'file_not_found', '引用的文件已经不在群文件里');
       const uploads = await deps.files.resolve(userId, files.attachments, requestId);
@@ -271,7 +277,8 @@ export function createGroupService(deps: {
       const sent = await repo.send(userId, id, content, requestId, mentions, {
         attachments: uploads.map(toAttachment),
         refs,
-        cloud,
+        ...(dispatch ? { dispatch } : {}),
+        ...(card ? { box: card.id } : {}),
         artifacts,
       });
       if (sent.seq === undefined) return seen(sent.snapshot);
@@ -279,8 +286,12 @@ export function createGroupService(deps: {
       await deps.files.uploaded(id, userId, uploads, requestId);
       if (!room.aiCount) return seen(await repo.get(userId, id, { after: sent.seq - 1 }));
       const named = mentions.some((m) => m.kind === 'ai');
-      // 对全体说的（@ 了全体，或派到云端又没点名）：挑一个先出来负责，记在这句话上
-      if (mentions.some((m) => m.kind === 'all') || (cloud && !named)) {
+      // 没点名由谁负责，记在这句话上：任务箱里说的交给最近做这个任务的那个 AI；对全体说的（@ 了全体，
+      // 或派送时没点名）挑一个先出来
+      if (card && !named) {
+        const last = (card.data as TaskCard).ais?.at(-1) ?? card.authorId;
+        await deps.assign?.setLead(id, sent.seq, last);
+      } else if (mentions.some((m) => m.kind === 'all') || (dispatch && !named)) {
         const lead = await pickLead(id);
         if (lead) await deps.assign?.setLead(id, sent.seq, lead);
       }
@@ -292,7 +303,7 @@ export function createGroupService(deps: {
           : groupTurns.next(locked, group, requestId);
       });
       // 没叫到哪个 AI、也没送进正在做的一轮：等群里安静一会儿，看有没有 AI 想接话
-      if (!handled && !named && !cloud && !artifacts.length) deps.speak.nudge(id);
+      if (!handled && !named && !dispatch && !card && !artifacts.length) deps.speak.nudge(id);
       return seen(await repo.get(userId, id, { after: sent.seq - 1 }));
     },
 

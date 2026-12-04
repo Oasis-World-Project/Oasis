@@ -135,7 +135,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的 AI：一个群一份�
   const whoRan = async (runId: unknown) =>
     (
       await pool.query<{ author_id: string }>(
-        "select author_id from messages where author_kind='ai' and data->>'runId'=$1 limit 1",
+        "select author_id from messages where author_kind='ai' and kind='text' and data->>'runId'=$1 limit 1",
         [String(runId)],
       )
     ).rows[0]?.author_id;
@@ -286,16 +286,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的 AI：一个群一份�
     await idle(group.id);
   });
 
-  it('派到云端、编辑任务：都是这份会话里的一轮（派到云端的这一轮能租云端机器）；有一轮在做时排着', async () => {
+  it('派送、编辑任务：都是这份会话里的一轮（云端派送的这一轮能租云端机器）；有一轮在做时排着', async () => {
     const group = await setup();
     await groups.send(owner, group.id, '渲染一段动画', randomUUID(), [], {
       attachments: [],
       refs: [],
-      cloud: true,
+      dispatch: 'cloud',
     });
     const first = fake.starts[0]!;
     expect(first).toMatchObject({ conversationId: group.id, cloud: true });
-    expect(String(first.prompt)).toContain('把一件事派到云端做，判断下来你最对口，由你先出来负责');
+    expect(String(first.prompt)).toContain(
+      '用「云端派送」派出一个任务，判断下来你最对口，由你先出来负责',
+    );
     expect(String(first.prompt)).toContain('「云端派送」：重活放到租来的云端机器上做');
     // 正在做的时候让它改海报：整句排着，这一轮做完由它接着改
     await groups.send(owner, group.id, '标题再大一点', randomUUID(), mentionsOf(['claude']), {
@@ -307,10 +309,60 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的 AI：一个群一份�
     finish(String(first.runId), '海报做好了');
     await until(() => (fake.starts.length === 2 ? true : undefined));
     const revise = fake.starts[1]!;
-    expect(String(revise.prompt)).toContain('轮到你了：阿杰 让你改你做的这个任务。');
+    expect(String(revise.prompt)).toContain('轮到你了：阿杰 让你改这个任务的成果。');
     expect(String(revise.prompt)).toContain('要改的成果');
     finish(String(revise.runId), '改好了');
     await idle(group.id);
+  });
+
+  it('一次派送叫了两个 AI：各做一轮、同一个任务箱（箱子跟任务走）；在箱子里接着说没点名的，交给最近做它的那个 AI，任务回到进行中', async () => {
+    const group = await setup();
+    await groups.send(owner, group.id, '做一张海报', randomUUID(), mentionsOf(['claude', 'glm']), {
+      attachments: [],
+      refs: [],
+      dispatch: 'local',
+    });
+    const cards = async () =>
+      (await groups.get(owner, group.id, { after: 0 })).messages.filter((m) => m.kind === 'task');
+    expect(await cards()).toMatchObject([{ authorId: 'claude', data: { status: 'running' } }]);
+    finish(String(fake.starts[0]!.runId), '图做好了');
+    await until(() => (fake.starts.length === 2 ? true : undefined));
+    expect(await whoRan(fake.starts[1]!.runId)).toBe('glm');
+    finish(String(fake.starts[1]!.runId), '字写好了');
+    await idle(group.id);
+    const [card] = await cards();
+    expect(await cards()).toHaveLength(1);
+    expect(card!.data).toMatchObject({
+      status: 'done',
+      via: 'local',
+      ais: ['claude', 'glm'],
+      runs: [fake.starts[0]!.runId, fake.starts[1]!.runId],
+    });
+    await groups.send(owner, group.id, '标题再大一点', randomUUID(), [], {
+      attachments: [],
+      refs: [],
+      box: card!.id,
+    });
+    await until(() => (fake.starts.length === 3 ? true : undefined));
+    expect(await whoRan(fake.starts[2]!.runId)).toBe('glm');
+    expect(String(fake.starts[2]!.prompt)).toContain('在任务箱里接着说这个任务的事');
+    const [again] = await cards();
+    expect(again!.data).toMatchObject({ status: 'running', runs: { length: 3 } });
+    expect(again!.data).not.toHaveProperty('fixing');
+    // 它在箱子里说的话带着 box
+    const said = (await groups.get(owner, group.id, { after: 0 })).messages.filter(
+      (m) => m.kind === 'text' && m.data.box === card!.id,
+    );
+    expect(said.map((m) => m.role)).toEqual(['assistant', 'assistant', 'user', 'assistant']);
+    finish(String(fake.starts[2]!.runId), '改好了');
+    await idle(group.id);
+    await expect(
+      groups.send(owner, group.id, '说给不存在的箱子', randomUUID(), [], {
+        attachments: [],
+        refs: [],
+        box: randomUUID(),
+      }),
+    ).rejects.toMatchObject({ code: 'task_not_found' });
   });
 
   it('停下：群主和引来这一轮的人可以；移出正在做的 AI 停下它这一轮、不再排着；解散群清掉这份会话、成果留着', async () => {

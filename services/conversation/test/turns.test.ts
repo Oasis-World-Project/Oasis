@@ -193,7 +193,7 @@ describe('AI 消息怎么写', () => {
 
 describe('这一轮的文件', () => {
   it('进度页读这一轮工作目录里的文件：只给这个私聊的主人、只认这个私聊的轮', async () => {
-    const runId = (await send('画两张海报')).turn!.runId;
+    const runId = (await send('画两张海报', { dispatch: 'local' })).turn!.runId;
     const file = await dms.runFile(OWNER, conversation.id, runId, 'out/海报-1.png');
     expect(file.contentType).toBe('image/png');
     expect(Buffer.from(await new Response(file.body).arrayBuffer()).toString()).toBe(
@@ -290,7 +290,7 @@ describe('开一轮、跟进到结束', () => {
   });
 
   it('跟进：AI 说的话和步骤写进消息；做完把成品登记进画布、出任务卡，写上花费；下一轮接着这一轮的会话', async () => {
-    const { turn } = await send('做一个小网页');
+    const { turn } = await send('做一个小网页', { dispatch: 'local' });
     const runId = turn!.runId;
     fake.events.set(runId, [
       event(0, 'user_message', { text: '做一个小网页' }),
@@ -383,16 +383,37 @@ describe('开一轮、跟进到结束', () => {
     expect(fake.starts[1]).toMatchObject({ continueFrom: runId });
   });
 
-  it('只是聊天：没交文件、没用做东西的工具，就没有任务卡；进行中用了生图就先出「进行中」的任务卡', async () => {
+  it('没派送的一轮交了文件：照样进画布，没有任务卡，成果写在 AI 这段话上', async () => {
+    const runId = (await send('做一个小网页')).turn!.runId;
+    fake.events.set(runId, [event(1, 'assistant_text', { text: '做好了' })]);
+    fake.runs.set(
+      runId,
+      run(runId, {
+        status: 'succeeded',
+        finishedAt: new Date().toISOString(),
+        outputs: [{ path: 'site/index.html', size: 120, sha256: 'a'.repeat(64) }],
+      }),
+    );
+    await finished();
+    expect(repo.messages.some((m) => m.kind === 'task')).toBe(false);
+    expect(registered).toMatchObject([{ runId, outputs: [{ path: 'site/index.html' }] }]);
+    expect(aiMessages()[0]?.data.files).toMatchObject([
+      { artifactId: ARTIFACT, path: 'site/index.html', size: 120 },
+    ]);
+  });
+
+  it('没派送的不是任务，没有任务卡；派送的一开始就有「进行中」的任务卡，花费跟着更新', async () => {
     const chat = (await send('你好')).turn!.runId;
     fake.runs.set(chat, run(chat, { status: 'succeeded', finishedAt: new Date().toISOString() }));
     await finished();
     expect(repo.messages.some((m) => m.kind === 'task')).toBe(false);
     expect(registered).toEqual([]);
 
-    const task = (await send('画一只猫')).turn!.runId;
+    const task = (await send('画一只猫', { dispatch: 'local' })).turn!.runId;
     Object.assign(activity, { spentMicro: 40_000, tools: ['image.generate'] });
-    const card = await until(() => repo.messages.find((m) => m.kind === 'task'));
+    const card = await until(() =>
+      repo.messages.find((m) => m.kind === 'task' && m.data.spentMicro === 40_000),
+    );
     expect(card.data).toMatchObject({
       runId: task,
       status: 'running',

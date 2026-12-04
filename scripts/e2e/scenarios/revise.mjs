@@ -74,7 +74,9 @@ export const revise = {
     },
   },
   async run(t) {
-    const id = await start(t, 'revise', '写一段活动文案，再按文案写一份海报说明');
+    const id = await start(t, 'revise', '写一段活动文案，再按文案写一份海报说明', {
+      dispatch: 'local',
+    });
     await t.user.waitTurn(id, '第一版');
     const first = await t.user.waitArtifacts(id, ['文案.md', '海报说明.md']);
     const sheet = first.find((a) => a.path === '海报说明.md');
@@ -124,13 +126,13 @@ export const revise = {
       `让 AI 改应算在原来那张任务卡上（一张卡、两轮、改了 1 次、成果还是那 2 个，AI 写明的主成果排第一）：${JSON.stringify(cards.map((m) => m.data))}`,
     );
 
-    // ---- 云端派送：这句话开的是这份会话的下一轮（接着原会话），带着「云端派送」，AI 用 oasis-tool cloud ----
+    // ---- 云端派送：这句话是一个新任务，开的是这份会话的下一轮（接着原会话），带着「云端派送」，AI 用 oasis-tool cloud ----
     const sent = await t.user.say(id, `数一下名单写一份邀请函 ${marker('revise', 3)}`, {
-      cloud: true,
+      dispatch: 'cloud',
     });
     t.check(
-      sent.messages[0]?.data.cloud === true && !sent.messages[0].data.pending,
-      `云端派送的那句话应记着 cloud、私聊空着就开一轮：${JSON.stringify(sent.messages[0]?.data ?? null)}`,
+      sent.messages[0]?.data.dispatch === 'cloud' && !sent.messages[0].data.pending,
+      `云端派送的那句话应记着 dispatch、私聊空着就开一轮：${JSON.stringify(sent.messages[0]?.data ?? null)}`,
     );
     await t.user.waitTurn(id, '邀请函');
     const all = runsOf(id);

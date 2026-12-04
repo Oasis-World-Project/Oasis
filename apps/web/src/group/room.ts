@@ -1,6 +1,6 @@
 // 聊天页里各块共用的东西：这个房间（群、和好友的私聊、和 AI 的私聊）现在的样子、我是谁、能做的操作。
 import type { ModelEntry } from '@oasis/contracts/agent';
-import type { Mention } from '@oasis/contracts/conversation';
+import type { Dispatch, Mention } from '@oasis/contracts/conversation';
 import type { GroupFile, GroupSnapshot } from '@oasis/contracts/group';
 import { createContext, useContext } from 'react';
 import type { MentionName } from './mention-text.ts';
@@ -10,8 +10,10 @@ import type { RoomTask } from './workbench/tasks.ts';
 export interface SendFiles {
   attachments?: string[];
   refs?: string[];
-  /** 「云端派送」：做这件事的那一轮可以租云端机器；群里没 @ 谁时挑最对口的 AI 出来负责 */
-  cloud?: boolean;
+  /** 派送：这句话是一个任务（聊天里出任务箱，群里上工作台）；群里没 @ 谁时挑最对口的 AI 出来负责 */
+  dispatch?: Dispatch;
+  /** 点开任务箱在里面说的（任务卡那条消息的 ID）：接着做那个任务 */
+  box?: string;
 }
 
 /** 聊天里能点开看的东西和对工作台做的事（工作台只有群有） */

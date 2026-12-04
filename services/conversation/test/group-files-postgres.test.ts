@@ -114,7 +114,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群文件', () => {
     who: string,
     id: string,
     content: string,
-    options: { at?: string[]; attachments?: string[]; refs?: string[] } = {},
+    options: {
+      at?: string[];
+      attachments?: string[];
+      refs?: string[];
+      dispatch?: 'local' | 'cloud';
+    } = {},
   ) =>
     groups.send(
       who,
@@ -122,7 +127,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群文件', () => {
       content,
       randomUUID(),
       (options.at ?? []).map((key) => ({ kind: 'ai' as const, key })),
-      { attachments: options.attachments ?? [], refs: options.refs ?? [] },
+      {
+        attachments: options.attachments ?? [],
+        refs: options.refs ?? [],
+        ...(options.dispatch ? { dispatch: options.dispatch } : {}),
+      },
     );
   const upload = (name: string) => {
     const id = randomUUID();
@@ -268,7 +277,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群文件', () => {
 
   it('群里的任务进群主的画布；群主删任务（画布、工作台同一个接口）：任务卡和它交的成果一起删，聊天留着；别人删不了，还在做时不能删', async () => {
     const id = await setup();
-    await say(owner, id, '写个流程', { at: ['claude'] });
+    await say(owner, id, '写个流程', { at: ['claude'], dispatch: 'local' });
     const running = (await busy(id, 'claude'))!;
     await expect(removeTask(owner, running, 'r')).rejects.toMatchObject({
       code: 'task_running',
@@ -299,7 +308,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群文件', () => {
 
   it('删分工单里没有自己那张卡的一项（没做成的、没接的）：记成删掉了，单子那条消息还在；还没开工的不能删；删一张卡时单子里是它的那一项也记上', async () => {
     const id = await setup();
-    await say(owner, id, '写个流程', { at: ['claude'] });
+    await say(owner, id, '写个流程', { at: ['claude'], dispatch: 'local' });
     const runId = await finish(id, 'claude', { '流程.md': 'e' });
     const item = (n: string, status: string, run: string | null = null) => ({
       id: n,
@@ -339,19 +348,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群文件', () => {
     expect(await items()).toEqual(['1', '3']);
   });
 
-  it('工作台要的消息：动过手的那一轮里 AI 的话（带任务名）和任务卡；只聊天的那一轮不算', async () => {
+  it('工作台要的消息：任务卡和这个任务每一轮里的话（派送的那句、AI 在箱子里说的）；没派送的那一轮不算', async () => {
     const id = await setup();
     await say(owner, id, '你好', { at: ['glm'] });
     await finish(id, 'glm', {});
-    await say(owner, id, '写个流程', { at: ['claude'] });
+    await say(owner, id, '写个流程', { at: ['claude'], dispatch: 'local' });
     const runId = await finish(id, 'claude', { '流程.md': 'd' }, true);
     const { messages } = await files.work(member, id);
     expect(messages.map((m) => [m.kind, m.authorId])).toEqual([
-      ['text', 'claude'],
+      ['text', owner],
       ['task', 'claude'],
+      ['text', 'claude'],
     ]);
-    expect(messages[0]).toMatchObject({ data: { runId, title: '写个流程' } });
-    expect(messages[1]).toMatchObject({ data: { runId, status: 'done' } });
+    expect(messages[0]).toMatchObject({ data: { dispatch: 'local' } });
+    expect(messages[1]).toMatchObject({ data: { runId, status: 'done', via: 'local' } });
+    expect(messages[2]).toMatchObject({ data: { runId, title: '写个流程', box: messages[1]!.id } });
     await expect(files.work(randomUUID(), id)).rejects.toMatchObject({ statusCode: 404 });
   });
 

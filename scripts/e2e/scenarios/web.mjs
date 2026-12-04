@@ -42,7 +42,7 @@ export const chat = {
       ai.length === 1 && ai[0].status === 'complete' && ai[0].content.includes('想做点什么'),
       `AI 应回一句话：${JSON.stringify(ai.map((m) => [m.status, m.content]))}`,
     );
-    t.check(!messages.some((m) => m.kind === 'task'), '只聊天不应出任务卡');
+    t.check(!messages.some((m) => m.kind === 'task'), '没派送的不应出任务卡');
     t.check(
       (ai[0]?.data.spentMicro ?? 0) > 0,
       `这一轮的花费应写在 AI 的话上：${ai[0]?.data.spentMicro}`,
@@ -126,7 +126,9 @@ export const web = {
     },
   },
   async run(t) {
-    const id = await start(t, 'web', '做一个计数小网页，HTML、CSS、JS 分开放');
+    const id = await start(t, 'web', '做一个计数小网页，HTML、CSS、JS 分开放', {
+      dispatch: 'local',
+    });
     const messages = await t.user.waitTurn(id, '网页交付');
     const [run] = runsOf(id);
     t.check(run?.status === 'succeeded', `这一轮应成功：${run?.status} ${run?.error ?? ''}`);
@@ -258,7 +260,7 @@ export const solo = {
     },
   },
   async run(t) {
-    const id = await start(t, 'solo', '做一个带插图的计数小网页');
+    const id = await start(t, 'solo', '做一个带插图的计数小网页', { dispatch: 'local' });
     const messages = await t.user.waitTurn(id, '网页交付');
     const [run] = runsOf(id);
     t.check(run?.status === 'succeeded', `这一轮应成功：${run?.status} ${run?.error ?? ''}`);

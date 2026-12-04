@@ -1,85 +1,10 @@
 // 私聊里的一轮：AI 说的话和步骤、待办、问卷卡和任务单卡（AI 回复里的代码块）、任务卡、插话、
 // 要改的成果。
-import type { MessageBody, TurnState } from '@oasis/contracts/conversation';
-import { createMemoryHistory } from '@tanstack/react-router';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { MessageBody } from '@oasis/contracts/conversation';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createApp } from '../src/app.tsx';
-import { installFakeApi, json, type ExtraRoute } from './fake-api.ts';
-
-const NOW = '2026-11-14T08:00:00.000Z';
-const CONV = '00000000-0000-4000-8000-0000000000c1';
-const RUN = '00000000-0000-4000-8000-0000000000b1';
-const PATH = `/conversation/v1/conversations/${CONV}/messages`;
-const TURN: TurnState = { runId: RUN, startedAt: NOW, confirmations: [] };
-
-const DM = {
-  id: CONV,
-  kind: 'dm',
-  title: 'Claude',
-  modelKey: 'claude',
-  createdAt: NOW,
-  lastMessageAt: NOW,
-  turn: null,
-};
-
-let seq = 0;
-const nextId = () => `00000000-0000-4000-8000-${String(++seq).padStart(12, '0')}`;
-
-function message(
-  kind: MessageBody['kind'],
-  data: object,
-  role: 'user' | 'assistant' = 'assistant',
-  content = '',
-  status: MessageBody['status'] = 'complete',
-): MessageBody {
-  return {
-    id: nextId(),
-    role,
-    content,
-    status,
-    error: null,
-    createdAt: NOW,
-    kind,
-    data,
-  } as MessageBody;
-}
-const user = (content: string, data: object = {}) =>
-  message('text', { runId: RUN, ...data }, 'user', content);
-/** AI 在这一轮里的一段话：按顺序的话、步骤、提示 */
-const ai = (parts: object[], data: object = {}, status: MessageBody['status'] = 'complete') =>
-  message('text', { runId: RUN, parts, ...data }, 'assistant', '', status);
-const say = (text: string) => ({ type: 'text', text });
-
-/** 一个私聊的假后端：消息和正在进行的一轮都能在测试里改；发的话接在后面 */
-function fakeChat(initial: MessageBody[], options: { turn?: TurnState; extra?: ExtraRoute } = {}) {
-  const chat = { messages: [...initial], turn: options.turn ?? null };
-  const api = installFakeApi({
-    signedIn: true,
-    dms: [DM],
-    extra: (method, path, body) => {
-      const custom = options.extra?.(method, path, body);
-      if (custom) return custom;
-      if (method === 'GET' && path === PATH)
-        return json(200, { messages: chat.messages, turn: chat.turn });
-      if (method === 'POST' && path === PATH) {
-        const sent = user((body as { content: string }).content);
-        chat.messages = [...chat.messages, sent];
-        return json(201, { messages: [sent], turn: chat.turn });
-      }
-      return undefined;
-    },
-  });
-  return { chat, api };
-}
-
-async function openChat() {
-  const { App, router } = createApp({
-    history: createMemoryHistory({ initialEntries: [`/dms/${CONV}`] }),
-  });
-  await act(() => router.load());
-  render(<App />);
-}
+import { CONV, RUN, PATH, TURN, message, user, ai, say, fakeChat, openChat } from './dm-chat.tsx';
+import { json } from './fake-api.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -285,7 +210,7 @@ describe('聊天里的任务', () => {
           : undefined,
     });
     await openChat();
-    const row = await screen.findByRole('button', { name: 'Claude：任务' });
+    const row = await screen.findByRole('button', { name: /的任务：任务/ });
     expect(row.textContent).toContain('$0.0400');
     fireEvent.click(row);
     const dialog = screen.getByRole('dialog', { name: '任务' });
@@ -328,12 +253,17 @@ describe('聊天里的任务', () => {
     fakeChat([user('做个网页'), ai([say(said)], { spentMicro: 120_000 }), card]);
     await openChat();
     expect(screen.queryByText(/oasis-deliver/)).toBeNull();
-    const row = await screen.findByRole('button', { name: 'Claude：民宿首页' });
+    const row = await screen.findByRole('button', { name: /的任务：民宿首页/ });
     expect(row.textContent).toContain('交了 2 个文件');
     expect(row.textContent).toContain('$0.1200');
-    // 私聊没有工作台：交的文件点开弹出预览，能下载、能去画布
+    // 私聊没有工作台：交的文件在任务箱点开的窗里，点它弹出预览，能下载、能去画布
     expect(screen.queryByRole('region', { name: /工作台/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '预览 index.html' }));
+    fireEvent.click(row);
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: '民宿首页' })).getByRole('button', {
+        name: 'index.html',
+      }),
+    );
     const preview = await screen.findByRole('dialog', { name: '预览 index.html' });
     expect(within(preview).getByRole('link', { name: /下载/ }).getAttribute('href')).toBe(
       `/api/canvas/v1/artifacts/${PAGE}/content?download=1`,

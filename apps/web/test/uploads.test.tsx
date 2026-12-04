@@ -170,11 +170,11 @@ describe('上传素材', () => {
     fireEvent.change(screen.getByRole('textbox', { name: '消息' }), {
       target: { value: '做一张海报' },
     });
-    fireEvent.click(screen.getByRole('button', { name: '派到云端' }));
+    fireEvent.click(screen.getByRole('button', { name: '派送' }));
     await waitFor(() =>
       expect(api.bodies.at(-1)).toEqual({
         path: `/conversation/v1/conversations/${CONV}/messages`,
-        body: { content: '做一张海报', attachments: [], cloud: true },
+        body: { content: '做一张海报', attachments: [], dispatch: 'cloud' },
       }),
     );
     await waitFor(() => expect(screen.getByRole('button', { name: '发送' })).not.toBeNull());

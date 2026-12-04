@@ -1,5 +1,5 @@
 // 与 migrations/ 里的表一一对应（表结构以 SQL 迁移为准）。
-import type { TaskCard, TaskFile } from '@oasis/contracts/conversation';
+import type { Dispatch, TaskCard, TaskFile } from '@oasis/contracts/conversation';
 import type { Permissions, Workplace } from '@oasis/contracts/harness';
 import type { Confirmation } from '@oasis/contracts/model-gateway';
 import { bigint, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
@@ -18,23 +18,29 @@ export interface Turn {
   segmentId: string;
   /** 送进这一轮、AI 还没看到的插话条数 */
   unheard?: number;
-  /** 任务卡消息：这一轮用了生图、视频这类工具或交了文件才有；改一个任务的那一轮一开始就是那个任务的卡 */
-  cardId?: string;
   /**
-   * 这一轮算在一个已有的任务上（修改它，或接着做没做完的）：那张卡在这一轮之前的样子（名字、做过的每一轮、
-   * 成果、已经花的）。before 是那张卡原来的全部内容（AI 收尾时说这一轮不是这个任务，就照它放回去）；
-   * continues：是程序按「上一件没做完」接上的（不是用户在画布里点了改它）
+   * 任务卡消息：这一轮算在哪个任务上。是不是任务由用户定（2026-12-04）——派送开的一轮一开始就建卡；箱子里
+   * 说话开的、画布里让 AI 改的一轮一开始就是那个任务的卡；AI 收尾时写明是哪个已有任务的，那时才接上。别的轮没有
    */
-  revises?: Pick<TaskCard, 'title' | 'spentMicro' | 'files' | 'main' | 'changed'> & {
+  cardId?: string;
+  /** 这一轮是派送开的：哪种派送、哪句话派的（记在它的任务卡上） */
+  dispatch?: { via: Dispatch; from: string };
+  /** 这一轮是在任务箱里做的（派送开的，或用户在箱子里说话开的）：它的 AI 消息带着 box，聊天里只在箱子里显示 */
+  boxed?: boolean;
+  /**
+   * 这一轮算在一个已有的任务上：那张卡在这一轮之前的样子（名字、做过的每一轮、成果、已经花的、哪种派送、
+   * 做过它的 AI）。continues：接着做（用户在箱子里接着说的、同一次派送的另一个 AI、没做完的任务），做完的任务
+   * 也是回到进行中；没有它就是修改（画布里让 AI 改、箱子外面说要改），卡在修改中、revision 加一
+   */
+  revises?: Pick<
+    TaskCard,
+    'title' | 'spentMicro' | 'files' | 'main' | 'changed' | 'via' | 'from'
+  > & {
     runs: string[];
     revision: number;
-    before?: TaskCard;
+    ais: string[];
     continues?: boolean;
   };
-  /** 这一轮动手做了（写了、存下了文件，或列了待办）：这样的一轮是一个任务 */
-  worked?: boolean;
-  /** 开这一轮时最近那个没做完的任务（卡的消息 ID）：这一轮动手了就接着算在它上面 */
-  follows?: string;
   /** 这一轮在等用户点的确认卡（跟进时从 model-gateway 拿来） */
   confirmations?: Confirmation[];
   /** 做好了、还没登记进画布的文件（out/ 下，相对工作目录）：跟进时登记，做好一个进一个 */

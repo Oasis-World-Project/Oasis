@@ -4,7 +4,7 @@
 // 弹出「召唤谁来回答」，挑了谁就在话里光标处写上「@谁 」（标亮），发出去时按话里的名字认出 @ 了谁。和 AI 的私聊：上面是等你点的确认卡和排着队的话；它在干活、框里没字时，发送键就是停下。
 // 和好友的私聊：没有「@」，「＋」就是发文件。和 AI 的私聊：「＋」里是「云端派送」和上传文件。
 // 「云端派送」只管这一句：发出去就关上。
-import type { Mention } from '@oasis/contracts/conversation';
+import type { Dispatch, Mention } from '@oasis/contracts/conversation';
 import { ArrowUp, AtSign, Plus, Square, X } from 'lucide-react';
 import {
   useCallback,
@@ -21,6 +21,7 @@ import {
 import { confirmTurn, saveGroupHome, saveSetup } from '../api/queries.ts';
 import { PendingFiles } from '../chat/Attachments.tsx';
 import { ConfirmationCards } from '../chat/ConfirmationCards.tsx';
+import { ViaTag } from '../chat/dispatch.tsx';
 import { badgeOf, baseName } from '../chat/files.ts';
 import { HomeBar, type Home } from '../chat/HomeBar.tsx';
 import { QueuedMessages } from '../chat/QueuedMessages.tsx';
@@ -136,7 +137,8 @@ export function RoomComposer({
     input.focus();
     input.setSelectionRange(at, at);
   }, [draft, inputRef]);
-  const [cloud, setCloud] = useState(false);
+  /** 这句话要不要派送出去（本地、云端）：派送的才是任务 */
+  const [dispatch, setDispatch] = useState<Dispatch | null>(null);
   const [open, setOpen] = useState<'mention' | 'plus' | null>(null);
   const locked = sending;
   // 弹层贴着输入框的上沿：上面有「谁在忙」那一行时盖住它，没有时就在输入框上面
@@ -195,9 +197,14 @@ export function RoomComposer({
 
   async function send() {
     if (!canSend) return;
-    if (await room.send(draft.trim(), mentions, { attachments: attachments.ids, refs, cloud })) {
+    const sent = await room.send(draft.trim(), mentions, {
+      attachments: attachments.ids,
+      refs,
+      ...(dispatch ? { dispatch } : {}),
+    });
+    if (sent) {
       setDraft('');
-      setCloud(false);
+      setDispatch(null);
       onSent();
       onRefs([]);
       attachments.clear();
@@ -220,8 +227,8 @@ export function RoomComposer({
   };
   const placeholder = sending
     ? '发送中…'
-    : cloud
-      ? '说说要做成什么样'
+    : dispatch
+      ? '说说要做什么'
       : hint
         ? hint
         : scene === 'dm'
@@ -255,8 +262,8 @@ export function RoomComposer({
         <PlusMenu
           anchor={anchor}
           refs={refs}
-          cloud={cloud}
-          onCloud={setCloud}
+          dispatch={dispatch}
+          onDispatch={setDispatch}
           onUpload={upload}
           onRef={(path) => {
             onRefs([...refs, path]);
@@ -314,11 +321,7 @@ export function RoomComposer({
           </div>
         )}
         <div className="flex min-h-8 flex-wrap items-center gap-1.5">
-          {cloud && (
-            <span className="h-7 shrink-0 rounded-full bg-solid px-2.5 text-[12.5px] font-medium leading-7 text-on-solid">
-              云端派送
-            </span>
-          )}
+          {dispatch && <ViaTag via={dispatch} tall />}
           {/* 后面一层照着同样的字排版，把认出来的 @ 标亮；输入框的字透明、只留光标，叠在它上面 */}
           <div className="grid max-h-40 min-w-0 flex-[1_1_200px] overflow-y-auto">
             <div aria-hidden="true" className={`${TEXT} pointer-events-none text-ink`}>
@@ -417,7 +420,7 @@ export function RoomComposer({
           ) : (
             <button
               type="button"
-              aria-label={cloud ? '派到云端' : '发送'}
+              aria-label={dispatch ? '派送' : '发送'}
               disabled={!canSend}
               onClick={() => void send()}
               className="flex size-11 cursor-pointer items-center justify-center rounded-full border-0 bg-accent text-on-accent shadow-accent disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none"

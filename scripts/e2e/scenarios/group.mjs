@@ -284,9 +284,13 @@ export const group = {
       );
 
       // ---- 有一轮在做时再 @ 它：这句马上作为插话送进正在做的一轮，不另开、不排队 ----
-      await say(owner, groupId, `写一句活动标语 ${marker('group', 3)}`, [
-        { kind: 'ai', key: first },
-      ]);
+      await say(
+        owner,
+        groupId,
+        `写一句活动标语 ${marker('group', 3)}`,
+        [{ kind: 'ai', key: first }],
+        { dispatch: 'local' },
+      );
       await t.provider.waitFor(
         (c) => c.scenario === 'group' && c.say === '3' && c.action === 'bash:0',
         '群里的 AI 开始跑命令',
@@ -315,7 +319,7 @@ export const group = {
       const card = now.messages.find((m) => m.kind === 'task' && m.authorId === first);
       t.check(
         card?.data.status === 'done' && card.data.files.some((file) => file.path === '标语.md'),
-        `交了文件应有它的任务卡：${JSON.stringify(card?.data ?? null)}`,
+        `派送出去的那件事应有它的任务卡：${JSON.stringify(card?.data ?? null)}`,
       );
       const text = await owner.waitContent(groupId, '标语.md', (x) => x.includes('冬日'));
       t.check(text.includes('冬日市集'), `标语应按插话改成冬日：${text}`);
@@ -340,8 +344,8 @@ export const group = {
       );
       await owner.api.put(`${base}/${groupId}/options`, { speak: 'mention' });
 
-      // ---- 群文件只有人传的：群员发一份名单 @ 第二个 AI，名单拷进工作目录；标语是第一个 AI 写在 out/ 里的，
-      //      第二个 AI 直接接着改 ----
+      // ---- 群文件只有人传的：群员发一份名单 @ 第二个 AI（本地派送：这是另一个任务），名单拷进工作目录；
+      //      标语是第一个 AI 写在 out/ 里的，第二个 AI 直接接着改 ----
       const filesOf = async () => (await member.api.get(`${base}/${groupId}/files`)).files;
       const roster = await member.upload('名单.csv', '姓名\n林夏\n阿杰\n小满\n');
       const asked = await say(
@@ -349,7 +353,7 @@ export const group = {
         groupId,
         `按名单把标语改一下 ${marker('group', 6)}`,
         [{ kind: 'ai', key: second }],
-        { attachments: [roster.id] },
+        { attachments: [roster.id], dispatch: 'local' },
       );
       const withFiles = asked.messages.findLast((m) => m.role === 'user');
       t.check(
@@ -373,9 +377,11 @@ export const group = {
       t.check(edited.includes('冬日市集（3 位嘉宾）'), `标语应是第二个 AI 改过的那一版：${edited}`);
       const work = (await member.api.get(`${base}/${groupId}/work`)).messages;
       t.check(
-        work.some((m) => m.kind === 'text' && m.authorId === second && m.data.title) &&
-          work.some((m) => m.kind === 'task' && m.authorId === first),
-        `工作台应看得到两个 AI 动过手的那几轮：${JSON.stringify(work.map((m) => [m.kind, m.authorId]))}`,
+        work.some((m) => m.kind === 'task' && m.authorId === first) &&
+          work.some((m) => m.kind === 'task' && m.authorId === second) &&
+          work.some((m) => m.kind === 'text' && m.authorId === second && m.data.box) &&
+          work.some((m) => m.kind === 'text' && m.role === 'user' && m.data.dispatch === 'local'),
+        `工作台应看得到两个派送出来的任务：任务卡、派送的那句话、AI 在箱子里的话：${JSON.stringify(work.map((m) => [m.kind, m.authorId]))}`,
       );
 
       // ---- 群里的任务在群主的画布里（记着是群这份会话做的）；群主删掉改标语的那个任务：任务卡和成果一起没了 ----

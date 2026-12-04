@@ -1,6 +1,7 @@
 // 私聊一轮的测试共用：假 harness（开一轮、事件、插话、停止）、假 agent / model-gateway / canvas，
 // 每个测试前换一个新的内存库、turns 和私聊服务。
 import { randomUUID } from 'node:crypto';
+import type { Dispatch } from '@oasis/contracts/conversation';
 import type { RunEventBody, RunBody } from '@oasis/contracts/harness';
 import type { Confirmation } from '@oasis/contracts/model-gateway';
 import { createServiceClient } from '@oasis/service-kit';
@@ -424,7 +425,7 @@ afterEach(() => turns.close());
 
 export const send = (
   content: string,
-  extra: { attachments?: string[]; artifacts?: string[]; cloud?: boolean } = {},
+  extra: { attachments?: string[]; artifacts?: string[]; dispatch?: Dispatch; box?: string } = {},
 ) =>
   dms.sendMessage({
     ownerId: OWNER,
@@ -432,7 +433,8 @@ export const send = (
     content,
     attachments: extra.attachments ?? [],
     artifacts: extra.artifacts ?? [],
-    ...(extra.cloud ? { cloud: true } : {}),
+    ...(extra.dispatch ? { dispatch: extra.dispatch } : {}),
+    ...(extra.box ? { box: extra.box } : {}),
     requestId: 'r',
   });
 /** 用户说过的这句话的消息 id */

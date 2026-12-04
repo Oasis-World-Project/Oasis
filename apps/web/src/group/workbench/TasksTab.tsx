@@ -1,19 +1,20 @@
-// 工作台的「任务」页签。四个一样大的框：待开始、进行中、已完成、修改中；任务是扁扁的一条一条，多了在框里滚，
-// 不把框撑长。点一条弹出它的窗（TaskDialog.tsx）。聊天里的任务也是这一条（TaskRow）。照原型 ⑥。
+// 工作台的「任务」页签：只列有任务箱的任务（派送出去的）。四个一样大的框：待开始、进行中、已完成、修改中；
+// 任务是扁扁的一条一条，多了在框里滚，不把框撑长。点一条弹出它的窗（TaskDialog.tsx），和聊天里点任务箱是同一个。
+// 照原型 ⑥。
 // 删任务（用户 2026-12-03 定）：按住一条不放（约 0.4 秒）它就跟着鼠标走，底下出现「拖到这里删除」，在那里松手
 // 就删掉；在别处松手什么都不做。结束了的任务才拿得起来，群里只有群主。
 import { Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { AiAvatar } from '../../ui/Avatar.tsx';
+import { VIA } from '../../chat/dispatch.tsx';
 import { formatCost } from '../../ui/format.ts';
-import { aiLook } from '../people.ts';
 import { useRoom } from '../room.ts';
 import { useRemoveTask } from './remove-task.ts';
+import { AiStack, StateTag, useAiNames } from './TaskBox.tsx';
 import { TASK_COLUMNS, type RoomTask } from './tasks.ts';
 import type { Workbench } from './use-workbench.ts';
 
 /** 一个任务一条：谁做、叫什么、做到哪了；在等人时亮一个红点，在做时底下一条进度 */
-export function TaskRow({
+function TaskRow({
   task,
   onOpen,
   onPress,
@@ -26,26 +27,31 @@ export function TaskRow({
   /** 被拿起来了：原处淡一些 */
   lifted?: boolean;
 }) {
-  const { models } = useRoom();
-  const look = aiLook(models, task.key);
-  const meta = [task.note, task.spentMicro > 0 ? formatCost(task.spentMicro) : '']
+  const names = useAiNames(task.ais);
+  // 分工单里还没有自己那张卡的一项不是哪种派送
+  const meta = [
+    task.box ? VIA[task.via].short : '',
+    task.note,
+    task.spentMicro > 0 ? formatCost(task.spentMicro) : '',
+  ]
     .filter(Boolean)
     .join(' · ');
   return (
     <button
       type="button"
-      aria-label={`${look.name}：${task.title}${task.asking ? '，在等人' : ''}`}
+      aria-label={`${names}：${task.title}${task.asking ? '，在等人' : ''}`}
       onClick={onOpen}
       onPointerDown={onPress}
       className={`relative flex min-h-[52px] w-full flex-none cursor-pointer select-none items-center gap-2 overflow-hidden rounded-2xl border-0 bg-bubble px-2.5 py-2 text-left text-ink shadow-edge-bright [font:inherit] ${
         lifted ? 'opacity-40' : ''
       }`}
     >
-      <AiAvatar mono={look.mono} glow={look.glow} size={28} glowing={task.live} />
+      <AiStack keys={task.ais} size={28} glowing={task.live} />
       <span className="flex min-w-0 flex-1 flex-col gap-px">
         <span className="truncate text-[13.5px] font-medium">{task.title}</span>
         <span className="truncate text-[11.5px] text-ink-muted">{meta}</span>
       </span>
+      {(task.state === 'paused' || task.state === 'failed') && <StateTag state={task.state} />}
       {task.asking && (
         <span
           role="img"
@@ -145,7 +151,8 @@ export function TasksTab({ bench }: { bench: Workbench }) {
     return (
       <p className="m-0 flex flex-1 items-center justify-center px-6 text-center text-[13px] leading-relaxed text-ink-muted">
         还没有任务。
-        <br />让 AI 做点什么，它动手做的事在这里一条一条列着。
+        <br />
+        用「＋」里的本地派送、云端派送发出去的事在这里一条一条列着。
       </p>
     );
   return (
@@ -174,7 +181,7 @@ export function TasksTab({ bench }: { bench: Workbench }) {
                   <TaskRow
                     key={task.runId}
                     task={task}
-                    onOpen={() => drag.clicked() && bench.setFocus(task.runId)}
+                    onOpen={() => drag.clicked() && bench.setFocus(task.box ?? task.runId)}
                     {...(task.removable && room.owner ? { onPress: drag.press(task) } : {})}
                     lifted={held?.task.runId === task.runId}
                   />

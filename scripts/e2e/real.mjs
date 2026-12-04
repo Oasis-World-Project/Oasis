@@ -13,10 +13,11 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const usd = (micro) => `$${(Number(micro) / 1_000_000).toFixed(4)}`;
 
 /** 开一个私聊说第一句话，等这一轮做完（AI 最后说的话记进日志）；返回对话 ID 和全部消息 */
-async function ask(t, text, label, timeoutMs = LONG) {
+async function ask(t, text, label, { timeoutMs = LONG, plain = false } = {}) {
   const id = await t.user.openDm();
   t.track(id);
-  await t.user.say(id, text);
+  // 要做东西的都用本地派送发（是一个任务，有任务卡）；plain 是只聊天，不派送
+  await t.user.say(id, text, plain ? {} : { dispatch: 'local' });
   const messages = await t.user.waitTurn(id, label, timeoutMs);
   const last = aiOf(messages).at(-1);
   t.log(`AI：${(last?.content ?? '').slice(0, 300).replaceAll('\n', ' ')}`);
@@ -42,8 +43,8 @@ export const REAL_SCENARIOS = {
   // 聊天：说「你好」，真模型回一句话；只聊天不出任务卡
   'real-chat': {
     async run(t) {
-      const { messages } = await ask(t, '你好', '回话', 5 * 60_000);
-      t.check(!messages.some((m) => m.kind === 'task'), '只聊天不应出任务卡');
+      const { messages } = await ask(t, '你好', '回话', { timeoutMs: 5 * 60_000, plain: true });
+      t.check(!messages.some((m) => m.kind === 'task'), '没派送的不应出任务卡');
       logBill(t);
     },
   },
@@ -118,7 +119,7 @@ export const REAL_SCENARIOS = {
       t.check(image, `画布里没有图片成果（有：${list.map((a) => a.path).join('、') || '无'}）`);
       t.check(
         cardOf(messages, runsOf(id)[0]?.id)?.data.status === 'done',
-        '用了生图工具的一轮应出任务卡',
+        '派送出去的一轮应出任务卡',
       );
       if (!image) return;
       const bytes = await t.user.content(image.id);
@@ -148,7 +149,7 @@ export const REAL_SCENARIOS = {
         t,
         '做一个网页小游戏：一只橘猫在雨夜屋顶上躲雨滴，两关，难度递增，像素风。要有背景音乐和跳跃、被淋到、过关的音效。',
         '小游戏交付',
-        3 * LONG,
+        { timeoutMs: 3 * LONG },
       );
       const runs = runsOf(id);
       const ids = runs.map((r) => literal(r.id)).join(',');

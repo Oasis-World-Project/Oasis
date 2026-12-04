@@ -77,6 +77,8 @@ export interface ConversationRepo {
   ): Promise<void>;
   /** 这段对话里交过这些成果之一的那张任务卡（最近的一张） */
   findTaskCard(conversationId: string, artifactIds: string[]): Promise<Message | undefined>;
+  /** 哪句话派送出来的任务卡（from 是那条用户消息的 ID）：群里同一次派送叫了几个 AI，后面的接在同一张卡上 */
+  findDispatchCard(conversationId: string, from: string): Promise<Message | undefined>;
   /** 这段对话里最近的几张任务卡：在做的在前，其余按最后一次结束的先后 */
   recentTaskCards(conversationId: string, limit: number): Promise<Message[]>;
   /** AI 干活时用户发来、还排着队的话（这一轮做完接着开下一轮），按发的先后 */
@@ -365,6 +367,21 @@ export function createConversationRepo(
           ),
         )
         .orderBy(desc(messages.createdAt))
+        .limit(1);
+      return row;
+    },
+
+    async findDispatchCard(conversationId, from) {
+      const [row] = await db
+        .select()
+        .from(messages)
+        .where(
+          and(
+            eq(messages.conversationId, conversationId),
+            eq(messages.kind, 'task'),
+            sql`${messages.data}->>'from' = ${from}`,
+          ),
+        )
         .limit(1);
       return row;
     },

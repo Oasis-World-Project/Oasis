@@ -108,10 +108,10 @@ describe('工作台上的任务是怎么从消息里拼出来的', () => {
     expect(tasks[1]!.parts).toHaveLength(3);
   });
 
-  it('它最新的话里有没答的问卷：还在「进行中」，亮着在等人；出错了、停下了算「已完成」，还能让它继续；后面又说了话的旧任务不再能继续', () => {
+  it('它最新的话里有没答的问卷：还在「进行中」，亮着在等人；出错了、停下了的也还没完，在「进行中」，点开能让它继续', () => {
     const question =
       '```oasis-questions\n{"questions":[{"id":"a","text":"抽奖放哪","options":["开头","结尾"]}]}\n```';
-    // 只问了问、还没动手：不是任务
+    // 没有任务卡（不是派送的）：不是任务
     expect(tasksOf([aiSays(1, run, [], { content: question })])).toEqual([]);
     const asking = tasksOf([card(1, run), aiSays(2, run, [], { content: question })]);
     expect(asking).toMatchObject([{ column: 'doing', note: '在等人回答它的问题', asking: true }]);
@@ -120,19 +120,20 @@ describe('工作台上的任务是怎么从消息里拼出来的', () => {
       card(2, oldRun, { status: 'failed', files: [] }),
     ];
     expect(tasksOf(failed)[0]).toMatchObject({
-      column: 'done',
-      note: '出错了，可以让它继续',
+      column: 'doing',
+      state: 'failed',
+      note: '出错了，点开可以让它继续',
       resumable: true,
     });
-    // 之后它又开了一轮：旧的那轮不再等人
+    // 之后另一个任务做完了：出错的那个还在进行中，随时能点开它的箱子让它继续
     const later = tasksOf([...failed, aiSays(3, run, [step('1')]), card(4, run, { files: [] })]);
-    expect(later.map((task) => [task.column, task.note, task.resumable])).toEqual([
-      ['done', '做了 1 步', undefined],
-      ['done', '出错了', undefined],
+    expect(later.map((task) => [task.column, task.state, task.resumable])).toEqual([
+      ['done', 'done', undefined],
+      ['doing', 'failed', true],
     ]);
   });
 
-  it('让 AI 改一个做完的任务：前后几轮算同一条，改的时候在「修改中」，改完回「已完成」；在等确认时亮红点', () => {
+  it('从箱子外面让 AI 改一个做完的任务：前后几轮算同一条，改的时候在「修改中」，改完回「已完成」；在箱子里接着说的回到「进行中」；在等确认时亮红点', () => {
     const first = aiSays(1, oldRun, [step('1')]);
     const fixing = aiSays(3, run, [step('1', 'running')], { status: 'streaming' });
     const revised = (status: 'running' | 'done', extra: object = {}) => {
@@ -142,12 +143,15 @@ describe('工作台上的任务是怎么从消息里拼出来的', () => {
         data: { ...base.data, status, runs: [oldRun, run], revision: 1, ...extra },
       } as GroupMessage;
     };
-    const during = tasksOf([first, revised('running', { asking: true }), fixing]);
+    const during = tasksOf([first, revised('running', { asking: true, fixing: true }), fixing]);
     expect(during).toHaveLength(1);
     expect(during[0]).toMatchObject({ column: 'fixing', asking: true, note: '在等确认' });
     expect(during[0]?.parts).toHaveLength(2);
     const after = tasksOf([first, revised('done'), aiSays(3, run, [step('1')])]);
     expect(after.map((task) => task.column)).toEqual(['done']);
+    // 在箱子里接着说的那一轮（卡上没有 fixing）：进行中，不是修改中
+    const inBox = tasksOf([first, revised('running'), fixing]);
+    expect(inBox[0]).toMatchObject({ column: 'doing', state: 'doing', runs: [oldRun, run] });
   });
 });
 
@@ -231,14 +235,15 @@ describe('分工单在工作台和聊天里', () => {
     expect(screen.getByText('这一项我不接：没有数据')).toBeTruthy();
   });
 
-  it('「＋」里打开「云端派送」：输入框里有「云端派送」，发出去的话带着它；这句话下面写着挑了谁负责', async () => {
+  it('「＋」里打开「云端派送」：输入框里有「云端派送」，发出去的话带着它；派送的话名字旁写着哪种派送、挑了谁负责', async () => {
     const state = api();
     await room(
       group({
-        messages: [said(1, friend, '渲染一段动画', { cloud: true, lead: 'claude' })],
+        messages: [said(1, friend, '渲染一段动画', { dispatch: 'cloud', lead: 'claude' })],
       }),
     );
-    expect(await screen.findByText('云端派送 · 由 Claude 先出来负责')).toBeTruthy();
+    expect(await screen.findByText('由 Claude 先出来负责')).toBeTruthy();
+    expect(screen.getByText('云端派送')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '更多' }));
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /云端派送/ }));
     expect(
@@ -247,11 +252,11 @@ describe('分工单在工作台和聊天里', () => {
     fireEvent.change(screen.getByRole('textbox', { name: '消息' }), {
       target: { value: '渲染成 4K' },
     });
-    fireEvent.click(screen.getByRole('button', { name: '派到云端' }));
+    fireEvent.click(screen.getByRole('button', { name: '派送' }));
     await waitFor(() =>
       expect(state.bodies.find((b) => b.path.endsWith('/messages'))?.body).toMatchObject({
         content: '渲染成 4K',
-        cloud: true,
+        dispatch: 'cloud',
       }),
     );
   });
@@ -362,7 +367,7 @@ describe('工作台', () => {
     const steps = await within(log).findByRole('list', { name: '步骤', hidden: true });
     expect(steps.closest('details')!.open).toBe(false);
     // 聊天里的任务就是工作台上那一条：点开弹出它的窗，过程里有边做边说的话
-    fireEvent.click(within(log).getByRole('button', { name: 'Claude：排发布会流程' }));
+    fireEvent.click(within(log).getByRole('button', { name: /的任务：排发布会流程/ }));
     const finished = screen.getByRole('dialog', { name: '排发布会流程' });
     expect(await within(finished).findByText('边做边说的话')).toBeTruthy();
     // 结束了的任务群主能删
@@ -382,8 +387,13 @@ describe('工作台', () => {
     expect(within(process).getAllByText(/第 \d 步/)).toHaveLength(2);
     expect(within(process).getByRole('button', { name: '停下' })).toBeTruthy();
     fireEvent.click(within(process).getByRole('button', { name: '关闭' }));
-    // 聊天里任务交的文件：点开在工作台预览
-    fireEvent.click(within(log).getByRole('button', { name: '在工作台打开 流程.md' }));
+    // 任务交的文件：在它的窗里点开，到工作台预览
+    fireEvent.click(within(log).getByRole('button', { name: /的任务：排发布会流程/ }));
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: '排发布会流程' })).getByRole('button', {
+        name: '流程.md',
+      }),
+    );
     expect(await within(bench).findByRole('article', { name: '预览 流程.md' })).toBeTruthy();
     // 输入框上面那一行也能去工作台
     expect(screen.getByRole('button', { name: /1 个 AI 在工作台忙/ })).toBeTruthy();

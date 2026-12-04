@@ -53,11 +53,14 @@ export const runsOf = (conversationId) =>
     `select id, status, session_id, continue_from, cloud, error from runs where conversation_id = ${literal(conversationId)} order by created_at`,
   );
 
-/** 开一个私聊、说第一句话（带上场景标记），返回对话 ID（场景结束时删掉） */
-export async function start(t, scenario, text) {
+/**
+ * 开一个私聊、说第一句话（带上场景标记），返回对话 ID（场景结束时删掉）。extra 是随这句话带的东西：
+ * 要它是一个任务（有任务卡）就带 `{ dispatch: 'local' }`——是不是任务由用户定，派送出去的才是
+ */
+export async function start(t, scenario, text, extra = {}) {
   const conversationId = await t.user.openDm();
   t.track(conversationId);
-  await t.user.say(conversationId, `${text} ${marker(scenario, 1)}`);
+  await t.user.say(conversationId, `${text} ${marker(scenario, 1)}`, extra);
   return conversationId;
 }
 
@@ -82,6 +85,6 @@ export const aiOf = (messages, runId) =>
       (runId === undefined || m.data.runId === runId),
   );
 
-/** 一轮的任务卡（用了生图这类工具或交了文件才有） */
+/** 一轮的任务卡（派送出去的那一轮才有） */
 export const cardOf = (messages, runId) =>
   messages.find((m) => m.kind === 'task' && m.data.runId === runId);

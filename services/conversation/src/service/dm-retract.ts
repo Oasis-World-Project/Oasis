@@ -27,7 +27,12 @@ export function createDmRetract(deps: { harness: ServiceClient; canvas: ServiceC
       if (card.kind === 'task' && card.data.seat)
         for (const runId of [card.data.runId, ...((card.data.runs as string[] | undefined) ?? [])])
           cloud.add(runId);
-    return after.filter((m) => m.kind === 'text' && !cloud.has(runOf(m)));
+    // 这句话派送出来的任务箱跟着这句话一起删
+    return after.filter(
+      (m) =>
+        (m.kind === 'text' && !cloud.has(runOf(m))) ||
+        (m.kind === 'task' && m.data.from === message.id),
+    );
   }
 
   return {

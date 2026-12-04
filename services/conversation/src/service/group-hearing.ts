@@ -1,7 +1,7 @@
 // 群里轮到一个 AI 时交给它什么。一个群就是一份会话：AI 说过的话、做过的步骤都在会话记录里，交给它的是群里
 // 人新说的话（谁说的、几点、@ 了谁），最后写明为什么轮到它；这份会话刚开始（还没有会话记录）时连同之前
 // AI 说的话一起给，让它知道前因后果。人设后面接上群里有谁、每个 AI 负责什么。
-import type { Mention } from '@oasis/contracts/conversation';
+import type { Dispatch, Mention } from '@oasis/contracts/conversation';
 import type { handOver } from './hand-over.ts';
 import { taskTitle } from './task-title.ts';
 
@@ -22,12 +22,16 @@ export interface SeatBrief {
   allFiles?: Handed;
   /** 这一轮是在改这些成果（任务卡上的「编辑」） */
   revising?: string[];
-  /** 叫它的那句是打开「云端派送」发的：这一轮可以租云端机器 */
-  cloud?: boolean;
+  /** 叫它的那句是派送出去的（一个任务）：哪种派送、哪句话派的（同一次派送叫的几个 AI 做同一个任务） */
+  dispatch?: { via: Dispatch; from: string };
+  /** 叫它的那句是在哪个任务箱里说的（任务卡那条消息）：接着做那个任务 */
+  box?: string;
 }
 
 /** 群里的一句话里 AI 听的那部分 */
 export interface Heard {
+  /** 这条消息的 ID */
+  id: string;
   seq: number;
   authorKind: 'user' | 'ai';
   /** 用户 ID，或 AI 的 key */
@@ -39,9 +43,11 @@ export interface Heard {
   mentions: Mention[];
   /** 这句话带的文件、引用的群文件（文件名） */
   files: string[];
-  /** 这句是打开「云端派送」发的 */
-  cloud?: boolean;
-  /** @ 了全体或派到云端又没点名时，挑中先出来负责的那个 AI */
+  /** 这句是派送出去的（一个任务） */
+  dispatch?: Dispatch;
+  /** 这句是在哪个任务箱里说的 */
+  box?: string;
+  /** 没点名时由谁出来负责：@ 了全体、派送时没点名的是挑中的那个 AI；任务箱里说的是最近做这个任务的那个 AI */
   lead?: string;
   /** 这句话要改的成果（任务卡上的「编辑」） */
   revising?: string[];
@@ -59,10 +65,11 @@ export interface Roster {
 const MAX_HEARD = 40;
 const MAX_CHARS = 12_000;
 
-/** 这句话是对全体 AI 说的：@ 了全体，或派到云端又没点名某个 AI */
+/** 这句话没点名某个 AI、由 lead 出来负责：@ 了全体，或派送时、在任务箱里说话时没点名 */
 const toEveryone = (message: Heard) =>
   message.mentions.some((m) => m.kind === 'all') ||
-  (message.cloud === true && !message.mentions.some((m) => m.kind === 'ai'));
+  ((message.dispatch !== undefined || message.box !== undefined) &&
+    !message.mentions.some((m) => m.kind === 'ai'));
 
 /** 这句话叫了哪几个 AI（按 @ 的先后；对全体说的是挑中先出来负责的那个） */
 export const called = (message: Heard): string[] =>
@@ -189,11 +196,14 @@ export function calledBrief(
   if (!last) return undefined;
   const names = [...new Set(mine.map((message) => message.name))].join('、');
   const byName = last.mentions.some((m) => m.kind === 'ai' && m.key === key);
+  const sent = last.dispatch ? (last.dispatch === 'cloud' ? '云端派送' : '本地派送') : '';
   const how = last.revising?.length
-    ? '让你改你做的这个任务'
-    : byName
-      ? `@ 了你${last.cloud ? '，这件事派到云端做，由你负责' : ''}`
-      : `${last.cloud ? '把一件事派到云端做' : '@ 了全体 AI'}，判断下来你最对口，由你先出来负责`;
+    ? '让你改这个任务的成果'
+    : last.box
+      ? '在任务箱里接着说这个任务的事'
+      : byName
+        ? `@ 了你${sent ? `，这件事是用「${sent}」派出来的一个任务` : ''}`
+        : `${sent ? `用「${sent}」派出一个任务` : '@ 了全体 AI'}，判断下来你最对口，由你先出来负责`;
   return {
     ...seatBrief(
       key,
@@ -205,6 +215,7 @@ export function calledBrief(
     ),
     callers: [...new Set(mine.map((message) => message.authorId))],
     ...(last.revising?.length ? { revising: last.revising } : {}),
-    ...(last.cloud ? { cloud: true } : {}),
+    ...(last.dispatch ? { dispatch: { via: last.dispatch, from: last.id } } : {}),
+    ...(last.box ? { box: last.box } : {}),
   };
 }

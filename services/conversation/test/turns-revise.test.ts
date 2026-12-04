@@ -93,11 +93,14 @@ describe('让 AI 改画布里的成果', () => {
     const cardNow = () => repo.messages.find((m) => m.id === card.id)!.data;
     activity.spentMicro = 50;
     const runId = (await send('标题改成蓝色', { artifacts: [PAGE] })).turn!.runId;
-    await until(() => (cardNow().status === 'running' ? true : undefined));
+    // 一开这一轮卡就到修改中，不等下一次看进展
+    expect(cardNow()).toMatchObject({ status: 'running', fixing: true, spentMicro: 300 });
+    await until(() => (cardNow().spentMicro === 350 ? true : undefined));
     expect(cardNow()).toMatchObject({
       runId,
       runs: [PREVIOUS, runId],
       revision: 1,
+      fixing: true,
       title: '做个网页',
       spentMicro: 350,
       files: [page, old],
@@ -117,6 +120,7 @@ describe('让 AI 改画布里的成果', () => {
     await finished();
     expect(repo.messages.filter((m) => m.kind === 'task')).toHaveLength(1);
     expect(cardNow()).toMatchObject({ status: 'done', revision: 1, spentMicro: 350 });
+    expect(cardNow()).not.toHaveProperty('fixing');
     expect(cardNow().files).toMatchObject([
       page,
       { artifactId: ARTIFACT, path: 'site/index.html', size: 120 },
