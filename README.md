@@ -117,12 +117,13 @@ docs/       工程方向、现在是怎么做的（design）、回归测试
 
 ## CI
 
-`.github/workflows/ci.yml`（GitHub Actions）只做两件事：
+`.github/workflows/ci.yml`（GitHub Actions）做三件事：
 
 - 每次推上去：`pnpm format:check`、`pnpm lint`、`pnpm check:engineering`、`pnpm typecheck`、`pnpm test`。要连数据库、要 Docker 镜像的测试在 CI 里自动跳过，`pnpm e2e` 也不在 CI 里，这些在本地跑。
+- 推到 `main`、上面的检查通过：自动部署到线上，不等人批准（`scripts/deploy.mjs`，见 `docs/ops/部署.md`「更新（持续部署）」）。检查红着就不部署，所以推完要看一眼 CI。
 - 手动点（GitHub 的 Actions 页 → CI → Run workflow，填上线上的网址）：检查过了以后再打一个 Windows 安装包，在这次运行的 Artifacts 里下载（留 14 天）。
 
-部署不在 CI 里：在服务器上拉代码、构建镜像，见 `docs/ops/`。
+`pnpm test` 同时跑几个包跟着机器的核数走（`--concurrency=100%`，一个核一个包），不用 `turbo.json` 里给 `pnpm dev` 那十几个常驻任务定的 20：16 个包一起跑时，起 worker 的测试（inspector 的文件解析）会慢四五倍，压到 5 秒的超时线上，核少的机器（CI 是 4 核）就超时。
 
 ## 常用命令
 
