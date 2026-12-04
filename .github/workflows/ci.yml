@@ -1,7 +1,10 @@
-# 只做两件事：
+# 三件事：
 #   - 每次推上来：跑检查和测试（和本地 pre-push 钩子、`pnpm test` 是同一套命令）；
+#   - 推到 main、检查通过：部署到线上，不等人批准。连服务器用的部署钥匙在仓库 Secrets 的 DEPLOY_SSH_KEY，
+#     它在服务器上只能跑部署这一条命令（scripts/deploy.mjs，见 docs/ops/部署.md）。部署在服务器上和这次连接是脱开的：
+#     这个任务被下一次推送取消了，它照样做完；下一次连上去先跟着看完，再接着部署更新的；
 #   - 手动点（Actions 页 → CI → Run workflow）并填了网址：再打一个 Windows 安装包，打好的在这次运行的 Artifacts 里。
-# 不在这里做的：要连数据库、要 Docker 镜像的测试和 `pnpm e2e`（本地跑）；部署（服务器上拉代码构建，见 docs/ops/）。
+# 不在这里做的：要连数据库、要 Docker 镜像的测试和 `pnpm e2e`（本地跑）。
 name: CI
 
 on:
@@ -38,6 +41,25 @@ jobs:
       - run: pnpm check:engineering
       - run: pnpm typecheck
       - run: pnpm test
+
+  deploy:
+    name: 部署到线上
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      # 服务器的地址和主机公钥本来就是公开的，直接写在这里：主机公钥写死，连到别的机器上就不认
+      - name: 连上服务器部署
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" | tr -d '\r' > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+          printf '%s\n' '43.173.126.57 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIP0W8JX4fZStXjlHVVnoLPqynk/1CTim3K36BPZvhYBQ' > ~/.ssh/known_hosts
+          ssh -T -i ~/.ssh/deploy -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=30 -o ServerAliveInterval=30 -o ServerAliveCountMax=10 ubuntu@43.173.126.57
 
   installer:
     name: Windows 安装包
