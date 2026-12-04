@@ -354,6 +354,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群里的 AI：一个群一份�
       (m) => m.kind === 'text' && m.data.box === card!.id,
     );
     expect(said.map((m) => m.role)).toEqual(['assistant', 'assistant', 'user', 'assistant']);
+    // 这一轮还在做时在箱子里再说一句：作为插话送进去，写明是在它做的这个任务箱里说给它的（没有 @ 它）
+    await groups.send(owner, group.id, '字体换成黑体', randomUUID(), [], {
+      attachments: [],
+      refs: [],
+      box: card!.id,
+    });
+    expect(fake.interjections.at(-1)).toMatchObject({ runId: fake.starts[2]!.runId });
+    expect(fake.interjections.at(-1)!.text).toContain(
+      '阿杰 最后这句是点开你正在做的这个任务、在任务箱里说的：任务箱里没 @ 谁的话是说给做这个任务的 AI 的。',
+    );
     finish(String(fake.starts[2]!.runId), '改好了');
     await idle(group.id);
     await expect(

@@ -10,7 +10,8 @@ import type { CostSource, Usage } from './pricing.ts';
  * 谁在调用、钱算在哪：付费人，以及（沙箱里的 agent 调用时）所属的对话和这一轮；
  * domesticOnly：这一轮开始时用户打开了「只用国内模型」；askPaid：花钱的工具要先问用户；
  * noWeb：用户关了这段对话的联网搜索；
- * autoAllow：用户这一轮点过「以后都允许」的确认种类。
+ * autoAllow：用户这一轮点过「以后都允许」的确认种类；
+ * issuedAt：这把运行 Key 是什么时候发的（ISO 时间）——删对话、清空对话的围栏按它分先后（tool-jobs-repo 的 fenced）。
  */
 export interface Caller {
   /** 花哪个账户的钱：个人的账户号是用户 ID，群的金库是群的 ID */
@@ -19,6 +20,7 @@ export interface Caller {
   actorId?: string;
   runId?: string;
   conversationId?: string;
+  issuedAt?: string;
   domesticOnly?: boolean;
   askPaid?: boolean;
   noWeb?: boolean;

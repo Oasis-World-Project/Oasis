@@ -1,5 +1,5 @@
 // 长任务的提交、文件持久化、结算与清理共用同一行；租约防止多个进程重复处理。
-import { and, eq, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, eq, gte, isNull, lt, or, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type pg from 'pg';
 import { toolConversationDeletions, toolJobs, toolRunControls } from './schema.ts';
@@ -10,11 +10,22 @@ interface JobCaller {
   runId?: string;
   payerId: string;
   conversationId?: string;
+  /** 它的运行 Key 是什么时候发的（ISO 时间）；没有的（早先存下的、不带运行的）算在一切删除之前 */
+  issuedAt?: string;
 }
+/** 围栏只看调用方的这两样 */
+type Fenceable = Pick<JobCaller, 'conversationId' | 'issuedAt'>;
 export interface ToolJobsRepo {
-  /** 删对话：拦住之后才到的提交，在途的请求取消，已有结果标记待清理 */
+  /**
+   * 删对话、清空对话：到此刻为止这个对话的工具结果都不要了——在途的请求取消，已有结果标记待清理，
+   * 并立起围栏（记下此刻）。可以重复调用，围栏挪到最新的这一刻。
+   */
   markConversationDeleted(conversationId: string): Promise<void>;
-  conversationDeleted(conversationId: string): Promise<boolean>;
+  /**
+   * 这个调用方在围栏后面吗：它的对话删过（或清空过），而它的 Key 是在那之前发的——那时还在跑的一轮迟到的
+   * 提交、那时存下的结果。清空之后对话还在，之后新开的一轮（Key 是之后发的）不拦。
+   */
+  fenced(caller: Fenceable): Promise<boolean>;
   deletedResults(limit: number): Promise<ToolJob[]>;
   cancelRun(runId: string, payerId: string, conversationId?: string): Promise<void>;
   mergeCall(id: string, patch: Record<string, unknown>): Promise<void>;
@@ -41,18 +52,34 @@ const conversationLock = (conversationId: string) =>
   sql`select pg_advisory_xact_lock(hashtextextended(${`conversation:${conversationId}`},0))`;
 export function createToolJobsRepo(pool: pg.Pool): ToolJobsRepo {
   const db = drizzle(pool);
+  /** 围栏立在这个调用方的 Key 发出之后（含同一刻）的那一行 */
+  const fenceOf = (executor: Pick<typeof db, 'select'>, caller: Fenceable) =>
+    executor
+      .select()
+      .from(toolConversationDeletions)
+      .where(
+        and(
+          eq(toolConversationDeletions.conversationId, caller.conversationId ?? ''),
+          caller.issuedAt
+            ? gte(toolConversationDeletions.deletedAt, new Date(caller.issuedAt))
+            : undefined,
+        ),
+      );
   return {
-    async conversationDeleted(conversationId) {
-      const rows = await db
-        .select()
-        .from(toolConversationDeletions)
-        .where(eq(toolConversationDeletions.conversationId, conversationId));
-      return rows.length > 0;
+    async fenced(caller) {
+      if (!caller.conversationId) return false;
+      return (await fenceOf(db, caller)).length > 0;
     },
     async markConversationDeleted(conversationId) {
       await db.transaction(async (tx) => {
         await tx.execute(conversationLock(conversationId));
-        await tx.insert(toolConversationDeletions).values({ conversationId }).onConflictDoNothing();
+        await tx
+          .insert(toolConversationDeletions)
+          .values({ conversationId })
+          .onConflictDoUpdate({
+            target: toolConversationDeletions.conversationId,
+            set: { deletedAt: sql`now()` },
+          });
         await tx
           .update(toolJobs)
           .set({
@@ -80,11 +107,8 @@ export function createToolJobsRepo(pool: pg.Pool): ToolJobsRepo {
         const caller = job.call.caller as JobCaller;
         if (caller.conversationId) {
           await tx.execute(conversationLock(caller.conversationId));
-          const deleted = await tx
-            .select()
-            .from(toolConversationDeletions)
-            .where(eq(toolConversationDeletions.conversationId, caller.conversationId));
-          if (deleted.length) throw new Error('Conversation deletion fences new tool admission');
+          if ((await fenceOf(tx, caller)).length)
+            throw new Error('Conversation deletion fences new tool admission');
         }
         if (job.tool === '3d.render') {
           await tx.execute(

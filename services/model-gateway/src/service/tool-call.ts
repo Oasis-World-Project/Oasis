@@ -49,8 +49,7 @@ export function createToolCall(ctx: ToolContext) {
       /** 用户允许过的花钱工具确认卡 */
       confirmationId?: string;
     }): Promise<ToolResult> {
-      const { conversationId } = input.caller;
-      if (conversationId && (await jobs.conversationDeleted(conversationId)))
+      if (await jobs.fenced(input.caller))
         throw new HttpError(410, 'tool_result_deleted', '所属对话已删除');
       if (input.key === AVATAR_CATALOG_TOOL && deps.avatarCatalog) {
         return deps.avatarCatalog.run(input.args);
@@ -242,7 +241,7 @@ export function createToolCall(ctx: ToolContext) {
         const toolDeps = {
           checks: deps.checks,
           runId: input.caller.runId,
-          conversationId,
+          conversationId: input.caller.conversationId,
           logger: deps.logger,
           browserstack: deps.browserstack,
           payerId: input.caller.payerId,

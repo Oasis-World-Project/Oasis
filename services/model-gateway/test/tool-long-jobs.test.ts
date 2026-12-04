@@ -64,6 +64,39 @@ describe('删对话回收工具结果', () => {
     ).rejects.toMatchObject({ statusCode: 410 });
     expect(billingCalls).toHaveLength(holds);
   });
+  it('清空之后对话还在：之后新开的一轮照常用工具，清空前的结果还是读不到', async () => {
+    const before = { ...inRun(), issuedAt: new Date(Date.now() - 60_000).toISOString() };
+    const old = await completed();
+    await tools.purgeConversation(CONVERSATION);
+    const args = { prompt: 'a track after clearing', instrumental: true };
+    const submit = (caller: typeof before) =>
+      tools.call({
+        caller,
+        key: 'audio.music',
+        args,
+        requestId: 'r',
+        signal: AbortSignal.timeout(3000),
+      });
+    // 清空那一刻还在跑的一轮（Key 是之前发的）迟到的提交照样拦住
+    await expect(submit(before)).rejects.toMatchObject({ statusCode: 410 });
+    const after = {
+      ...inRun(CONVERSATION, NEXT_RUN),
+      issuedAt: new Date(Date.now() + 1000).toISOString(),
+    };
+    const fresh = (await submit(after)).job!.id;
+    await expect(tools.job(after, fresh, AbortSignal.timeout(3000))).resolves.toMatchObject({
+      status: 'completed',
+    });
+    await expect(tools.job(after, old, AbortSignal.timeout(1000))).rejects.toMatchObject({
+      statusCode: 410,
+    });
+    // 再清空一次：围栏挪到这一刻，刚才那一轮的也不要了
+    after.issuedAt = new Date(Date.now() - 1).toISOString();
+    await tools.purgeConversation(CONVERSATION);
+    await expect(tools.job(after, fresh, AbortSignal.timeout(1000))).rejects.toMatchObject({
+      statusCode: 410,
+    });
+  });
   it('删除失败保留清单，重启后可继续；不抢在途作业租约', async () => {
     const id = await completed();
     jobRows.get(id)!.leaseToken = 'other';

@@ -27,10 +27,12 @@ describe('运行临时 Key', () => {
     });
     expect(issued.key).toMatch(/^oasis_run_[\w-]{40,}$/);
     expect(repo.rows[0]?.keyHash).not.toContain(issued.key);
+    // issuedAt：这把 Key 什么时候发的（删对话、清空对话的围栏按它分先后）
     await expect(service.authenticate(`Bearer ${issued.key}`)).resolves.toEqual({
       payerId: PAYER,
       runId: RUN,
       conversationId: CONVERSATION,
+      issuedAt: repo.rows[0]!.createdAt.toISOString(),
     });
     // 打开了「只用国内模型」、花钱的工具要先问、关了联网搜索的一轮：凭证带着这些设置
     const scoped = await service.issue({
@@ -44,6 +46,7 @@ describe('运行临时 Key', () => {
     await expect(service.authenticate(`Bearer ${scoped.key}`)).resolves.toEqual({
       payerId: PAYER,
       runId: RUN,
+      issuedAt: repo.rows[1]!.createdAt.toISOString(),
       domesticOnly: true,
       askPaid: true,
       noWeb: true,

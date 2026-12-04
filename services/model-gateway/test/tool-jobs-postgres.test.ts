@@ -1,5 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, it, expect } from 'vitest';
 import { createRunKeysRepo } from '../src/repo/run-keys-repo.ts';
@@ -142,7 +143,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('真实 PostgreSQL：工具取�
         filesCleaned: false,
       });
     else expect(outcomes[0]!.status).toBe('rejected');
-    expect(await repo.conversationDeleted(conversationId)).toBe(true);
+    expect(await repo.fenced({ conversationId })).toBe(true);
     await expect(repo.insert(make(randomUUID()))).rejects.toThrow('fences');
     if (row) expect((await repo.deletedResults(100)).map((job) => job.id)).toContain(id);
   });
@@ -150,7 +151,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('真实 PostgreSQL：工具取�
     const conversationId = randomUUID();
     await repo.markConversationDeleted(conversationId);
     await repo.markConversationDeleted(conversationId);
-    expect(await repo.conversationDeleted(conversationId)).toBe(true);
+    expect(await repo.fenced({ conversationId })).toBe(true);
     await expect(
       repo.insert({
         id: randomUUID(),
@@ -162,7 +163,31 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('真实 PostgreSQL：工具取�
       }),
     ).rejects.toThrow('fences');
     await rollBackAndReapply('20261114110000_conversation_attribution.sql');
-    expect(await repo.conversationDeleted(conversationId)).toBe(false);
+    expect(await repo.fenced({ conversationId })).toBe(false);
+  });
+  it('围栏按时间分先后：清空之前发的 Key 拦住，之后发的照常提交；再清空一次围栏挪到新的那一刻', async () => {
+    const conversationId = randomUUID();
+    const job = (issuedAt: string) => ({
+      id: randomUUID(),
+      tool: 'audio.music',
+      providerJobId: 'fixture',
+      call: { caller: { payerId, conversationId, runId: randomUUID(), issuedAt } },
+      requestKey: null,
+      requestHash: null,
+    });
+    const before = new Date(Date.now() - 60_000).toISOString();
+    await repo.markConversationDeleted(conversationId);
+    await sleep(20);
+    const after = new Date().toISOString();
+    expect(await repo.fenced({ conversationId, issuedAt: before })).toBe(true);
+    expect(await repo.fenced({ conversationId, issuedAt: after })).toBe(false);
+    await expect(repo.insert(job(before))).rejects.toThrow('fences');
+    const kept = job(after);
+    expect(await repo.insert(kept)).toBe(true);
+    expect((await repo.get(kept.id))?.call).not.toHaveProperty('deleted');
+    await repo.markConversationDeleted(conversationId);
+    expect(await repo.fenced({ conversationId, issuedAt: after })).toBe(true);
+    expect((await repo.get(kept.id))?.call).toMatchObject({ deleted: true, cancelRequested: true });
   });
   it('确认卡：以后都允许记在这一轮的 Key 上、作废时收回、删对话时删掉；迁移可回滚重建', async () => {
     const keys = createRunKeysRepo(pool);

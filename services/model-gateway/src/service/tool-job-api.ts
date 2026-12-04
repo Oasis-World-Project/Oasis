@@ -30,8 +30,7 @@ export function createToolJobApi(ctx: ToolContext) {
     const call = job?.call as unknown as MeteredCall | undefined;
     if (!job || !call || !owns(caller, call.caller))
       throw new HttpError(404, 'tool_job_not_found', '没有这个任务号');
-    const { conversationId } = call.caller;
-    if (conversationId && (await jobs.conversationDeleted(conversationId)))
+    if (await jobs.fenced(call.caller))
       throw new HttpError(410, 'tool_result_deleted', '所属对话已删除');
     return job;
   }
@@ -46,7 +45,10 @@ export function createToolJobApi(ctx: ToolContext) {
   return {
     ownedJob,
     api: {
-      /** 删对话（真删除）：拦住迟到的提交，取消在途的长任务，清掉存着的结果文件；可以重复调用 */
+      /**
+       * 删对话、清空对话（真删除）：到此刻为止的都不要了——拦住那时还在跑的一轮迟到的提交，取消在途的
+       * 长任务，清掉存着的结果文件；可以重复调用。清空之后对话还在：之后新开的一轮照常用工具
+       */
       async purgeConversation(conversationId: string) {
         await jobs.markConversationDeleted(conversationId);
         await tick();

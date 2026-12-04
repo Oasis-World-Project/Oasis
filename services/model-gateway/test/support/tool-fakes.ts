@@ -259,13 +259,18 @@ export const repo: CallsRepo = {
 };
 
 export const jobRows = new Map<string, ToolJob>();
-export const deletedConversations = new Set<string>();
+/** 对话的删除围栏立在哪一刻 */
+export const deletedConversations = new Map<string, Date>();
+const fenced = (caller: { conversationId?: string; issuedAt?: string }) => {
+  const at = deletedConversations.get(caller.conversationId ?? '');
+  return !!at && (!caller.issuedAt || at >= new Date(caller.issuedAt));
+};
 const conversationOf = (row: Pick<ToolJob, 'call'>) =>
   (row.call.caller as { conversationId?: string }).conversationId;
 export const jobs: ToolJobsRepo = {
-  conversationDeleted: async (conversationId) => deletedConversations.has(conversationId),
+  fenced: async (caller) => fenced(caller),
   async markConversationDeleted(conversationId) {
-    deletedConversations.add(conversationId);
+    deletedConversations.set(conversationId, new Date());
     for (const row of jobRows.values())
       if (conversationOf(row) === conversationId) {
         row.call = {
@@ -311,7 +316,7 @@ export const jobs: ToolJobsRepo = {
       (row) => row.status === 'pending' && (row.call.caller as { runId?: string })?.runId === runId,
     ),
   async insert(job) {
-    if (deletedConversations.has(conversationOf(job) ?? ''))
+    if (fenced(job.call.caller as { conversationId?: string; issuedAt?: string }))
       throw new Error('Conversation deleted');
     if (job.requestKey && [...jobRows.values()].some((row) => row.requestKey === job.requestKey))
       return false;

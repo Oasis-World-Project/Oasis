@@ -71,6 +71,7 @@ export function createRunKeyService(deps: {
         ...(row.actorId ? { actorId: row.actorId } : {}),
         runId: row.runId,
         ...(row.conversationId ? { conversationId: row.conversationId } : {}),
+        issuedAt: row.createdAt.toISOString(),
         ...(row.domesticOnly ? { domesticOnly: true } : {}),
         ...(row.askPaid ? { askPaid: true } : {}),
         ...(row.noWeb ? { noWeb: true } : {}),

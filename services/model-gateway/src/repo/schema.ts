@@ -106,7 +106,10 @@ export const toolRunControls = pgTable('tool_run_controls', {
   conversationId: uuid('conversation_id'),
   cancelledAt: at('cancelled_at'),
 });
-/** 对话级删除围栏，与按运行的取消不同：拦住删对话之后才到的工具提交。 */
+/**
+ * 对话级删除围栏，与按运行的取消不同：删对话、清空对话的那一刻（deleted_at）。Key 在这之前发的调用方
+ * （那时还在跑的一轮）之后才到的工具提交、那时存下的结果都拦住；清空之后对话还在，之后新开的一轮不拦。
+ */
 export const toolConversationDeletions = pgTable('tool_conversation_deletions', {
   conversationId: uuid('conversation_id').primaryKey(),
   deletedAt: at('deleted_at').notNull().defaultNow(),

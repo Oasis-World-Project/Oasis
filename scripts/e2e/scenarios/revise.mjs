@@ -292,9 +292,23 @@ export const stop = {
 };
 
 // ---------- 7. 清空私聊后改之前的成果：聊天记录和 AI 的记忆都清掉、成果留在画布；AI 不记得之前的事
-// （新会话），要改的成果连同用到的文件拷进工作目录，改好的另登记一份，原来那份不动 ----------
+// （新会话），要改的成果连同用到的文件拷进工作目录，改好的另登记一份，原来那份不动；清空之后对话还在，
+// 工具照常能用（2026-12-05：清空过的对话里工具全被拒，「所属对话已删除」） ----------
+const AFTER_CLEAR = '清空之后画的配图';
 export const clear = {
-  says: { 1: NOTE, 2: { steps: [fromCopy('结尾：清空后改的')], reply: '加好结尾了。' } },
+  says: {
+    1: NOTE,
+    2: {
+      steps: [
+        fromCopy('结尾：清空后改的'),
+        {
+          bash: `oasis-tool image.generate --prompts '${JSON.stringify([AFTER_CLEAR])}' --out out/配图.png && ls out`,
+          description: '清空之后再用工具',
+        },
+      ],
+      reply: '加好结尾了。',
+    },
+  },
   async run(t) {
     const id = await start(t, 'clear', '写一份笔记');
     await t.user.waitTurn(id, '第一版');
@@ -320,6 +334,10 @@ export const clear = {
         !runs[0].continue_from &&
         runs[0].session_id !== old,
       `清空后只剩新的这一轮、是新会话：${JSON.stringify(runs)}`,
+    );
+    t.check(
+      t.provider.calls.some((c) => c.kind === 'image' && c.prompt === AFTER_CLEAR),
+      '清空之后工具应照常能用（生图没有到供应商）',
     );
     const calls = t.provider.of('clear', 2);
     t.check(

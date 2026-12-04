@@ -146,9 +146,16 @@ export function createGroupTurns(deps: {
       );
       if (whole || (keys.length && !keys.includes(running))) return true;
       const heard = hearing.heard.filter((item) => item.seq <= seq);
-      const ending = keys.includes(running)
+      // 最后一行只写事实：这句是怎么说给它的。任务箱里没点名的话没有 @ 它，写成「@ 了你」它对不上上面的话
+      // （2026-12-05 实测：上一句 @ 的是别的 AI，它当成不是问自己的，没回）
+      const named = said.mentions.some((m) => m.kind === 'ai' && m.key === running);
+      const ending = named
         ? `${said.name} 在你做的时候 @ 了你。`
-        : `${said.name} 在你做的时候在群里说的（没有 @ 谁）。`;
+        : said.box !== undefined
+          ? `${said.name} 最后这句是点开你正在做的这个任务、在任务箱里说的：任务箱里没 @ 谁的话是说给做这个任务的 AI 的。`
+          : keys.includes(running)
+            ? `${said.name} 在你做的时候 @ 了全体 AI，这句由你出来负责。`
+            : `${said.name} 在你做的时候在群里说的（没有 @ 谁）。`;
       try {
         await turns.interject(
           locked,

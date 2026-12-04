@@ -247,8 +247,7 @@ export function createToolJobs(ctx: ToolContext) {
           if (state.outcome.files.length > maxResultFiles) throw new Error('工具结果文件过多');
           for (const [index, file] of state.outcome.files.entries()) {
             const fileId = String(index);
-            const conversationId = call.caller.conversationId;
-            if (conversationId && (await jobs.conversationDeleted(conversationId))) {
+            if (await jobs.fenced(call.caller)) {
               file.body?.destroy();
               continue;
             }
