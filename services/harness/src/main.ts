@@ -63,6 +63,7 @@ await startService({
         timeoutMs: config.E2B_TIMEOUT_SECONDS * 1000,
         allowOut: [new URL(config.E2B_RUN_API_URL).hostname, ...packageHosts],
         workdir: SANDBOX_PATHS.workdir,
+        home: SANDBOX_PATHS.dshHome,
         logger: ctx.logger,
       });
       const prefix = config.E2B_MACHINE_TEMPLATE_PREFIX;

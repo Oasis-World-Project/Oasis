@@ -19,6 +19,7 @@ type NewRun = Pick<
   | 'model'
   | 'prompt'
   | 'sessionId'
+  | 'placeId'
   | 'continueFrom'
   | 'workplace'
   | 'cloud'
@@ -55,6 +56,8 @@ export interface RunsRepo {
   /** 属于这个对话的全部运行（删对话、开新话题时清理） */
   listByConversation(conversationId: string): Promise<Run[]>;
   listBySession(sessionId: string): Promise<Run[]>;
+  /** 在这个共用的工作目录（群）里做的运行 */
+  listByPlace(placeId: string): Promise<Run[]>;
   /** 删掉这些运行（运行事件、存的会话记录级联删除） */
   removeMany(ids: string[]): Promise<void>;
   /** 存下这一轮结束时的会话记录；这份会话只留最近 {@link VERSIONS_KEPT} 版 */
@@ -177,6 +180,7 @@ export function createRunsRepo(pool: pg.Pool): RunsRepo {
     listByConversation: (conversationId) =>
       db.select().from(runs).where(eq(runs.conversationId, conversationId)),
     listBySession: (sessionId) => db.select().from(runs).where(eq(runs.sessionId, sessionId)),
+    listByPlace: (placeId) => db.select().from(runs).where(eq(runs.placeId, placeId)),
     async removeMany(ids) {
       if (ids.length) await db.delete(runs).where(inArray(runs.id, ids));
     },

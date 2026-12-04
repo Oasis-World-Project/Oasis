@@ -148,7 +148,7 @@ export function ChatRoom({
       ? { kind: roomKind, id: roomId }
       : undefined,
   );
-  // 和 AI 的私聊只有它一个 AI：输入框上面排着队的话、问卷的回答、「继续」都是对它说
+  // 和 AI 的私聊只有它一个 AI：输入框上面排着的话、问卷的回答、「继续」都是对它说
   const dmActions = useMemo(
     () =>
       room && room.group.kind === 'dm' ? actionsFor(room, room.group.ais[0]?.key ?? '') : null,

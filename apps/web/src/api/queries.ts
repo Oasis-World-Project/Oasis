@@ -247,7 +247,7 @@ export const verifyCode = (email: string, code: string) =>
 
 export const logout = () => apiVoid('/identity/v1/auth/logout', { method: 'POST', body: {} });
 
-// ---- 私聊：用户说一句开一轮，一轮进行中再说的话先排队，点「引导」才插话进这一轮 ----
+// ---- 私聊：用户说一句开一轮，一轮进行中再说的话马上插话进这一轮（AI 做完手上这一步先回） ----
 export const createDm = (modelKey: string) =>
   api('/conversation/v1/dms', ConversationBody, { method: 'POST', body: { modelKey } });
 /** 删除私聊（真删除）：消息、成果、AI 的记忆和工作目录都删掉；再点开这个 AI 是全新的私聊 */
@@ -258,7 +258,8 @@ const conversationPath = (conversationId: string) =>
   `/conversation/v1/conversations/${conversationId}`;
 
 /**
- * 发一条消息：没有一轮在进行就开一轮，有就先排队（这一轮做完接着做）；可以带文件、带要改的画布成果。
+ * 发一条消息：没有一轮在进行就开一轮，有就马上插话进这一轮（要单开一轮的先插话让 AI 回，再排着）；可以带文件、
+ * 带要改的画布成果。
  * dispatch：派送出去的才是任务（本地派送、云端派送）；box：点开任务箱在里面说的（任务卡那条消息的 ID）
  */
 export const sendMessage = (
@@ -272,14 +273,7 @@ export const sendMessage = (
   },
 ) => api(`${conversationPath(conversationId)}/messages`, SendResult, { method: 'POST', body });
 
-/** 「引导」：排着队的一句现在交给 AI（插话进正在进行的这一轮，它做完手上这一步就看到） */
-export const steerMessage = (conversationId: string, messageId: string) =>
-  api(`${conversationPath(conversationId)}/messages/${messageId}/steer`, SendResult, {
-    method: 'POST',
-    body: {},
-  });
-
-/** 删掉我的一句话：排着队的，或交给 AI 了的最后一句（AI 的记忆退回这句话之前） */
+/** 删掉我的一句话：排着的，或交给 AI 了的最后一句（AI 的记忆退回这句话之前） */
 export const removeMessage = (conversationId: string, messageId: string) =>
   api(`${conversationPath(conversationId)}/messages/${messageId}`, RemovedMessages, {
     method: 'DELETE',

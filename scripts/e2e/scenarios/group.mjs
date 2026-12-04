@@ -1,18 +1,20 @@
 // 回归场景（docs/engineering/回归测试.md）：好友和群里的 AI。按账号 ID 加好友、对方同意；好友之间私聊；
-// 群主建群时直接把好友拉进来。一个群就是一份会话：群里的 AI 轮流在这同一份会话、同一个工作目录里做，
-// 换一个 AI 就是换个型号接着做。@ 谁谁回，回之前先听它没听过的群聊；@ 全体只挑一个先出来负责，
-// 它发分工单把一项交给另一个 AI，那个 AI 接着这份会话做完，再轮到它收口（交的文件就在工作目录里）；
-// 有一轮在做时 @ 它的话马上作为插话送进这一轮；群里的 AI 花群的金库：空着时不开工，
+// 群主建群时直接把好友拉进来。群里每个 AI 一份自己的会话、都在群的那一个工作目录里做，可以同时做。
+// @ 谁谁回，回之前先听它没听过的群聊（连同别的 AI 做的）；@ 全体只挑一个先出来负责，
+// 它发分工单把一项交给另一个 AI，那个 AI 在自己的会话里做完，再轮到它收口（交的文件就在工作目录里）；
+// 它在做时 @ 它的话马上作为插话送进这一轮；一个 AI 在做时 @ 另一个，另一个马上开工，听得到前一个做到哪了；
+// 群里的 AI 花群的金库：空着时不开工，
 // 成员从自己的钱包存进去，花的记在叫它的人头上，解散时剩下的按各人存入的比例退回；
 // 群文件只有人传的：拷进工作目录的 materials/group/；AI 做的文件在 out/ 里，下一个 AI 直接接着用；
-// 好友私聊里也能发文件。解散群，群这份会话、工作目录、消息、发过的文件一起清掉，之前做好的成果留在群主的画布里；
+// 好友私聊里也能发文件。解散群，每个 AI 的会话、群的工作目录、消息、发过的文件一起清掉，之前做好的成果留在群主的画布里；
 // 删好友，两人的私聊一起删。
 import { randomUUID } from 'node:crypto';
 import { literal, query } from '../db.mjs';
 import { portOf } from '../stack.mjs';
 import { marker, writeFiles } from '../fake-provider.mjs';
+import { together, togetherSays } from './group-together.mjs';
 import { openVault } from './group-vault.mjs';
-import { runsOf, workspaceExists } from './shared.mjs';
+import { runsIn, sessionExists, workspaceExists } from './shared.mjs';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const base = '/conversation/v1/groups';
@@ -128,6 +130,7 @@ export const group = {
     },
     // 没 @ 谁：判断模型说第二个 AI 有话说（speaker 是有空的 AI 里第几个），它自己接话
     5: { speaker: 1, reply: '叫「天台见」怎么样？' },
+    ...togetherSays,
     // 群员带着一份名单 @ 第二个 AI：名单拷进了 materials/group/，第一个 AI 写的标语就在 out/ 里，改了接着交
     6: {
       steps: [
@@ -194,7 +197,7 @@ export const group = {
     });
     const groupId = created.id;
     t.log(`群 ${groupId}（AI：${first}、${second}）`);
-    /** 挂在群下面的行：只有 AI 的名单（席位），会话就是群这一行 */
+    /** 挂在群下面的行：群里 AI 的名单，每一行也是那个 AI 的会话 */
     const rowsUnder = () =>
       query(
         'conversation',
@@ -241,7 +244,7 @@ export const group = {
       await vault.spentBy(member);
 
       // ---- @ 全体：只挑一个先出来负责（判断模型都给 0 分时是第一个）；它发分工单把欢迎词交给第二个，
-      //      第二个接着这份会话做完，再轮到它收口 ----
+      //      第二个在自己的会话里做完，再轮到它收口 ----
       assignTo = second;
       const toAll = await say(owner, groupId, `准备开场 ${marker('group', 2)}`, [{ kind: 'all' }]);
       t.check(
@@ -277,10 +280,10 @@ export const group = {
         t.provider.of('group', mark).findLast((c) => c.kind === 'agent' && c.model),
       );
       t.check(
-        calls.map((c) => c?.says ?? 0).join() === '1,2,3,4' &&
+        calls.map((c) => c?.says ?? 0).join() === '1,2,1,3' &&
           calls[2]?.model !== calls[1]?.model &&
           calls[3]?.model === calls[1]?.model,
-        `一个群一份会话：四轮依次是同一份会话的第 1～4 句，被派的那一项换成第二个 AI 的型号、收口换回来：${JSON.stringify(calls.map((c) => [c?.says, c?.model]))}`,
+        `每个 AI 一份会话：第一个 AI 的三轮接着它自己的会话（第 1、2、3 句），被派的那一项是第二个 AI 会话里的第 1 句：${JSON.stringify(calls.map((c) => [c?.says, c?.model]))}`,
       );
 
       // ---- 有一轮在做时再 @ 它：这句马上作为插话送进正在做的一轮，不另开、不排队 ----
@@ -305,12 +308,14 @@ export const group = {
         `它忙着时 @ 它的话应马上送进正在做的一轮、不排队：在忙 ${Boolean(busy?.runId)}，排着 ${JSON.stringify(sent.queue)}`,
       );
       now = await idle(owner, groupId, '插话后做完');
-      const runs = runsOf(groupId);
+      const runs = runsIn(groupId);
+      const seats = Object.fromEntries(rowsUnder().map((row) => [row.model_key, row.id]));
       t.check(
         runs.length === 5 &&
           runs.every((run) => run.status === 'succeeded') &&
-          new Set(runs.map((run) => run.session_id)).size === 1,
-        `插话应在同一轮里做完；群里的每一轮都在同一份会话（@ 一个、@ 全体、分工单那一项、收口、写标语）：${JSON.stringify(runs.map((run) => [run.status, run.session_id]))}`,
+          runs.filter((run) => run.conversation_id === seats[first]).length === 4 &&
+          new Set(runs.map((run) => run.session_id)).size === 2,
+        `插话应在同一轮里做完；每个 AI 一份会话、都在群的工作目录里（第一个 AI：@ 一个、@ 全体、收口、写标语；第二个：分工单那一项）：${JSON.stringify(runs.map((run) => [run.status, run.conversation_id, run.session_id]))}`,
       );
       t.check(
         t.provider.of('group', 4).some((c) => c.action === 'bash:0'),
@@ -343,6 +348,9 @@ export const group = {
         '接话前应问过一次「谁想接话」，两个有空的 AI 都在里面',
       );
       await owner.api.put(`${base}/${groupId}/options`, { speak: 'mention' });
+
+      // ---- 两个 AI 同时干活（group-together.mjs）----
+      now = await together(t, { owner, member, groupId, first, second, say, idle });
 
       // ---- 群文件只有人传的：群员发一份名单 @ 第二个 AI（本地派送：这是另一个任务），名单拷进工作目录；
       //      标语是第一个 AI 写在 out/ 里的，第二个 AI 直接接着改 ----
@@ -393,8 +401,8 @@ export const group = {
         (task) => task.group.key === second && task.files.some((file) => file.path === '标语.md'),
       );
       t.check(
-        edit?.conversationId === groupId && (await tasksOf(member)).length === 0,
-        `群里的任务应在群主的画布里（带着哪个群、哪个 AI，做它的是群这份会话），群员的画布里没有：${JSON.stringify(edit ?? null)}`,
+        edit?.conversationId === seats[second] && (await tasksOf(member)).length === 0,
+        `群里的任务应在群主的画布里（带着哪个群、哪个 AI，做它的是那个 AI 的会话），群员的画布里没有：${JSON.stringify(edit ?? null)}`,
       );
       const refused = await member.api.del(`/conversation/v1/tasks/${edit.runId}`).then(
         () => 204,
@@ -422,8 +430,8 @@ export const group = {
       const photoRoute = `${base}/${chat.id}/attachments/${photo.id}/content`;
       t.check((await textOf(member, photoRoute)) === '天台合照', '好友私聊里发的文件对方应能读到');
 
-      // ---- 解散群：群的记录和任务（这份会话、工作目录、消息、名单、发过的文件）彻底删掉，之前做好的成果留着 ----
-      // 群下面只有 AI 的名单，没有别的会话（分工单的一项也是在群这份会话里做的）
+      // ---- 解散群：群的记录和任务（每个 AI 的会话、群的工作目录、消息、名单、发过的文件）彻底删掉，之前做好的成果留着 ----
+      // 群下面只有 AI 的名单（每一行是那个 AI 的会话），没有别的会话（分工单的一项也是在被派的 AI 自己的会话里做的）
       const under = rowsUnder();
       t.check(
         under.length === 2 && under.every((row) => row.kind === 'seat'),
@@ -431,7 +439,7 @@ export const group = {
       );
       const sessionIds = [
         ...new Set(
-          runsOf(groupId)
+          runsIn(groupId)
             .map((run) => run.session_id)
             .filter(Boolean),
         ),
@@ -455,8 +463,12 @@ export const group = {
         ).length === 0,
         '解散群后群和 AI 的名单都应删掉',
       );
+      t.check(
+        sessionIds.length === 2 && !workspaceExists(groupId),
+        `解散群后群的工作目录应删掉：${groupId}`,
+      );
       for (const sessionId of sessionIds)
-        t.check(!workspaceExists(sessionId), `解散群后群的工作目录应删掉：${sessionId}`);
+        t.check(!sessionExists(sessionId), `解散群后每个 AI 的会话应删掉：${sessionId}`);
       const rosterLeft = await statusOf(member, `/canvas/v1/uploads/${roster.id}`);
       t.check(rosterLeft === 404, `解散群后群里发过的文件应从画布删掉：${rosterLeft}`);
       // 测试账号留下的成果由回归自己清掉（canvas 的内部接口，和删私聊时同一条）

@@ -1,4 +1,4 @@
-// 私聊：建对话、列消息、发消息（开一轮或插话，见 turns.ts）、停下这一轮、换地方干活、删对话。
+// 私聊：建对话、列消息、发消息（开一轮，或马上插话进正在做的这一轮，见 turns.ts）、停下这一轮、换地方干活、删对话。
 // 清空、重命名和群是同一套，见 room-edit.ts。
 // 私聊里的 AI 就是干活的主 AI；花的钱由对话的主人付。
 import { isDeepStrictEqual } from 'node:util';
@@ -29,6 +29,7 @@ import {
 } from '../repo/conversation-repo.ts';
 import { createConfirmations } from './confirmations.ts';
 import { createDmRetract } from './dm-retract.ts';
+import { LATER_NOTE, laterOf, midTurnFiles, withNote } from './hand-over.ts';
 import type { Purge } from './purge.ts';
 import type { Turns } from './turns.ts';
 
@@ -78,18 +79,6 @@ function toMessageBody(row: Message): MessageBody {
   } as MessageBody;
 }
 
-/** 还排着队的一句（用户发的、没交给 AI）；已经交给 AI 或删掉了 404 */
-async function queuedMessage(
-  store: ConversationRepo,
-  conversationId: string,
-  id: string,
-): Promise<Message> {
-  const message = await store.findMessage(conversationId, id);
-  if (message?.authorKind !== 'user' || !message.data.pending)
-    throw new HttpError(404, 'queued_message_not_found', '这句已经交给 AI 了，或者已经删掉了');
-  return message;
-}
-
 /** 画布上最多列多少个任务 */
 const TASK_LIMIT = 500;
 
@@ -117,6 +106,45 @@ export function createDmService(deps: {
     conversationId: string,
     work: (store: ConversationRepo) => Promise<T>,
   ) => lockMessages(repo, conversationId, work);
+
+  /**
+   * AI 正在做时用户说的一句（调用方拿着 message 锁）：马上送进这一轮让它先回。要单开一轮的（新派的任务、另一个任务箱
+   * 里的事、让它改成果）送进去时写明会排着，再排着；带的文件先放进这一轮的工作目录，放不进去（这一轮在用户电脑上
+   * 还不支持、正在收尾）就也排着，下一轮交给它
+   */
+  async function duringTurn(
+    store: ConversationRepo,
+    conversation: Conversation,
+    user: Message,
+    requestId: string,
+  ): Promise<Message[]> {
+    const turn = conversation.turn!;
+    const attachments = (user.data as { attachments?: MessageAttachment[] }).attachments ?? [];
+    let later = laterOf(user.data, turn);
+    let note = '';
+    if (!later && attachments.length) {
+      const placed = midTurnFiles(attachments, user.id);
+      const put = await deps.harness
+        .json('POST', `/internal/runs/${turn.runId}/materials`, {
+          body: { materials: placed.materials },
+          requestId,
+        })
+        .then(
+          () => true,
+          (err: unknown) => {
+            deps.logger.info(
+              { err, runId: turn.runId },
+              '文件放不进正在做的这一轮，单开一轮交给它',
+            );
+            return false;
+          },
+        );
+      if (put) note = placed.note;
+      else later = 'files';
+    }
+    const text = withNote(user.content, later ? LATER_NOTE[later] : note);
+    return turns.deliver(store, conversation, user, text, requestId, later !== undefined);
+  }
 
   /** 换地方干活时从新话题开始：AI 的会话记录和工作目录真删除（成品已经在画布里），聊天里插一条分隔 */
   async function startTopic(
@@ -231,12 +259,12 @@ export function createDmService(deps: {
     },
 
     /**
-     * 发一条消息：没有正在进行的一轮就开一轮；有就先排队，这一轮做完接着开下一轮
-     * （用户可以点「引导」现在交给这一轮，见 steer）。带的文件和要改的成果都要核对过才收，
-     * 有一个不在或不是这个人的就整条消息不收。
+     * 发一条消息：没有正在进行的一轮就开一轮；有就马上作为插话送进这一轮——AI 做完手上这一步就看到、先回这句
+     * （用户 2026-12-05 定：在任务箱里、箱子外，什么情况都不能等它把手上的事做完才回）。要单开一轮的（派送的新任务、
+     * 另一个任务箱里的事、让它改成果、带的文件放不进这一轮的）也先送进去让它回，再排着，这一轮做完接着开。
+     * 带的文件和要改的成果都要核对过才收，有一个不在或不是这个人的就整条消息不收。
      * dispatch：派送出去的才是任务（用户 2026-12-04），开的那一轮有任务箱。box：点开任务箱在里面说的，
-     * 接着做那个任务。任务箱正在做着时，在它里面说的、在箱子外面说的话都直接送进这一轮（只是看着隔开，
-     * 上下文是同一份）；送不进去（正在交接、收尾）就照旧排着。
+     * 接着做那个任务。
      */
     async sendMessage(input: {
       ownerId: string;
@@ -246,7 +274,7 @@ export function createDmService(deps: {
       attachments: string[];
       /** 「让 AI 改」：画布里要改的成果 id */
       artifacts: string[];
-      /** 派送：这句话是一个任务（忙着就排队，要单开一轮） */
+      /** 派送：这句话是一个任务（AI 忙着就先回一句，再单开一轮） */
       dispatch?: Dispatch;
       /** 在哪个任务箱里说的（任务卡那条消息的 ID） */
       box?: string;
@@ -259,18 +287,6 @@ export function createDmService(deps: {
           throw new HttpError(404, 'task_not_found', '这个任务已经不在了');
         // 在箱子里说的就是接着做那个任务，不另派一个
         const dispatch = input.box ? undefined : input.dispatch;
-        // 任务箱正在做着：它里面说的、箱子外面说的（没另派任务的）直接送进去
-        const joins =
-          latest.turn?.boxed === true &&
-          !dispatch &&
-          (!input.box || input.box === latest.turn.cardId);
-        // 文件只能在一轮开始时放进工作目录
-        if (latest.turn && (input.attachments.length || input.artifacts.length))
-          throw new HttpError(
-            409,
-            'turn_active',
-            '这一轮还在做，带文件的话等它做完再发，或者先停下这一轮',
-          );
         const artifacts = await resolveArtifacts(input.ownerId, input.artifacts, input.requestId);
         // 最后核对文件：核对时会记下文件被用上了
         const attachments = await resolveAttachments(
@@ -290,58 +306,20 @@ export function createDmService(deps: {
             ...(artifacts.length ? { artifacts } : {}),
             ...(dispatch ? { dispatch } : {}),
             ...(input.box ? { box: input.box } : {}),
-            ...(latest.turn && !joins ? { pending: true } : {}),
           },
         });
-        let added: Message[];
-        if (latest.turn && joins) {
-          added = await turns.steer(store, latest, user, input.requestId).catch(async (err) => {
-            if (!(err instanceof HttpError && err.code === 'turn_not_ready')) throw err;
-            const queued = await store.updateMessage(user.id, {
-              data: { ...user.data, pending: true },
-            });
-            return [queued ?? user];
-          });
-        } else if (latest.turn) {
-          turns.follow(conversation.id);
-          added = [user];
-        } else {
-          const replies = await turns.begin(store, latest, [user], input.requestId);
-          added = [(await store.findMessage(conversation.id, user.id)) ?? user, ...replies];
-        }
+        const added = latest.turn
+          ? await duringTurn(store, latest, user, input.requestId)
+          : await turns.deliver(store, latest, user, user.content, input.requestId);
         await store.touchConversation(conversation.id);
         const fresh = (await store.find(conversation.id)) ?? latest;
         return { messages: added.map(toMessageBody), turn: turnState(fresh) };
       });
     },
 
-    /** 「引导」：排着队的一句现在交给 AI（见 turns.steer）；已经交给 AI 或删掉了 404 */
-    async steer(input: {
-      ownerId: string;
-      conversationId: string;
-      messageId: string;
-      requestId: string;
-    }): Promise<SendResult> {
-      const conversation = await owned(input.conversationId, input.ownerId);
-      return withMessageLock(conversation.id, async (store) => {
-        const latest = (await store.find(conversation.id))!;
-        const queued = await queuedMessage(store, conversation.id, input.messageId);
-        // 派送的事是一个新任务、另一个任务箱里说的话是接着做那个任务：都要单开一轮，不插进正在做的这一轮
-        const elsewhere = queued.data.box && queued.data.box !== latest.turn?.cardId;
-        if ((queued.data.dispatch || elsewhere) && latest.turn)
-          throw new HttpError(
-            409,
-            'task_queued',
-            '这是另一个任务的事，要单开一轮：等这一轮做完接着做',
-          );
-        const added = await turns.steer(store, latest, queued, input.requestId);
-        const fresh = (await store.find(conversation.id)) ?? latest;
-        return { messages: added.map(toMessageBody), turn: turnState(fresh) };
-      });
-    },
-
     /**
-     * 删掉我的一句话（真删除）：排着队的随时能删；交给 AI 了的只能删最后一句，AI 的记忆退回这句话之前
+     * 删掉我的一句话（真删除）：排着的随时能删（送给 AI 看过、排着单开一轮的，删了就不再做它）；交给 AI 了的只能删
+     * 最后一句，AI 的记忆退回这句话之前
      *（见 dm-retract.ts）。改一句是删掉后放回输入框，由前端做
      */
     async remove(ownerId: string, conversationId: string, messageId: string, requestId: string) {

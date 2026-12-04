@@ -294,7 +294,7 @@ describe('停下、出错后的「继续」', () => {
       // 这一轮在做：「继续」不见了，发的话先排着，也可以停下
       const stop = await screen.findByRole('button', { name: '停下' });
       expect(screen.queryByRole('button', { name: '继续' })).toBeNull();
-      expect(screen.getByPlaceholderText('它在做：你说的话先排着')).toBeTruthy();
+      expect(screen.getByPlaceholderText('它在做：你说的话马上送到，它先回你')).toBeTruthy();
       fireEvent.click(stop);
       await waitFor(() =>
         expect(fake.requests).toContain(`POST /conversation/v1/conversations/${ID}/stop`),

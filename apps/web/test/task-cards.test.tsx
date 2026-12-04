@@ -1,6 +1,5 @@
 // 私聊里的一轮：AI 说的话和步骤、待办、问卷卡和任务单卡（AI 回复里的代码块）、任务卡、插话、
 // 要改的成果。
-import type { MessageBody } from '@oasis/contracts/conversation';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CONV, RUN, PATH, TURN, message, user, ai, say, fakeChat, openChat } from './dm-chat.tsx';
@@ -54,7 +53,7 @@ describe('AI 在一轮里说的话和做的事', () => {
     expect(screen.getByText('服务恢复了，接着做')).toBeTruthy();
     expect(screen.getByText('待办 1/2')).toBeTruthy();
     // 一轮在做：输入框照样能发（先排着）；框里没字时发送键就是停下
-    expect(screen.getByPlaceholderText('它在做：你说的话先排着')).toBeTruthy();
+    expect(screen.getByPlaceholderText('它在做：你说的话马上送到，它先回你')).toBeTruthy();
     expect(screen.getByRole('button', { name: '停下' })).toBeTruthy();
   });
 
@@ -309,7 +308,7 @@ describe('用户的话', () => {
     await openChat();
     // AI 看到了的插话后面接着它的话；还没看到的（前面那段还在写）标明它做完手上这一步就看到
     expect(await screen.findByText('插话')).toBeTruthy();
-    expect(screen.getByText('插话 · AI 做完手上这一步就会看到')).toBeTruthy();
+    expect(screen.getByText('插话 · AI 做完手上这一步就回')).toBeTruthy();
     expect(screen.getByRole('link', { name: /要改：index\.html/ }).getAttribute('href')).toBe(
       `/canvas/artifacts/${ARTIFACT}`,
     );
@@ -321,22 +320,21 @@ describe('用户的话', () => {
     expect(screen.queryByRole('button', { name: /重新生成/ })).toBeNull();
   });
 
-  it('AI 干活时发的话排在输入框上面（照 Codex），不进聊天：可以引导（现在交给 AI）、改、删', async () => {
+  it('AI 干活时说的话马上送进去、进聊天标成插话；送不进去还排着的在输入框上面：可以改、删', async () => {
     const queued = (content: string) => message('text', { pending: true }, 'user', content);
-    const [vertical, subtitles, typo] = [queued('改成竖屏'), queued('配上字幕'), queued('写错了')];
+    const [subtitles, typo] = [queued('配上字幕'), queued('写错了')];
+    const vertical = message('text', { runId: RUN, interjection: true }, 'user', '改成竖屏');
+    const poster = message(
+      'text',
+      { dispatch: 'local', interjection: true, pending: true },
+      'user',
+      '再做张海报',
+    );
     const { chat, api } = fakeChat(
-      [user('做个视频'), ai([say('先写分镜')], {}, 'streaming'), vertical, subtitles, typo],
+      [user('做个视频'), ai([say('先写分镜')], {}, 'streaming'), vertical, poster, subtitles, typo],
       {
         turn: TURN,
         extra: (method, path) => {
-          if (method === 'POST' && path === `${PATH}/${vertical.id}/steer`) {
-            const steered = {
-              ...vertical,
-              data: { runId: RUN, interjection: true },
-            } as MessageBody;
-            chat.messages = [...chat.messages.filter((m) => m.id !== vertical.id), steered];
-            return json(200, { messages: [steered], turn: TURN });
-          }
           if (method === 'DELETE' && path.startsWith(`${PATH}/`)) {
             const removed = chat.messages.filter((m) => path === `${PATH}/${m.id}`);
             chat.messages = chat.messages.filter((m) => !removed.includes(m));
@@ -347,16 +345,14 @@ describe('用户的话', () => {
       },
     );
     await openChat();
-    const bar = await screen.findByRole('region', { name: '排着队的话' });
-    expect(within(bar).getAllByRole('listitem')).toHaveLength(3);
-    // 排着的话只在输入框上面，不在聊天里
-    expect(screen.getAllByText('改成竖屏')).toHaveLength(1);
-    expect(screen.getByPlaceholderText('它在做：你说的话先排着')).toBeTruthy();
-    // 引导：现在交给这一轮，进聊天、标成插话
-    fireEvent.click(within(bar).getByRole('button', { name: '引导：改成竖屏' }));
-    expect(await screen.findByText('插话 · AI 做完手上这一步就会看到')).toBeTruthy();
-    expect(api.requests).toContain(`POST ${PATH}/${vertical.id}/steer`);
-    await waitFor(() => expect(within(bar).getAllByRole('listitem')).toHaveLength(2));
+    // 送进去的插话在聊天里；它还没回就写着做完手上这一步就回
+    expect(await screen.findByText('插话 · AI 做完手上这一步就回')).toBeTruthy();
+    // 新派的任务：它先回过了，手上这件做完接着做
+    expect(screen.getByText(/它手上这件做完接着做/)).toBeTruthy();
+    expect(screen.getByPlaceholderText('它在做：你说的话马上送到，它先回你')).toBeTruthy();
+    const bar = await screen.findByRole('region', { name: '排着的话' });
+    expect(within(bar).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(bar).queryByRole('button', { name: /引导/ })).toBeNull();
     // 删掉
     fireEvent.click(within(bar).getByRole('button', { name: '删掉：写错了' }));
     await waitFor(() => expect(screen.queryByText('写错了')).toBeNull());
@@ -367,6 +363,6 @@ describe('用户的话', () => {
       expect((screen.getByLabelText('消息') as HTMLTextAreaElement).value).toBe('配上字幕'),
     );
     expect(api.requests).toContain(`DELETE ${PATH}/${subtitles.id}`);
-    await waitFor(() => expect(screen.queryByRole('region', { name: '排着队的话' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('region', { name: '排着的话' })).toBeNull());
   });
 });

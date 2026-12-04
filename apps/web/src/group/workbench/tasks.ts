@@ -3,7 +3,8 @@
 // （箱子里接着说的回到「进行中」，从外面要求改的在「修改中」）；停下的、出错的、等人回答的都还没完，在「进行中」；
 // 分工单里还没开工的每一项也是一条（在「待开始」）。
 // 从消息里拼出来：任务卡（任务名、花费、交的文件、做过的每一轮），和这个任务里的每一句话——派送的那句、
-// 在箱子里说的、在聊天里插进来的，AI 的每一段（带步骤、待办）。
+// 在箱子里说的、在聊天里插进来的，AI 的每一段（带步骤、待办）；在这个任务里说的话 AI 正在做别的事时回的那一段，
+// 也放一份在这里（回在哪就在哪写着，这里标着是在别处回的）。
 import type {
   AssignItem,
   Dispatch,
@@ -23,10 +24,14 @@ export const TASK_COLUMNS: { id: TaskColumn; title: string }[] = [
   { id: 'fixing', title: '修改中' },
 ];
 
-/** 任务里的一句：用户的话带着在哪说的（派送时、在箱子里、在聊天里），AI 的一段没有 */
+/**
+ * 任务里的一句：用户的话带着在哪说的（派送时、在箱子里、在聊天里）；AI 的一段没有，回这个任务里的话、却是在它
+ * 做别的事时回的那一段标着 elsewhere
+ */
 export interface ThreadEntry {
   message: Extract<GroupMessage, { kind: 'text' }>;
   where?: 'dispatch' | 'box' | 'chat';
+  elsewhere?: boolean;
 }
 
 export interface RoomTask {
@@ -152,7 +157,10 @@ export function tasksOf(messages: GroupMessage[]): RoomTask[] {
       (card.data.runs ?? []).map((runId): [string, string] => [runId, card.data.runId]),
     ),
   );
-  const runs = new Map<string, { texts: Text[]; said: Text[]; card?: Card }>();
+  const runs = new Map<string, { texts: Text[]; said: Text[]; replies: Text[]; card?: Card }>();
+  const textById = new Map(
+    unique.flatMap((message) => (message.kind === 'text' ? [[message.id, message] as const] : [])),
+  );
   /** 用户的一句话算在哪个任务里：在它箱子里说的、派送出它的那句、开了或插进了它某一轮的 */
   const taskOfSaid = (message: Text) => {
     const { box, runId } = message.data;
@@ -166,10 +174,13 @@ export function tasksOf(messages: GroupMessage[]): RoomTask[] {
   const latest = new Map<string, string>();
   for (const message of unique) {
     if (message.role !== 'assistant') {
-      // 排着队还没交给 AI 的话不算
-      const runId = message.kind === 'text' && !message.data.pending && taskOfSaid(message);
+      // 送不进去、还排着的话不算（送进去让 AI 回过、排着单开一轮的算）
+      const runId =
+        message.kind === 'text' &&
+        !(message.data.pending && !message.data.interjection) &&
+        taskOfSaid(message);
       if (runId && message.kind === 'text') {
-        const run = runs.get(runId) ?? { texts: [], said: [] };
+        const run = runs.get(runId) ?? { texts: [], said: [], replies: [] };
         runs.set(runId, run);
         run.said.push(message);
       }
@@ -182,15 +193,19 @@ export function tasksOf(messages: GroupMessage[]): RoomTask[] {
     const own = message.kind === 'topic' ? undefined : message.data.runId;
     if (!own) continue;
     const runId = taskOf.get(own) ?? own;
-    const run = runs.get(runId) ?? { texts: [], said: [] };
+    const run = runs.get(runId) ?? { texts: [], said: [], replies: [] };
     runs.set(runId, run);
     if (message.kind === 'text') {
       run.texts.push(message);
       latest.set(message.authorId, message.id);
+      // 它回的是在另一个任务里说的话（它正在做这件事时有人在那边说话）：那个任务里也放一份
+      const asked = message.data.replyTo ? textById.get(message.data.replyTo) : undefined;
+      const there = asked && taskOfSaid(asked);
+      if (there && there !== runId) runs.get(there)?.replies.push(message);
     } else if (message.kind === 'task') run.card = message;
   }
   const tasks: RoomTask[] = [];
-  for (const [runId, { texts, said, card }] of runs) {
+  for (const [runId, { texts, said, replies, card }] of runs) {
     const last = texts.at(-1);
     const parts = texts.flatMap((message) => message.data.parts ?? []);
     const steps = parts.filter((part) => part.type === 'step');
@@ -244,6 +259,7 @@ export function tasksOf(messages: GroupMessage[]): RoomTask[] {
       state,
       thread: [
         ...texts.map((message) => ({ message })),
+        ...replies.map((message) => ({ message, elsewhere: true })),
         ...said.map((message) => ({
           message,
           where: message.data.dispatch

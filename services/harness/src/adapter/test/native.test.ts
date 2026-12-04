@@ -7,7 +7,7 @@ import { zstdCompressSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { connectAgent, guideFiles, runtimeFiles } from '../dsh.ts';
+import { connectAgent, guideFiles, sessionFiles, workspaceFiles } from '../dsh.ts';
 
 const FIRST = 'NATIVE_FIRST_TURN: 让 test/secondary 先核对一下，再写出 out/proof.txt。';
 const SECOND = 'NATIVE_SECOND_TURN: 上一轮做了什么？';
@@ -36,7 +36,7 @@ async function runNative(
     input: ['text', 'image'] as ('text' | 'image')[],
     reasoning: true,
   }));
-  for (const file of runtimeFiles({ models, sessionId }))
+  for (const file of [...workspaceFiles({}), ...sessionFiles({ models, sessionId })])
     await writeFile(join(directory, file.path.split('/').at(-1)!), file.content);
   // 平台说明和技能：harness 每轮放进 dsh 的用户目录，假供应商从 guide/ 复制过去
   const guide = {

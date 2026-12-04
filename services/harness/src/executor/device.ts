@@ -190,9 +190,11 @@ export function createDeviceHub(deps: {
       },
       admit,
       async start(spec) {
+        // 电脑上按会话分开的是 dsh 的家目录；工作目录就是项目文件夹（群里几份会话共用它）
+        const home = spec.sessionId ?? spec.workspaceId;
         const connection = connected();
         const run: DeviceRun = {
-          workspaceId: spec.workspaceId,
+          workspaceId: home,
           stdout: new PassThrough({ encoding: 'utf8' }),
           stderr: new PassThrough({ encoding: 'utf8' }),
           ...(spec.notify ? { notify: spec.notify } : {}),
@@ -215,7 +217,7 @@ export function createDeviceHub(deps: {
               id: randomUUID(),
               runId: handle,
               folder,
-              workspaceId: spec.workspaceId,
+              workspaceId: home,
               env: spec.env,
               files,
             },
@@ -246,13 +248,13 @@ export function createDeviceHub(deps: {
           }),
           stdout: run.stdout,
           stderr: run.stderr,
-          readArchive: (path) => read(connection, folder, spec.workspaceId, path),
+          readArchive: (path) => read(connection, folder, home, path),
           async put(dir, tar) {
             const reply = await ask(connection, {
               type: 'put',
               id: randomUUID(),
               folder,
-              workspaceId: spec.workspaceId,
+              workspaceId: home,
               files: [{ dir: toDevice(dir), tar: await encode(tar) }],
             });
             if (!reply.ok) throw new Error(reply.error ?? '你的电脑没能收下文件');
@@ -267,15 +269,16 @@ export function createDeviceHub(deps: {
         return sandbox;
       },
       removeOrphans: async () => 0,
-      workspaceExists: (sessionId) =>
+      workspaceExists: (workspaceId, sessionId = workspaceId) =>
         answer({ type: 'exists', id: randomUUID(), workspaceId: sessionId }),
-      async purgeWorkspace(sessionId) {
+      // 项目文件夹是用户的，不删；删的是这份会话的家目录（只给工作目录时就是它自己那份）
+      async purgeWorkspace(workspaceId, sessionId = workspaceId) {
         await answer({ type: 'purge', id: randomUUID(), workspaceId: sessionId });
       },
       // 文件就在用户的项目文件夹里：电脑连着就能取，没连上取不到
-      async readWorkspace(workspaceId, path) {
+      async readWorkspace(workspaceId, path, sessionId = workspaceId) {
         const connection = connections.get(keyOf(userId, deviceId));
-        return connection ? read(connection, folder, workspaceId, path) : undefined;
+        return connection ? read(connection, folder, sessionId, path) : undefined;
       },
       async changedSince(since) {
         // 给时长不给时刻（电脑的钟和服务器的不一定对得上），多算 2 秒的路上耽搁
@@ -289,12 +292,12 @@ export function createDeviceHub(deps: {
           throw new HttpError(502, 'device_failed', reply.error ?? '你的电脑没能列出改了的文件');
         return ChangedFiles.parse(JSON.parse(reply.data));
       },
-      async listWorkspace(workspaceId, path) {
+      async listWorkspace(workspaceId, path, sessionId = workspaceId) {
         const reply = await ask(connected(), {
           type: 'list',
           id: randomUUID(),
           folder,
-          workspaceId,
+          workspaceId: sessionId,
           path: toDevice(path),
         });
         if (!reply.ok || !reply.data)

@@ -41,10 +41,21 @@ export const sandboxes = (sessionId) =>
     .stdout.split('\n')
     .filter(Boolean);
 
-/** 这个会话的持久工作目录还在不在 */
+/** 这个会话的持久工作目录还在不在（群里几个 AI 共用的那一个按群的 ID 认） */
 export const workspaceExists = (sessionId) =>
   spawnSync('docker', ['volume', 'inspect', `oasis-workspace-${sessionId}`], { stdio: 'ignore' })
     .status === 0;
+/** 共用工作目录里的一份会话（群里一个 AI 的）它自己那部分还在不在 */
+export const sessionExists = (sessionId) =>
+  spawnSync('docker', ['volume', 'inspect', `oasis-sessions-${sessionId}`], { stdio: 'ignore' })
+    .status === 0;
+
+/** 群里各个 AI 在群的工作目录里做的每一轮（按开始的先后） */
+export const runsIn = (placeId) =>
+  query(
+    'harness',
+    `select id, status, session_id, conversation_id, error from runs where place_id = ${literal(placeId)} order by created_at`,
+  );
 
 /** 这个对话在 harness 里的每一轮（按开始的先后） */
 export const runsOf = (conversationId) =>

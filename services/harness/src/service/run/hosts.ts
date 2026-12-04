@@ -10,15 +10,16 @@ import {
   connectAgent,
   guideFiles,
   isSessionArchive,
-  runtimeFiles,
   SANDBOX_PATHS,
+  sessionFiles,
   sandboxEnv,
   type AgentConnection,
+  workspaceFiles,
 } from '../../adapter/dsh.ts';
 import type { Executor, Sandbox } from '../../executor/executor.ts';
 import type { Run } from '../../repo/runs-repo.ts';
 import { setupNote } from './setup.ts';
-import { KEEP_FILE, type RunContext, type RunDeps } from './shared.ts';
+import { KEEP_FILE, whereOf, type RunContext, type RunDeps } from './shared.ts';
 
 type Request = Parameters<RunContext['execute']>[1];
 type Catalog = Parameters<RunContext['execute']>[3];
@@ -29,6 +30,9 @@ export interface Relay {
 }
 
 export interface Host {
+  /** 这份会话（dsh 的记忆）：空着留用时按它找 */
+  readonly sessionId: string;
+  /** 工作目录（群里几份会话共用一个） */
   readonly workspaceId: string;
   /** 属于哪个对话、在哪干活（删对话时找得到还没开过一轮、只是提前备好的那些） */
   readonly conversationId: string;
@@ -68,10 +72,10 @@ export function createHosts(deps: RunDeps) {
    * dsh 组合。每轮现读：没变就接着用空着的那个 dsh，变了（改了说明、换了权限）就重起一个用上新的。
    */
   async function fixture(row: Run, request: Request, catalog: Catalog, recovering: boolean) {
-    const workspaceId = row.sessionId ?? row.id;
+    const { sessionId } = whereOf(row);
     const env = (runKey: string) => ({
       ...deps.batchEnv,
-      OASIS_TOOL_SCOPE: workspaceId,
+      OASIS_TOOL_SCOPE: sessionId,
       ...sandboxEnv({
         runKey,
         model: row.model,
@@ -85,20 +89,25 @@ export function createHosts(deps: RunDeps) {
       {
         dir: SANDBOX_PATHS.workdir,
         files: [
-          ...runtimeFiles({ ...catalog, sessionId: workspaceId, recovering }),
+          ...workspaceFiles(catalog),
           // 保证 out/ 目录存在且属于沙箱用户
           { path: `out/${KEEP_FILE}`, content: Buffer.alloc(0) },
         ],
       },
       {
+        // 这份会话自己的：说明（带这个 AI 的人设）、技能，和给 dsh 插件的型号目录、任务授权（群里几份会话
+        // 共用一个工作目录，这些不能放在工作目录里互相盖掉）
         dir: SANDBOX_PATHS.dshHome,
-        files: guideFiles(
-          await deps.guide(),
-          request.persona,
-          request.workplace,
-          request.scene,
-          request.permissions.web !== false,
-        ),
+        files: [
+          ...guideFiles(
+            await deps.guide(),
+            request.persona,
+            request.workplace,
+            request.scene,
+            request.permissions.web !== false,
+          ),
+          ...sessionFiles({ ...catalog, sessionId, recovering }),
+        ],
       },
       ...(deps.sandboxFiles ? await deps.sandboxFiles() : []),
     ];
@@ -134,11 +143,12 @@ export function createHosts(deps: RunDeps) {
     relay: Relay;
   }): Promise<{ host: Host; stderr: () => string }> {
     const { row, fixed, relay } = input;
-    const workspaceId = row.sessionId ?? row.id;
+    const { sessionId, workspaceId } = whereOf(row);
     const startedAt = Date.now();
     const sandbox = await input.executor.start({
       runId: row.id,
       workspaceId,
+      sessionId,
       restore: input.restore,
       cacheId: row.payerId,
       env: fixed.env(input.key.key),
@@ -160,11 +170,12 @@ export function createHosts(deps: RunDeps) {
     const agent = connectAgent({
       stdin: sandbox.stdin,
       stdout: sandbox.stdout,
-      sessionId: workspaceId,
+      sessionId,
       onEvent: (event) => relay.to?.(event.kind, event.data),
     });
     return {
       host: {
+        sessionId,
         workspaceId,
         conversationId: row.conversationId,
         workplace: row.workplace,
@@ -220,7 +231,7 @@ export function createHosts(deps: RunDeps) {
       const paths = source
         ? (await scanArchive(source, deps.outputMaxBytes)).map((f) => f.path)
         : [];
-      if (!paths.some((p) => isSessionArchive(p, host.workspaceId))) {
+      if (!paths.some((p) => isSessionArchive(p, host.sessionId))) {
         if (paths.some((p) => isSessionArchive(p)) || (await repo.hasRootPrompt(row.id)))
           throw new Error('原生根会话缺失，不能丢弃已有历史');
         unsaid = true; // 原进程尚未创建原生会话，原子保存的请求仍可首次派发。
@@ -231,7 +242,7 @@ export function createHosts(deps: RunDeps) {
       host.timings.resumeMs = lap();
     }
     // 起一个干活的地方各段用了多久：新会话第一句话要等的就是这些
-    deps.logger.info({ workspaceId: host.workspaceId, ...host.timings }, '干活的地方起好了');
+    deps.logger.info({ sessionId: host.sessionId, ...host.timings }, '干活的地方起好了');
     return { setup, unsaid };
   }
 
@@ -242,7 +253,7 @@ export function createHosts(deps: RunDeps) {
     return host.sandbox.destroy().then(
       () => true,
       (err: unknown) => {
-        deps.logger.warn({ err, workspaceId: host.workspaceId }, '销毁沙箱失败');
+        deps.logger.warn({ err, sessionId: host.sessionId }, '销毁沙箱失败');
         return false;
       },
     );
@@ -254,19 +265,19 @@ export function createHosts(deps: RunDeps) {
     await deps.modelGateway
       .json('POST', `/internal/run-keys/${host.keyId}/revoke`, {
         body: {},
-        requestId: host.workspaceId,
+        requestId: host.sessionId,
       })
       .catch((err: unknown) =>
-        deps.logger.warn({ err, workspaceId: host.workspaceId }, '作废临时 Key 失败，等它过期'),
+        deps.logger.warn({ err, sessionId: host.sessionId }, '作废临时 Key 失败，等它过期'),
       );
   }
 
   /** 从空着的里面拿走 */
-  function claim(workspaceId: string): Host | undefined {
-    const waiting = idle.get(workspaceId);
+  function claim(sessionId: string): Host | undefined {
+    const waiting = idle.get(sessionId);
     if (!waiting) return undefined;
     clearTimeout(waiting.timer);
-    idle.delete(workspaceId);
+    idle.delete(sessionId);
     return waiting.host;
   }
 
@@ -279,9 +290,9 @@ export function createHosts(deps: RunDeps) {
     close,
 
     /** 这份会话空着的那个：还能用就拿走接着用（歇着的先叫醒）；设置变了或 dsh 已经不在了就收掉，返回 undefined */
-    async take(workspaceId: string, signature: string): Promise<Host | undefined> {
-      const waiting = idle.get(workspaceId);
-      const host = claim(workspaceId);
+    async take(sessionId: string, signature: string): Promise<Host | undefined> {
+      const waiting = idle.get(sessionId);
+      const host = claim(sessionId);
       if (!host) return undefined;
       if (host.signature === signature && host.agent.alive()) {
         const awake = await (waiting?.asleep ?? Promise.resolve())
@@ -289,14 +300,14 @@ export function createHosts(deps: RunDeps) {
           .then(
             () => true,
             (err: unknown) => {
-              deps.logger.warn({ err, workspaceId }, '歇着的沙箱没叫醒，重起一个');
+              deps.logger.warn({ err, sessionId }, '歇着的沙箱没叫醒，重起一个');
               return false;
             },
           );
         if (awake && host.agent.alive()) return host;
       }
       deps.logger.info(
-        { workspaceId, settingsChanged: host.signature !== signature, alive: host.agent.alive() },
+        { sessionId, settingsChanged: host.signature !== signature, alive: host.agent.alive() },
         '空着留用的那个地方不能接着用（设置变了，或 dsh 不在了），收掉重起',
       );
       await close(host);
@@ -309,51 +320,57 @@ export function createHosts(deps: RunDeps) {
      */
     park(host: Host, idleMs: number): void {
       host.relay.to = undefined;
-      const { workspaceId } = host;
-      const mine = () => idle.get(workspaceId)?.host === host;
+      const { sessionId } = host;
+      const mine = () => idle.get(sessionId)?.host === host;
       const retire = () => {
         if (!mine()) return;
-        idle.delete(workspaceId);
+        idle.delete(sessionId);
         void close(host);
       };
       const timer = setTimeout(() => {
-        const waiting = idle.get(workspaceId);
+        const waiting = idle.get(sessionId);
         if (!waiting || waiting.host !== host) return;
         if (!host.sandbox.sleep) return retire();
         waiting.asleep = host.sandbox.sleep().catch((err: unknown) => {
-          deps.logger.warn({ err, workspaceId }, '沙箱没能歇下，收掉');
+          deps.logger.warn({ err, sessionId }, '沙箱没能歇下，收掉');
           retire();
         });
         waiting.timer = setTimeout(retire, RETIRE_MS);
         waiting.timer.unref();
       }, idleMs);
       timer.unref();
-      idle.set(workspaceId, { host, timer });
+      idle.set(sessionId, { host, timer });
     },
 
     /** 删对话、开新话题：这份会话空着的那个马上收掉 */
-    async drop(workspaceId: string): Promise<void> {
-      const host = claim(workspaceId);
+    async drop(sessionId: string): Promise<void> {
+      const host = claim(sessionId);
       if (host) await close(host);
     },
 
     /** 这份会话有没有备好的或正在备的 */
-    has: (workspaceId: string) => idle.has(workspaceId) || preparing.has(workspaceId),
+    has: (sessionId: string) => idle.has(sessionId) || preparing.has(sessionId),
 
     /** 提前备一个（work 里起好、park 进来）；这份会话已经在备就等那一个 */
-    prepare(workspaceId: string, work: () => Promise<void>): Promise<void> {
+    prepare(sessionId: string, work: () => Promise<void>): Promise<void> {
       const going =
-        preparing.get(workspaceId) ??
+        preparing.get(sessionId) ??
         work().finally(() => {
-          preparing.delete(workspaceId);
+          preparing.delete(sessionId);
         });
-      preparing.set(workspaceId, going);
+      preparing.set(sessionId, going);
       return going;
     },
 
     /** 正在提前备的等它备完（成不成都往下走）；没有在备的马上返回 */
-    settled: (workspaceId: string): Promise<void> =>
-      preparing.get(workspaceId)?.catch(() => undefined) ?? Promise.resolve(),
+    settled: (sessionId: string): Promise<void> =>
+      preparing.get(sessionId)?.catch(() => undefined) ?? Promise.resolve(),
+
+    /** 共用这个工作目录（群）的会话空着留用的那些（删群时用） */
+    parkedIn: (workspaceId: string) =>
+      [...idle.values()]
+        .map(({ host }) => host)
+        .filter((host) => host.workspaceId === workspaceId && host.sessionId !== workspaceId),
 
     /** 这个对话空着留用的那些（删对话时用） */
     parkedFor: (conversationId: string) =>
@@ -361,12 +378,16 @@ export function createHosts(deps: RunDeps) {
         .map(({ host }) => host)
         .filter((host) => host.conversationId === conversationId),
 
-    /** 空着留用的和正在备的是哪些会话（清理遗留沙箱时别动它们） */
-    parked: () => [...idle.keys(), ...preparing.keys()],
+    /** 空着留用的和正在备的是哪些会话、工作目录（清理遗留沙箱时别动它们） */
+    parked: () => [
+      ...idle.keys(),
+      ...[...idle.values()].map(({ host }) => host.workspaceId),
+      ...preparing.keys(),
+    ],
 
     /** 服务关闭：空着的都收掉 */
     async closeAll(): Promise<void> {
-      await Promise.all([...idle.keys()].map((workspaceId) => close(claim(workspaceId)!)));
+      await Promise.all([...idle.keys()].map((sessionId) => close(claim(sessionId)!)));
     },
   };
 }

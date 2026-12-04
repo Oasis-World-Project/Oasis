@@ -1,6 +1,9 @@
 // 执行器：为一份会话起一个隔离的沙箱（里面跑 dsh），给出它的 stdin/stdout，并能拷文件进出、销毁。
 // 沙箱由起它的那一轮起，之后同一份会话的几轮接着用（run/hosts.ts），空闲够久才销毁。
-// 两种实现：云端的 Docker（这里），用户自己的电脑（device.ts，桌面版连着 Oasis）；接口一样。
+// 会话（dsh 的记忆：会话记录、它的家目录）和工作目录（干活的文件夹）分开认：私聊一份会话一个工作目录，两个是
+// 同一个 ID；群里每个 AI 一份会话，几份会话共用群的那一个工作目录（用户 2026-12-05 定），可以同时各跑一个 dsh。
+// 下面的 workspaceId 都是工作目录，sessionId 不给就是和工作目录同一个（私聊）。
+// 三种实现：本机 Docker（这里，开发和回归用）、E2B（e2b.ts，线上的云端）、用户自己的电脑（device.ts）；接口一样。
 import { PassThrough, type Readable, type Writable } from 'node:stream';
 import { randomUUID } from 'node:crypto';
 import { demultiplex, type DockerApi } from '@oasis/service-kit';
@@ -8,8 +11,10 @@ import { ExecutionEnvironment } from '@oasis/contracts/harness';
 
 export interface SandboxSpec {
   runId: string;
-  /** 这个会话的持久工作目录（工作区和 dsh 会话）；同一会话的后续运行共用，不挂载宿主机目录。 */
+  /** 持久工作目录（干活的文件夹）；同一会话的后续运行、群里的几份会话共用，不挂载宿主机目录。 */
   workspaceId: string;
+  /** 这份会话（dsh 的家目录和会话记录）；不给就是和工作目录同一个 */
+  sessionId?: string;
   /** 接着原会话或接管：持久工作目录必须已经在，不能新建空目录冒充恢复 */
   restore?: boolean;
   /** 谁的缓存卷（付钱的人）：下载下来的包和工具链，他的每个沙箱都挂上；用户电脑上的沙箱没有 */
@@ -53,24 +58,35 @@ export interface Executor {
   /** 开一轮前当场就知道的事（不出这个进程）：用户的电脑连着没有。不行就抛 4xx */
   admit?(): void;
   start(spec: SandboxSpec): Promise<Sandbox>;
-  /** 清理不在 keep（会话）里的沙箱（harness 重启后遗留的），返回清理了几个 */
+  /** 清理不在 keep（会话和工作目录的 ID）里的沙箱（harness 重启后遗留的），返回清理了几个 */
   removeOrphans(keep: ReadonlySet<string>): Promise<number>;
   /** 接管前停止这份会话的旧进程，避免两份执行同时写同一目录。返回实际停止时间。 */
-  suspend?(sessionId: string): Promise<{ endedAt: Date; cores?: number } | undefined>;
-  /** 会话的持久工作目录还在（接着原会话做的唯一依据） */
-  workspaceExists(sessionId: string): Promise<boolean>;
-  purgeWorkspace(sessionId: string): Promise<void>;
+  suspend?(
+    workspaceId: string,
+    sessionId?: string,
+  ): Promise<{ endedAt: Date; cores?: number } | undefined>;
+  /** 工作目录和这份会话的记录都还在（接着原会话做的唯一依据） */
+  workspaceExists(workspaceId: string, sessionId?: string): Promise<boolean>;
+  /**
+   * 删掉：给了另一份会话（共用的工作目录里的一份）只删这份会话的家目录和记录，工作目录留着；
+   * 不给就删整个工作目录（和它自己那份会话）
+   */
+  purgeWorkspace(workspaceId: string, sessionId?: string): Promise<void>;
   environment?(): Promise<ExecutionEnvironment>;
   /**
-   * 把这个会话工作目录里的一个路径打成 tar 流取出，这一轮在不在跑都能取；取不到（路径不在、工作目录
-   * 不在了）返回 undefined
+   * 把工作目录里的一个路径打成 tar 流取出，这一轮在不在跑都能取；dsh 家目录下的路径按 sessionId 那份会话的。
+   * 取不到（路径不在、工作目录不在了）返回 undefined
    */
-  readWorkspace(sessionId: string, path: string): Promise<Readable | undefined>;
+  readWorkspace(
+    workspaceId: string,
+    path: string,
+    sessionId?: string,
+  ): Promise<Readable | undefined>;
   /**
    * 列出工作目录里一个目录下的文件和摘要（路径相对这个目录）。文件不在平台这边的地方（用户电脑）自己列，
    * 内容不用搬过来；没有这一项的由调用方取出来扫一遍
    */
-  listWorkspace?(sessionId: string, path: string): Promise<WorkspaceFile[]>;
+  listWorkspace?(workspaceId: string, path: string, sessionId?: string): Promise<WorkspaceFile[]>;
   /** 用户电脑上：项目文件夹里从 since 起改了、新建了的文件（相对项目文件夹）；云端没有 */
   changedSince?(since: Date): Promise<ChangedFile[]>;
 }
@@ -89,11 +105,15 @@ export interface ChangedFile {
 
 const LABEL_COMPONENT = 'oasis.component=harness-sandbox';
 const LABEL_SESSION = 'oasis.session-id';
+/** 容器挂的是哪个工作目录（群里几份会话的容器挂同一个） */
+const LABEL_WORKSPACE = 'oasis.workspace-id';
 /** 一轮结束后读工作目录用的临时容器（只读挂着这个会话的卷，不启动） */
 const LABEL_READER = 'oasis.component=harness-reader';
-const volumeNames = (id: string) => {
-  if (!/^[\w-]+$/.test(id)) throw new Error('工作目录身份不合法');
-  return [`oasis-workspace-${id}`, `oasis-sessions-${id}`];
+/** 工作目录的卷、会话记录的卷（私聊两个是同一个 ID；群里工作目录按群，会话记录按各份会话） */
+const volumeNames = (workspaceId: string, sessionId = workspaceId) => {
+  if (![workspaceId, sessionId].every((id) => /^[\w-]+$/.test(id)))
+    throw new Error('工作目录身份不合法');
+  return [`oasis-workspace-${workspaceId}`, `oasis-sessions-${sessionId}`];
 };
 const cacheVolume = (id: string) => {
   if (!/^[\w-]+$/.test(id)) throw new Error('缓存卷身份不合法');
@@ -200,16 +220,18 @@ export function createDockerExecutor(deps: {
     },
 
     async start(spec) {
+      const sessionId = spec.sessionId ?? spec.workspaceId;
       const mounts: { Type: string; Source: string; Target: string }[] = [];
-      for (const [index, name] of volumeNames(spec.workspaceId).entries()) {
+      for (const [index, name] of volumeNames(spec.workspaceId, sessionId).entries()) {
+        const owner = index === 0 ? spec.workspaceId : sessionId;
         const volume = await docker.volume(name);
-        if (volume && volume.Labels?.['oasis.session-id'] !== spec.workspaceId)
+        if (volume && volume.Labels?.['oasis.session-id'] !== owner)
           throw new Error('持久工作目录归属不匹配');
         if (!volume) {
           if (spec.restore) throw new Error('原运行持久工作目录缺失，不能从空目录恢复');
           await docker.createVolume(name, {
             'oasis.component': 'harness-workspace',
-            'oasis.session-id': spec.workspaceId,
+            'oasis.session-id': owner,
           });
         }
         if (index && !deps.sessionsDir) throw new Error('持久会话目录未配置');
@@ -230,12 +252,15 @@ export function createDockerExecutor(deps: {
       }
       // 这份会话留下的旧沙箱（服务重启前起的；要接着用的不会走到这里）：先删掉，不让两个 dsh 写同一份会话
       for (const previous of await docker.listContainers(LABEL_COMPONENT))
-        if (previous.Labels[LABEL_SESSION] === spec.workspaceId)
-          await docker.removeContainer(previous.Id);
+        if (previous.Labels[LABEL_SESSION] === sessionId) await docker.removeContainer(previous.Id);
       const { Id: id } = await docker.createContainer(`oasis-run-${spec.runId}`, {
         Image: deps.image,
         Env: Object.entries(spec.env).map(([key, value]) => `${key}=${value}`),
-        Labels: { 'oasis.component': 'harness-sandbox', [LABEL_SESSION]: spec.workspaceId },
+        Labels: {
+          'oasis.component': 'harness-sandbox',
+          [LABEL_SESSION]: sessionId,
+          [LABEL_WORKSPACE]: spec.workspaceId,
+        },
         WorkingDir: deps.workdir,
         AttachStdin: true,
         AttachStdout: true,
@@ -318,7 +343,7 @@ export function createDockerExecutor(deps: {
       }
     },
 
-    async suspend(sessionId) {
+    async suspend(workspaceId, sessionId = workspaceId) {
       const containers = await docker.listContainers(LABEL_COMPONENT);
       const targets = containers.filter((c) => c.Labels[LABEL_SESSION] === sessionId);
       if (targets.length === 0) return undefined;
@@ -334,10 +359,16 @@ export function createDockerExecutor(deps: {
       }
       return { endedAt: ended, ...(cores ? { cores } : {}) };
     },
-    async readWorkspace(workspaceId, path) {
-      const box = (await docker.listContainers(LABEL_COMPONENT)).find(
-        (c) => c.Labels[LABEL_SESSION] === workspaceId,
-      );
+    async readWorkspace(workspaceId, path, sessionId = workspaceId) {
+      // 这份会话的容器；工作目录里的文件，同一个工作目录里别的会话的容器也读得到
+      const running = await docker.listContainers(LABEL_COMPONENT);
+      const box =
+        running.find((c) => c.Labels[LABEL_SESSION] === sessionId) ??
+        (path.startsWith(deps.workdir)
+          ? running.find(
+              (c) => (c.Labels[LABEL_WORKSPACE] ?? c.Labels[LABEL_SESSION]) === workspaceId,
+            )
+          : undefined);
       if (box) return docker.getArchive(box.Id, path);
       // 沙箱已经销毁，文件在这个会话的卷里：建一个不启动的容器只读挂上卷来取，取完就删
       const [name] = volumeNames(workspaceId);
@@ -368,18 +399,30 @@ export function createDockerExecutor(deps: {
       else drop();
       return stream;
     },
-    async workspaceExists(sessionId) {
-      const volumes = await Promise.all(volumeNames(sessionId).map((name) => docker.volume(name)));
-      return volumes.every((v) => v?.Labels?.['oasis.session-id'] === sessionId);
+    async workspaceExists(workspaceId, sessionId = workspaceId) {
+      const [workspace, sessions] = await Promise.all(
+        volumeNames(workspaceId, sessionId).map((name) => docker.volume(name)),
+      );
+      return (
+        workspace?.Labels?.['oasis.session-id'] === workspaceId &&
+        sessions?.Labels?.['oasis.session-id'] === sessionId
+      );
     },
-    async purgeWorkspace(sessionId) {
+    async purgeWorkspace(workspaceId, sessionId) {
+      // 共用的工作目录里的一份会话：只删它的会话记录，工作目录留给别的会话
+      if (sessionId && sessionId !== workspaceId) {
+        const [, name] = volumeNames(workspaceId, sessionId);
+        if ((await docker.volume(name!))?.Labels?.['oasis.session-id'] === sessionId)
+          await docker.removeVolume(name!);
+        return;
+      }
       // 正在读这个卷的临时容器（读的人还没读完或刚读完）先删掉，不然卷删不了
       for (const reader of await docker.listContainers(LABEL_READER))
-        if (reader.Labels[LABEL_SESSION] === sessionId) await docker.removeContainer(reader.Id);
+        if (reader.Labels[LABEL_SESSION] === workspaceId) await docker.removeContainer(reader.Id);
       await Promise.all(dropping);
-      for (const name of volumeNames(sessionId)) {
+      for (const name of volumeNames(workspaceId)) {
         const volume = await docker.volume(name);
-        if (volume?.Labels?.['oasis.session-id'] === sessionId) await docker.removeVolume(name);
+        if (volume?.Labels?.['oasis.session-id'] === workspaceId) await docker.removeVolume(name);
       }
     },
 

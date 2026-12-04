@@ -144,7 +144,7 @@ export function useGroupRoom(id: string, gone = '这个群已解散，或你已�
     };
   }, [id, client, gone]);
 
-  /** 重新读最近一页对一下：私聊的写接口（发话、引导、停下、从队里删）做完后用；手上还在变、读回来没有的就是不在了 */
+  /** 重新读最近一页对一下：私聊的写接口（发话、停下、删掉排着的话）做完后用；手上还在变、读回来没有的就是不在了 */
   const refresh = useCallback(async () => {
     const fetched = await groupSnapshot(id);
     if (!revoked.current)

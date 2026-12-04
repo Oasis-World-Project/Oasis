@@ -1,6 +1,7 @@
 // 任务弹窗里的「过程和对话」：这个任务里的每一句，按先后——你说的话（标着是派送时说的、在这个任务里说的、
-// 还是在聊天里说的）、AI 的每一段（它说的、做的步骤、它问的问题：就在这里答）；底下一个只对这个任务说话的
-// 输入框，能带文件。在这里说的话带着任务箱发出去：AI 的回答和之后的输出都留在箱子里。照原型 ㉕ ㉜。
+// 还是在聊天里说的）、AI 的每一段（它说的、做的步骤、它问的问题：就在这里答）；在这里说的话 AI 正在做别的事时
+// 先回的那几句也在这里（标着它在做别的事时回的）。底下一个只对这个任务说话的输入框，能带文件。在这里说的话带着
+// 任务箱发出去：AI 的回答和之后的输出都留在箱子里。照原型 ㉕ ㉜。
 import { ArrowUp, Plus } from 'lucide-react';
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { AiBody } from '../../chat/AiMessage.tsx';
@@ -145,6 +146,34 @@ export function TaskThread({ task }: { task: RoomTask }) {
             const { message } = entry;
             if (message.role === 'user') return <Said key={message.id} entry={entry} />;
             const look = aiLook(room.models, message.authorId, message.displayName);
+            // 在别处回的：只放它开头回的那几句（它手上那件事的过程不在这个任务里）
+            if (entry.elsewhere) {
+              const parts = message.data.parts ?? [];
+              const end = parts.findIndex((part) => part.type !== 'text');
+              const said = (end < 0 ? parts : parts.slice(0, end)).filter(
+                (part) => part.type === 'text',
+              );
+              if (!said.length) return null;
+              return (
+                <div
+                  key={`reply:${message.id}`}
+                  className="flex min-w-0 flex-col items-start gap-1 text-[14px] leading-[1.6]"
+                >
+                  <AiBody
+                    message={{ ...message, status: 'complete', data: { parts: said } }}
+                    latest={false}
+                    inTask
+                    bubble={{
+                      className: 'bubble-in shadow-bubble-edge',
+                      style: { background: `color-mix(in srgb, ${look.glow} 14%, transparent)` },
+                    }}
+                  />
+                  <span className="px-1 text-[11.5px] text-ink-muted">
+                    {look.name} 在做别的事时回的
+                  </span>
+                </div>
+              );
+            }
             return (
               <div
                 key={message.id}

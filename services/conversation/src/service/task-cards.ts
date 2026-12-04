@@ -2,13 +2,14 @@
 // 花费、成果；聊天里画成任务箱），没派送的轮不出卡。做好的文件一个个登记进画布（做好一个进一个），是任务的
 // 写到任务卡上；结束时按产出清单再登记一遍。用户电脑上项目里改了的文件：能直接看的也进画布，全部列在卡上。
 // 一轮算在哪个任务上见 task-identity.ts。
+import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { ArtifactBody, type RegisterRunArtifactsBody } from '@oasis/contracts/canvas';
 import { OASIS_HEADERS } from '@oasis/contracts/common';
 import type { Dispatch, TaskCard, TaskFile } from '@oasis/contracts/conversation';
 import type { RunBody } from '@oasis/contracts/harness';
 import { RunActivity } from '@oasis/contracts/model-gateway';
-import type { Logger, ServiceClient } from '@oasis/service-kit';
+import { HttpError, type Logger, type ServiceClient } from '@oasis/service-kit';
 import { z } from 'zod';
 import {
   accountOf,
@@ -60,7 +61,7 @@ export function createTaskCards(deps: {
 
   /**
    * 这一轮接着做一个已有的任务：用户在它的箱子里说的（box 是任务卡那条消息），或群里同一次派送叫的另一个
-   * AI（from 是派送的那句话）。任务不在了、正在做着就不接
+   * AI（from 是派送的那句话）。别的 AI 正在做着也接上（几个 AI 可以同时做一个任务）；任务不在了就不接
    */
   async function joined(
     store: ConversationRepo,
@@ -72,7 +73,7 @@ export function createTaskCards(deps: {
       : where.from
         ? await store.findDispatchCard(roomOf(conversation), where.from)
         : undefined;
-    if (card?.kind !== 'task' || (card.data as TaskCard).status === 'running') return undefined;
+    if (card?.kind !== 'task') return undefined;
     return attachTo(card, 'continue');
   }
 
@@ -147,65 +148,119 @@ export function createTaskCards(deps: {
     return created.id;
   }
 
-  /** 更新这一轮的任务卡。接在一个已有任务上的那一轮：接在那个任务原来的名字、成果和花费上 */
+  /**
+   * 更新这一轮的任务卡：拿着这张卡的锁，按库里现在的样子接上这一轮的那一份——群里几个 AI 可以同时做一个任务
+   * （同一次派送叫了几个、在箱子里叫了另一个），几轮、谁做的、花费、成果合在一起，各写各的互不覆盖；还有别的轮
+   * 在做，卡就还在进行中。接在一个已有任务上的那一轮：名字、修改第几版跟着那个任务。
+   */
   async function save(
     store: ConversationRepo,
     conversation: Conversation,
     turn: Turn,
     card: TaskCard,
   ) {
-    const content = card.status === 'running' ? '任务进行中' : '任务结束';
+    const cardId = turn.cardId;
+    if (!cardId) return;
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await store.withLock('task', cardId, (locked) =>
+          merge(locked, conversation, turn, cardId, card),
+        );
+      } catch (err) {
+        if (!(err instanceof HttpError && err.code === 'conversation_busy') || attempt >= 50)
+          throw err;
+        await sleep(100);
+      }
+    }
+  }
+
+  async function merge(
+    store: ConversationRepo,
+    conversation: Conversation,
+    turn: Turn,
+    cardId: string,
+    card: TaskCard,
+  ) {
+    const message = await store.findMessage(roomOf(conversation), cardId);
+    if (message?.kind !== 'task') return;
+    const now = message.data as TaskCard;
     const before = turn.revises;
-    // 群里的卡记着是群这份会话做的（成果在画布里记在它名下）；私聊自己做的不记
-    const made = { ...card, ...(inGroup(conversation) ? { seat: conversation.id } : {}) };
-    const changed = [...new Set([...(before?.changed ?? []), ...(card.changed ?? [])])];
-    const ais = [...new Set([...(before?.ais ?? []), conversation.modelKey ?? 'unknown'])];
-    const data: TaskCard = before
-      ? {
-          ...made,
-          ...(before.title ? { title: before.title } : {}),
-          runs: [...before.runs, card.runId],
-          ...(before.revision ? { revision: before.revision } : {}),
-          // 修改中：从箱子外面要求改的一轮正在做；箱子里接着说的回到进行中
-          ...(card.status === 'running' && !before.continues ? { fixing: true } : {}),
-          ...(before.via ? { via: before.via } : {}),
-          ...(before.from ? { from: before.from } : {}),
-          ...(ais.length > 1 ? { ais } : {}),
-          spentMicro: before.spentMicro + card.spentMicro,
-          ...(changed.length ? { changed: changed.slice(-200) } : {}),
-          // 改过的成果在画布里是原地换新、编号不变：原来的顺序留着，新交的排在后面
-          // 这一轮没再写明主成果：还是原来那个
-          ...(!card.main && before.main ? { main: before.main } : {}),
-          files: [
-            ...before.files.map(
-              (old) => card.files.find((file) => file.artifactId === old.artifactId) ?? old,
-            ),
-            ...card.files.filter(
-              (file) => !before.files.some((old) => old.artifactId === file.artifactId),
-            ),
-          ],
-        }
-      : made;
-    // 主成果排在最前面：任务卡、任务窗、画布里都照这个顺序
-    data.files = [
-      ...data.files.filter((file) => file.path === data.main),
-      ...data.files.filter((file) => file.path !== data.main),
+    // 还在做这个任务的别的轮
+    const others = (await store.runsOnCard(cardId)).filter((runId) => runId !== card.runId);
+    const going = card.status === 'running' || others.length > 0;
+    const runs = [...new Set([...(now.runs ?? [now.runId]), card.runId])];
+    const ais = [
+      ...new Set([...(now.ais ?? [message.authorId]), conversation.modelKey ?? 'unknown']),
     ];
-    if (turn.cardId) await store.updateMessage(turn.cardId, { content, data });
+    const changed = [...new Set([...(now.changed ?? []), ...(card.changed ?? [])])];
+    // 成果在画布里是原地换新、编号不变：原来的顺序留着，新交的排在后面
+    const files = [
+      ...now.files.map(
+        (old) => card.files.find((file) => file.artifactId === old.artifactId) ?? old,
+      ),
+      ...card.files.filter((file) => !now.files.some((old) => old.artifactId === file.artifactId)),
+    ];
+    const main = card.main ?? now.main;
+    const data: TaskCard = {
+      ...card,
+      // 卡上的那一轮：这一轮还在做、或没有别的轮在做时是它，不然是还在做的那一轮
+      runId: card.status === 'running' || !others.length ? card.runId : others.at(-1)!,
+      ...(runs.length > 1 ? { runs } : {}),
+      // 开这张卡的那一轮可以给它改名（AI 收尾时写明的名字）；接着做的跟着那个任务原来的名字
+      ...((before ? (now.title ?? before.title) : (card.title ?? now.title))
+        ? { title: before ? (now.title ?? before.title) : (card.title ?? now.title) }
+        : {}),
+      ...((before?.revision ?? now.revision) ? { revision: before?.revision ?? now.revision } : {}),
+      ...((now.via ?? card.via) ? { via: now.via ?? card.via } : {}),
+      ...((now.from ?? card.from) ? { from: now.from ?? card.from } : {}),
+      ...((now.seat ?? (inGroup(conversation) ? conversation.id : undefined))
+        ? { seat: now.seat ?? conversation.id }
+        : {}),
+      ...(ais.length > 1 ? { ais } : {}),
+      status: going ? 'running' : card.status,
+      // 别的轮还在做时这个任务没结束：开始时间是它的，没有结束时间
+      startedAt: others.length ? now.startedAt : card.startedAt,
+      finishedAt: going ? null : card.finishedAt,
+      // 修改中：从箱子外面要求改的一轮正在做（箱子里接着说的回到进行中）
+      ...((card.status === 'running' && before && !before.continues) ||
+      (now.fixing && others.length)
+        ? { fixing: true }
+        : {}),
+      spentMicro: Math.max(0, now.spentMicro - (turn.cardSpent ?? 0) + card.spentMicro),
+      ...(changed.length ? { changed: changed.slice(-200) } : {}),
+      ...(main ? { main } : {}),
+      // 主成果排在最前面：任务卡、任务窗、画布里都照这个顺序
+      files: [
+        ...files.filter((file) => file.path === main),
+        ...files.filter((file) => file.path !== main),
+      ],
+    };
+    if (!going) delete data.fixing;
+    await store.updateMessage(cardId, {
+      content: data.status === 'running' ? '任务进行中' : '任务结束',
+      data,
+    });
+    // 记下这一轮写进卡上的花费，下次接着它算
+    if (card.spentMicro !== (turn.cardSpent ?? 0)) {
+      turn.cardSpent = card.spentMicro;
+      await store.updateTurn(conversation.id, turn.runId, { cardSpent: card.spentMicro });
+    }
   }
 
   /** 这一轮 out/ 里的文件登记进画布（任务名给电脑上的文件夹起名），返回这一轮的全部成果 */
   async function register(
     conversation: Conversation,
     turn: Turn,
-    run: Pick<RunBody, 'id' | 'sessionId' | 'model'>,
+    run: Pick<RunBody, 'id' | 'workspaceId' | 'model'>,
     outputs: RegisterRunArtifactsBody['outputs'],
   ): Promise<TaskFile[]> {
     const { artifacts } = await deps.canvas.json('POST', '/internal/artifacts/runs', {
       body: {
         ownerId: conversation.ownerId,
-        conversationId: conversation.id,
-        sessionId: run.sessionId,
+        // 成果记在人看得到的那段对话上（群里是群，不是哪个 AI 的那一行）
+        conversationId: roomOf(conversation),
+        // 画布按工作目录认同一个文件（群里几个 AI 共用一个工作目录，同一个路径只有一份成果）
+        sessionId: run.workspaceId,
         runId: run.id,
         task: turn.title ?? conversation.title,
         models: [run.model],

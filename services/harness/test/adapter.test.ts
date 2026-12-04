@@ -1,6 +1,6 @@
 import { PassThrough } from 'node:stream';
 import { describe, expect, it } from 'vitest';
-import { permissionEnv, sandboxEnv, runtimeFiles } from '../src/adapter/dsh.ts';
+import { permissionEnv, sandboxEnv, sessionFiles } from '../src/adapter/dsh.ts';
 import { translateNotification } from '../src/adapter/events.ts';
 import { createJsonRpcClient, JsonRpcError } from '../src/adapter/jsonrpc.ts';
 
@@ -296,7 +296,7 @@ describe('dsh 事件翻译', () => {
       model: 'deepseek/x',
       place: { modelBaseUrl: 'http://ingress/v1', packages },
     });
-    const files = runtimeFiles({
+    const files = sessionFiles({
       models: [
         {
           id: 'deepseek/x',
@@ -348,7 +348,7 @@ describe('dsh 事件翻译', () => {
     expect(env).toMatchObject({
       OASIS_MODEL_BASE_URL: '{origin}/api/run/v1',
       DSH_HOME: '{home}',
-      OASIS_IN: '{project}/.oasis/in',
+      OASIS_IN: '{home}/in',
       OASIS_OUT_DIR: '{project}/.oasis/out',
       DSH_PERMISSION_MODE: 'workspace-write',
       OASIS_APPROVAL: 'ask',

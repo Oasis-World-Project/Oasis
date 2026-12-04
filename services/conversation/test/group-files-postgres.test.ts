@@ -31,6 +31,7 @@ import {
   fake,
   harnessUrl,
   othersUrl,
+  registered,
   until,
   uploadNames,
 } from './support/turn-fixture.ts';
@@ -283,13 +284,23 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('群文件', () => {
       code: 'task_running',
     });
     const runId = await finish(id, 'claude', { '流程.md': 'e' });
-    // 群主的画布里有它：卡上记着是群这份会话做的，带着哪个群、哪个 AI；群员的画布里没有
+    // 群主的画布里有它：卡上记着是哪个 AI 的会话做的，带着哪个群、哪个 AI；群员的画布里没有
     const tasks = async () =>
       (await store.listTasks(owner, 50)).filter((task) => task.message.conversationId === id);
     const [task] = await tasks();
+    const seat = (
+      await pool.query<{ id: string }>(
+        "select id from conversations where parent_id=$1 and kind='seat' and model_key='claude'",
+        [id],
+      )
+    ).rows[0]!.id;
     expect(task).toMatchObject({
-      message: { data: { runId, seat: id } },
+      message: { data: { runId, seat } },
       seat: { group: '发布会' },
+    });
+    // 成果登记在群上（画布按群列成果），不在那个 AI 的那一行上
+    expect(registered.findLast((body) => body.runId === runId)).toMatchObject({
+      conversationId: id,
     });
     expect(await store.listTasks(member, 50)).toEqual([]);
 

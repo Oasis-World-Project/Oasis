@@ -18,6 +18,13 @@ export interface Turn {
   segmentId: string;
   /** 送进这一轮、AI 还没看到的插话条数 */
   unheard?: number;
+  /** 上次写到任务卡上的这一轮的花费：卡上的总花费按「现在的减去上次的」接上（几个 AI 同时做一个任务时互不覆盖） */
+  cardSpent?: number;
+  /**
+   * 这几条插话各是因为哪句话送进来的（用户消息 ID，按先后）：AI 看到时新起的那一段记着它回的是哪句（replyTo），
+   * 话是在别处（另一个任务箱、聊天里）说的，网页在那里也显示它回的那几句
+   */
+  asked?: string[];
   /**
    * 任务卡消息：这一轮算在哪个任务上。是不是任务由用户定（2026-12-04）——派送开的一轮一开始就建卡；箱子里
    * 说话开的、画布里让 AI 改的一轮一开始就是那个任务的卡；AI 收尾时写明是哪个已有任务的，那时才接上。别的轮没有
@@ -49,17 +56,16 @@ export interface Turn {
   files?: TaskFile[];
   /** 群里的一轮：是谁的话引来的（用户 ID）。他们和群主能停下这一轮 */
   callers?: string[];
-  /** 群里的一轮是哪个 AI 在做（一个群就是一份会话，每一轮可能是不同的 AI）；私聊没有，就是对话的 AI */
-  key?: string;
 }
 
 export const conversations = pgTable('conversations', {
   id: uuid('id').primaryKey().defaultRandom(),
   /**
-   * dm 和 AI 的私聊；group 群（一个群就是一份会话：群里的 AI 轮流在这一行开一轮）；seat 群里一个 AI（parentId
-   * 指向群，只是名单：名字、负责什么、移出时间，不是会话）；direct 两个好友的私聊（两人都是成员，消息和推送用群的
-   * 那一套）。task、home 是早先的：私聊、群里派到云端的任务各自的会话，群里成员的家（parentId 指向那段对话；
-   * 2026-12-01、12-02 起不再新开，留着等删对话、解散群时清掉它们在别的服务里的东西）
+   * dm 和 AI 的私聊；group 群（聊天记录、在哪干活、群的设置；它自己不开轮）；seat 群里一个 AI（parentId 指向群）：
+   * 名字、负责什么、移出时间，也是这个 AI 在群里的那一份会话——它正在做的一轮、接着哪一轮、听到群里第几条、
+   * 排在它后面的事都记在这一行，群里几个 AI 可以同时做（用户 2026-12-05 定）；direct 两个好友的私聊（两人都是
+   * 成员，消息和推送用群的那一套）。task、home 是早先的：私聊、群里派到云端的任务各自的会话，群里成员的家
+   * （parentId 指向那段对话；2026-12-01、12-02 起不再新开，留着等删对话、解散群时清掉它们在别的服务里的东西）
    */
   kind: text('kind', { enum: ['dm', 'group', 'seat', 'direct', 'task', 'home'] }).notNull(),
   ownerId: uuid('owner_id').notNull(),
@@ -70,17 +76,17 @@ export const conversations = pgTable('conversations', {
   nextMessageSeq: bigint('next_message_seq', { mode: 'number' }).notNull().default(0),
   /** 正在进行的一轮；没有为 null */
   turn: jsonb('turn').$type<Turn>(),
-  /** 当前会话最近的一轮：下一轮接着它的会话做；开新话题后为 null */
+  /** 当前会话最近的一轮：下一轮接着它的会话做；清空后为 null */
   lastRunId: uuid('last_run_id'),
   /** 在哪干活：空是云端沙箱 */
   workplace: jsonb('workplace').$type<Workplace>(),
   /** 权限：空按在哪干活的默认 */
   permissions: jsonb('permissions').$type<Permissions>(),
-  /** 群里的 AI 挂在哪个群；私聊派到云端的任务挂在哪段私聊 */
+  /** 群里的 AI 挂在哪个群（它干活也在群的那一个工作目录里）；私聊早先派到云端的任务挂在哪段私聊 */
   parentId: uuid('parent_id'),
-  /** 群这份会话听到群里第几条消息了（人说的话交给 AI 到哪了） */
+  /** 群里一个 AI 的会话听到群里第几条消息了（群里的话交给它到哪了） */
   heardSeq: bigint('heard_seq', { mode: 'number' }).notNull().default(0),
-  /** 群：光色、发言方式、排着等做的 AI；群里的 AI：在群里负责什么、什么时候被移出 */
+  /** 群：光色、发言方式、群文件拿到第几版；群里的 AI：负责什么、什么时候被移出、排在它后面的事 */
   options: jsonb('options').$type<Record<string, unknown>>().notNull().default({}),
 });
 

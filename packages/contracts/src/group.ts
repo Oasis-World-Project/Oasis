@@ -109,12 +109,12 @@ export const GroupMember = z.object({
   joinedAt: z.iso.datetime(),
 });
 export type GroupMember = z.infer<typeof GroupMember>;
-/** 群里的一个 AI（一个群就是一份会话：一次只有一个 AI 在做） */
+/** 群里的一个 AI（每个 AI 一份自己的会话，几个可以同时在做，用户 2026-12-05 定） */
 export const GroupAi = z.object({
   key: AiKey,
   /** 在这个群里负责什么（群主写的，没写为空） */
   role: z.string().max(60),
-  /** 它正在做的那一轮（群里一次只有一轮，别的 AI 这时都是 null） */
+  /** 它正在做的那一轮（一个 AI 一次做一件事；没在做是 null） */
   runId: z.uuid().nullable(),
   startedAt: z.iso.datetime().nullable(),
   /** 这一轮是谁的话引来的（用户 ID）：他们和群主能停下它 */
@@ -127,7 +127,6 @@ export const GroupAiRoleBody = z.object({ role: z.string().trim().max(60) });
 export const VaultDepositBody = z.object({
   amountMicro: z.number().int().positive().max(1_000_000_000),
 });
-/** 「现在告诉它」：排着的一句现在作为插话交给这个 AI 正在做的一轮 */
 const AssignItemId = z.string().trim().min(1).max(20);
 /**
  * 人改一份没关上的分工单（《群聊》§6）：改派（换一个 AI 做）、改要求、撤掉一项——正在做的一项会先停下
@@ -167,7 +166,7 @@ export const GroupMessage = MessageBody.and(
 );
 export type GroupMessage = z.infer<typeof GroupMessage>;
 /**
- * 还在变的消息：AI 正在写的话、进行中的任务卡、没关上的分工单、私聊里排着队还没交给 AI 的话。
+ * 还在变的消息：AI 正在写的话、进行中的任务卡、没关上的分工单、私聊里排着的话（做完手上那件接着做）。
  * 它们是原地更新的（序号不变），推送每次连同最新的样子再给一遍，直到不再变。
  */
 export const inFlux = (message: GroupMessage): boolean =>
@@ -203,9 +202,12 @@ export const GroupSnapshot = GroupSummary.extend({
   home: SetupBody.optional(),
   /** 群里：群主还没定在哪干活（我是群主时才有；桌面版里这时在这台电脑上按群名建一个文件夹） */
   homeUnset: z.boolean().optional(),
-  /** 正在做的那一轮在等人点的确认卡（群里群主能点：在他的电脑上做） */
+  /** 正在做的那几轮在等人点的确认卡（群里群主能点：在他的电脑上做） */
   confirmations: z.array(Confirmation).default([]),
-  /** 群里排着等这一轮做完的：轮到哪个 AI、因为第几句话，按先后（@ 了别的 AI、云端派送、让 AI 改成果的话） */
+  /**
+   * 排在某个 AI 手上那件后面的：哪个 AI、因为第几句话，按先后（它正忙时派给它的新任务、让它改成果、另一个任务箱
+   * 里的事；这些话已经送给它看过、回过了，它做完手上这件接着单开一轮做）
+   */
   queue: z.array(z.object({ key: AiKey, seq: z.number().int().positive().safe() })).default([]),
 });
 export type GroupSnapshot = z.infer<typeof GroupSnapshot>;

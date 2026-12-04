@@ -1,7 +1,8 @@
 // 聊天页的输入框（群、好友、和 AI 的私聊同一个）。照原型 ②③：框里先是要发的文件、引用的群文件，再是输入，
 // 下面一排是「＋」「@」、这段对话在哪干活、手动 / 自动、联网搜索，最右是发送。
 // 群里：上面一行是谁在忙（点它去工作台看）；「＋」里云端派送、上传文件、引用工作台里的文件；打「@」或点「@」
-// 弹出「召唤谁来回答」，挑了谁就在话里光标处写上「@谁 」（标亮），发出去时按话里的名字认出 @ 了谁。和 AI 的私聊：上面是等你点的确认卡和排着队的话；它在干活、框里没字时，发送键就是停下。
+// 弹出「召唤谁来回答」，挑了谁就在话里光标处写上「@谁 」（标亮），发出去时按话里的名字认出 @ 了谁。和 AI 的私聊：上面是等你点的确认卡和送不进去、还排着的话；它在干活时说的话马上送到、它先回，框里没字时
+// 发送键就是停下。
 // 和好友的私聊：没有「@」，「＋」就是发文件。和 AI 的私聊：「＋」里是「云端派送」和上传文件。
 // 「云端派送」只管这一句：发出去就关上。
 import type { Dispatch, Mention } from '@oasis/contracts/conversation';
@@ -40,14 +41,15 @@ const TEXT =
   'col-start-1 row-start-1 m-0 min-h-8 w-full min-w-0 border-0 px-0 py-1 text-[15px] leading-normal whitespace-pre-wrap break-words';
 
 /**
- * 输入框上面：我叫的那一轮在等我点的确认卡（和 AI 的私聊、群里都有）；和 AI 的私聊里还有排着队的话
+ * 输入框上面：我叫的那一轮在等我点的确认卡（和 AI 的私聊、群里都有）；和 AI 的私聊里还有送不进去、排着的话
  * （拿回来改的放回输入框）
  */
 function DmQueue({ onEdit }: { onEdit: (text: string) => void }) {
   const room = useRoom();
   const { group } = room;
   const queued = useMemo(
-    () => group.messages.filter((m) => m.kind === 'text' && m.data.pending),
+    // 送不进去、还排着的话（送进去让 AI 回过了、排着单开一轮的在聊天里）
+    () => group.messages.filter((m) => m.kind === 'text' && m.data.pending && !m.data.interjection),
     [group.messages],
   );
   if (!group.confirmations.length && !queued.length) return null;
@@ -147,7 +149,7 @@ export function RoomComposer({
       ? 'bottom-[calc(100%-34px)]'
       : 'bottom-[calc(100%+4px)]';
   const hasFiles = attachments.ids.length > 0 || attachments.files.length > 0;
-  /** 把一段话放回输入框（编辑排着队的一句、编辑我的最后一句）：排在已经写的前面 */
+  /** 把一段话放回输入框（编辑排着的一句、编辑我的最后一句）：排在已经写的前面 */
   const putBack = useCallback(
     (text: string) => {
       setDraft((current) => (current.trim() ? `${text}\n${current}` : text));
@@ -177,10 +179,8 @@ export function RoomComposer({
     !locked &&
     !attachments.uploading &&
     !attachments.failed &&
-    // 和 AI 的私聊：一句话要有字；文件只能在一轮开始时交给它
-    (scene === 'dm'
-      ? hasText && !(turnActive && hasFiles)
-      : hasText || attachments.ids.length > 0 || refs.length > 0);
+    // 和 AI 的私聊：一句话要有字（它在做时带的文件马上放进它的工作目录）
+    (scene === 'dm' ? hasText : hasText || attachments.ids.length > 0 || refs.length > 0);
   // AI 干活的地方：私聊是这段私聊的，群里是群的（建群的人定，别人只能看）
   const home: Home | undefined = group.home
     ? {
@@ -234,8 +234,8 @@ export function RoomComposer({
         : scene === 'dm'
           ? turnActive
             ? hasFiles
-              ? '带文件的话等它做完再发，或者先停下这一轮'
-              : '它在做：你说的话先排着'
+              ? '它在做：文件马上放进它的工作目录，它先回你'
+              : '它在做：你说的话马上送到，它先回你'
             : hasFiles
               ? '说说要拿这些文件做什么'
               : '说点什么'

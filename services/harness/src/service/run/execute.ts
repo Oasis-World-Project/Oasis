@@ -15,6 +15,7 @@ import {
   savedOutcome,
   StopRun,
   wake,
+  whereOf,
   type LiveRun,
   type RunContext,
 } from './shared.ts';
@@ -27,12 +28,27 @@ const CUT_OFF_RETRIES = 3;
 const cutOffNote = (limit: number | undefined) =>
   `（系统）你上一次回复超过了单次输出上限${limit ? `（${limit} token，思考也算在内）` : ''}，被截断了，截断的那部分没有生效（写了一半的文件、调了一半的工具都没有执行）。请从被截断的地方接着做。`;
 
+/** 一条步骤事件里说到的工作目录里的文件（写、改的那个，命令存下的，长任务做好存下的） */
+function touchedBy(data: Record<string, unknown>): string[] {
+  const strings = (value: unknown) =>
+    Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+  const jobs = Array.isArray(data.jobs) ? (data.jobs as { files?: unknown }[]) : [];
+  return [
+    ...(typeof data.path === 'string' ? [data.path] : []),
+    ...strings(data.files),
+    ...jobs.flatMap((job) => strings(job.files)),
+  ];
+}
+
 export function createExecution(
   ctx: RunContext,
   hosts: Hosts,
 ): Pick<RunContext, 'admit' | 'record' | 'execute' | 'finish'> {
   const { deps, state } = ctx;
   const { repo, logger } = deps;
+  /** 这个工作目录里最早开始、还在做的那一轮 */
+  const earliestIn = (workspaceId: string) =>
+    [...state.live.values()].find((other) => other.workspaceId === workspaceId);
 
   /** 等 dsh 空闲；等待期间又收到追问就接着等，直到没有新消息。 */
   /**
@@ -109,6 +125,9 @@ export function createExecution(
         if (run.opening === 'sent') run.opening = 'heard';
       }
       const written = interjection ? { ...data, interjection } : data;
+      // 步骤里写过、存下的文件：同一个工作目录里同时有别的轮时，收尾按它们认这一轮的成果
+      if (kind === 'tool_call' || kind === 'tool_result')
+        for (const path of touchedBy(data)) run.touched.add(path);
       run.writes = run.writes
         .then(() => repo.appendEvents(runId, [{ seq, kind, data: written }]))
         .catch((err: unknown) => logger.error({ err, runId, seq }, '写运行事件失败'))
@@ -117,7 +136,7 @@ export function createExecution(
 
     async execute(row, request, run, catalog, recovering = false) {
       const { id } = row;
-      const workspaceId = row.sessionId ?? id;
+      const { sessionId, workspaceId } = whereOf(row);
       // 在用户电脑上跑的不占云端沙箱的名额、不收算力钱
       const device = request.workplace.kind === 'device';
       const idleMs = device ? deps.idleMs.device : deps.idleMs.cloud;
@@ -175,7 +194,7 @@ export function createExecution(
 
         const settings = keySettings(id, row.actorId, request, deps.keyTtlSeconds ?? 6 * 3600);
         // 打开对话时提前备的还没备完：等它，备好了下面直接接着用
-        await hosts.settled(workspaceId);
+        await hosts.settled(sessionId);
         const fixed = await hosts.fixture(
           row,
           request,
@@ -183,10 +202,10 @@ export function createExecution(
           recovering,
         );
         // 接管的一轮不接着用：服务重启后原来的 dsh 已经不在了
-        host = recovering ? undefined : await hosts.take(workspaceId, fixed.signature);
-        // 云端同时在做的轮数有上限，满了就排队。空着留用的（包括打开对话时备好的）先拿在手里再排：
-        // 不然排队的时候它到点被收掉，这一轮又得从头起沙箱
-        if (!device) release = await state.gate.acquire();
+        host = recovering ? undefined : await hosts.take(sessionId, fixed.signature);
+        // 云端同时开着的沙箱有上限，满了就排队（按工作目录占名额：群里别的 AI 已经在这个沙箱里做，就不用排）。
+        // 空着留用的（包括打开对话时备好的）先拿在手里再排：不然排队的时候它到点被收掉，这一轮又得从头起沙箱
+        if (!device) release = await state.places.enter(workspaceId);
         stopped();
         if (host) {
           // 接着用：它手里的 Key 改归这一轮；Key 已经过期就收掉，重起一个
@@ -225,7 +244,8 @@ export function createExecution(
           ...(row.actorId ? { actorId: row.actorId } : {}),
           keyId,
           keyTtlSeconds: deps.keyTtlSeconds ?? 6 * 3600,
-          cores: device ? 0 : deps.cores,
+          // 群里几轮同时在一个沙箱里做：沙箱开着的时长只收一份，记在先开始的那一轮上
+          cores: device || earliestIn(workspaceId) !== run ? 0 : deps.cores,
           windowMs: deps.leaseMs ?? 5 * 60_000,
           onFailure: (error) => {
             if (unavailable(error)) suspend(error);

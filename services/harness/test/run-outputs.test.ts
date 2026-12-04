@@ -80,16 +80,23 @@ describe('对话里的一轮：输入和产出', () => {
     const row = await finished(run.id);
 
     expect(row.status).toBe('succeeded');
-    expect(row.outputs).toMatchObject([{ path: 'result.md', size: Buffer.byteLength('# 成果') }]);
+    expect(row.outputs).toMatchObject([
+      { path: 'result.md', size: Buffer.byteLength('# result.md') },
+    ]);
     // 记产出清单前先给 Word、PPT 配同名 PDF（画布按 PDF 预览）
     expect(lifecycle.slice(0, 2)).toEqual([
       expect.stringMatching(/^exec sh -c [\s\S]*soffice --headless/),
       'archive',
     ]);
     expect(started[0]).toMatchObject({ workspaceId: run.id, restore: false });
-    // 平台说明（开头是这个 AI 的人设）和技能每轮放进 dsh 的用户目录
+    // 平台说明（开头是这个 AI 的人设）、技能和给 dsh 插件的型号目录、授权每轮放进这份会话的 dsh 用户目录
     const guide = await tarEntries(placed(0, SANDBOX_PATHS.dshHome));
-    expect(guide.map((f) => f.path)).toEqual(['AGENTS.md', 'skills/images/SKILL.md']);
+    expect(guide.map((f) => f.path)).toEqual([
+      'AGENTS.md',
+      'skills/images/SKILL.md',
+      'in/.oasis-models.json',
+      'in/.oasis-execution.json',
+    ]);
     expect(guide[0]?.content.toString()).toContain('你是小绿，擅长做海报。');
     expect(guide[0]?.content.toString()).toContain('# 在 Oasis 里干活');
     expect(issued[0]).toMatchObject({

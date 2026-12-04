@@ -170,7 +170,7 @@ export function sandboxEnv(input: {
     return {
       ...base,
       DSH_HOME: DEVICE_ROOTS.home,
-      OASIS_IN: `${oasis}/in`,
+      OASIS_IN: `${DEVICE_ROOTS.home}/in`,
       OASIS_OUT_DIR: `${oasis}/out`,
       OASIS_TOOL_STATE_DIR: `${oasis}/out/.oasis-tools`,
       ...permissionEnv(place.workplace, place.permissions),
@@ -181,6 +181,8 @@ export function sandboxEnv(input: {
   const noProxy = [new URL(modelBaseUrl).hostname, 'localhost', '127.0.0.1'].join(',');
   return {
     ...base,
+    // dsh 插件读的型号目录、授权在这份会话的家目录里（sessionFiles）；E2B 上共用的沙箱里换家目录时一起换
+    OASIS_IN: `${SANDBOX_PATHS.dshHome}/in`,
     // 交付目录写成绝对路径：AI 在别的目录里跑 oasis-tool，生成的文件也只能存进 out/（做好一个就进画布）
     OASIS_OUT_DIR: SANDBOX_PATHS.outputs,
     OASIS_TOOL_STATE_DIR: `${SANDBOX_PATHS.outputs}/.oasis-tools`,
@@ -212,13 +214,11 @@ export function sandboxEnv(input: {
   };
 }
 
-/** 元数据用文件传入，避免 Linux 单个环境变量的长度边界。 */
-export function runtimeFiles(input: {
-  models: ModelCapabilities[];
-  sessionId: string;
-  recovering?: boolean;
-  environment?: ExecutionEnvironment;
-}) {
+/**
+ * 元数据用文件传入，避免 Linux 单个环境变量的长度边界。放在工作目录 in/ 下、AI 自己读的（文件格式、沙箱里
+ * 装了什么）：同一个工作目录里的会话都一样
+ */
+export function workspaceFiles(input: { environment?: ExecutionEnvironment | undefined }) {
   return [
     {
       path: 'in/.oasis-formats.json',
@@ -264,6 +264,19 @@ export function runtimeFiles(input: {
           },
         ]
       : []),
+  ];
+}
+
+/**
+ * 给 dsh 插件的（型号目录、这一轮的会话和授权）：放在这份会话的 dsh 家目录 in/ 下（$OASIS_IN）。群里几份会话
+ * 共用一个工作目录，这些各是各的，放在工作目录里会互相盖掉
+ */
+export function sessionFiles(input: {
+  models: ModelCapabilities[];
+  sessionId: string;
+  recovering?: boolean;
+}) {
+  return [
     {
       path: 'in/.oasis-models.json',
       content: Buffer.from(

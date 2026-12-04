@@ -44,7 +44,7 @@ export interface Room {
   sending: boolean;
   /** 做一件事：出错写在页面上，返回做成了没有；返回群的新样子就并进来 */
   act: (work: () => Promise<GroupSnapshot | void>) => Promise<boolean>;
-  /** 重新读一遍：和 AI 的私聊的写接口（引导、停下、开新话题、点确认卡）不回房间的样子，做完读一遍 */
+  /** 重新读一遍：和 AI 的私聊的写接口（停下、开新话题、点确认卡）不回房间的样子，做完读一遍 */
   refresh: () => Promise<void>;
   /** 发一句话（可以带文件、引用群文件），返回发出去了没有 */
   send: (content: string, mentions: Mention[], files?: SendFiles) => Promise<boolean>;

@@ -34,6 +34,8 @@ export const runs = pgTable('runs', {
   changes: jsonb('changes').$type<RunOutputFile[]>().notNull().default([]),
   summary: text('summary'),
   sessionId: text('session_id'),
+  /** 几份会话共用的工作目录（群的 ID）；空是这份会话自己一个 */
+  placeId: uuid('place_id'),
   continueFrom: uuid('continue_from'),
   /** 在用户的哪台电脑、哪个项目文件夹里跑；空是云端沙箱 */
   workplace: jsonb('workplace').$type<Extract<Workplace, { kind: 'device' }>>(),

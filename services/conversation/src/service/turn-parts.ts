@@ -276,6 +276,8 @@ async function afterInterjection(
   conversation: Conversation,
   runId: string,
   segmentId: string,
+  /** 这条插话是因为哪句话送进来的：新起的这一段回的就是它 */
+  replyTo: string | undefined,
 ): Promise<string> {
   const previous = await store.findMessage(roomOf(conversation), segmentId);
   const before: Segment = previous ? segmentOf(previous) : { parts: [] };
@@ -299,6 +301,7 @@ async function afterInterjection(
       runId,
       // 在任务箱里做的一轮：接着写的这一段也在箱子里
       ...(previous?.data.box ? { box: previous.data.box } : {}),
+      ...(replyTo ? { replyTo } : {}),
       parts: running,
       ...(before.todos ? { todos: before.todos } : {}),
     },
@@ -325,6 +328,7 @@ export async function writeEvents(
       const turn = conversation?.turn;
       if (!conversation || turn?.runId !== runId) return false;
       let { segmentId, unheard = 0 } = turn;
+      const asked = [...(turn.asked ?? [])];
       const room = roomOf(conversation);
       const delivering = [...(turn.delivering ?? [])];
       const deliver = (files: string[]) => {
@@ -341,7 +345,7 @@ export async function writeEvents(
         }
         deliver(await append(locked, room, segmentId, pending, durations));
         pending = [];
-        segmentId = await afterInterjection(locked, conversation, runId, segmentId);
+        segmentId = await afterInterjection(locked, conversation, runId, segmentId, asked.shift());
         unheard -= 1;
       }
       deliver(await append(locked, room, segmentId, pending, durations));
@@ -349,6 +353,7 @@ export async function writeEvents(
         cursor: events.at(-1)!.seq,
         segmentId,
         unheard,
+        asked,
         ...(delivering.length ? { delivering } : {}),
       });
       return true;

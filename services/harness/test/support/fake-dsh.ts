@@ -10,7 +10,8 @@ export const handshakes: Record<string, unknown>[] = [];
 
 /**
  * 每条用户消息处理成一轮：回一句 "收到：<内容>"；内容含 FAIL 时这一轮以模型错误结束；含 SLOW 时
- * 这一轮要很久；含 TRUNCATED 时这一次回复被截断；含 ALWAYS_CUT 时之后每次回复都被截断。
+ * 这一轮要很久；含 TRUNCATED 时这一次回复被截断；含 ALWAYS_CUT 时之后每次回复都被截断；含 WRITE:<路径>
+ * 时先用写文件的工具写这个文件（相对工作目录）。
  */
 export function fakeDsh(stdin: PassThrough, stdout: PassThrough) {
   const queue: string[] = [];
@@ -32,6 +33,17 @@ export function fakeDsh(stdin: PassThrough, stdout: PassThrough) {
         source: { kind: 'runtime' },
         content: [{ type: 'text', text: 'ctx' }],
       });
+      for (const [, path] of text.matchAll(/WRITE:(\S+)/g)) {
+        const callId = `call-${path}`;
+        event('tool/call', {
+          callId,
+          name: 'write',
+          arguments: JSON.stringify({ file_path: path, content: 'x' }),
+        });
+        event('tool/result', {
+          message: { toolCallId: callId, content: [{ type: 'text', text: '已写入' }] },
+        });
+      }
       await sleep(text.includes('SLOW') ? 5_000 : 20);
       if (text.includes('FAIL')) {
         event('turn/end', { reason: { kind: 'error', error: { message: '上游 500' } } });

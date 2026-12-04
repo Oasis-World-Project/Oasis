@@ -4,7 +4,7 @@ import { Readable } from 'node:stream';
 import type { RunEventBody } from '@oasis/contracts/harness';
 import { contentTypeOf, HttpError, onlyFile } from '@oasis/service-kit';
 import { PROJECT_DIR, SANDBOX_PATHS } from '../../adapter/dsh.ts';
-import { isPrivateOutput, type RunContext } from './shared.ts';
+import { isPrivateOutput, whereOf, type RunContext } from './shared.ts';
 
 /** 进度页预览的文件最大多少 */
 const PREVIEW_MAX_BYTES = 64 * 1024 * 1024;
@@ -46,9 +46,10 @@ export function createOutputs(ctx: RunContext) {
    * 电脑没连上）返回 undefined
    */
   async function workFile(row: Row, path: string, maxBytes: number, absolute = false) {
+    const { workspaceId, sessionId } = whereOf(row);
     const live = await ctx
       .executorOf(row)
-      .readWorkspace(row.sessionId ?? row.id, absolute ? path : `${SANDBOX_PATHS.workdir}/${path}`)
+      .readWorkspace(workspaceId, absolute ? path : `${SANDBOX_PATHS.workdir}/${path}`, sessionId)
       .catch(() => undefined);
     if (!live) return undefined;
     const file = await onlyFile(unstalled(live), maxBytes).catch((err: unknown) => {

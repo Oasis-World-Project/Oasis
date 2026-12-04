@@ -1,22 +1,23 @@
-// 群里轮到一个 AI 时交给它什么。一个群就是一份会话：AI 说过的话、做过的步骤都在会话记录里，交给它的是群里
-// 人新说的话（谁说的、几点、@ 了谁），最后写明为什么轮到它；这份会话刚开始（还没有会话记录）时连同之前
-// AI 说的话一起给，让它知道前因后果。人设后面接上群里有谁、每个 AI 负责什么。
+// 群里叫到一个 AI、或有话插进它正在做的一轮时交给它什么。群里每个 AI 一份自己的会话（用户 2026-12-05 定）：
+// 它自己说过的话、做过的步骤在它的会话记录里；交给它的是它上次听到之后群里发生的——人说的话（谁、几点、@ 了谁、
+// 带了什么文件），别的 AI 的每一段（说的话、做的步骤每步一行、交了什么、算在哪个任务上、还在不在做），发的分工单；
+// 最后一行照实写为什么交给它。它的会话刚开始（还没有会话记录）时连同它自己之前说的一起给，让它知道前因后果。
+// 人设后面接上群里有谁、每个 AI 负责什么。
 import type { Dispatch, Mention } from '@oasis/contracts/conversation';
+import type { Heard } from '../repo/group-seats.ts';
 import type { handOver } from './hand-over.ts';
 import { taskTitle } from './task-title.ts';
 
 /** 拷进工作目录的文件，和接在话后面、告诉 AI 文件在哪的说明 */
 type Handed = ReturnType<typeof handOver>;
 
-/** 群里的一轮交给 AI 的东西：哪个 AI 做、那段话、接在人设后面的群说明、任务名、说了叫它的话的人 */
+/** 群里一个 AI 的一轮交给它的东西：那段话、接在人设后面的群说明、任务名、说了叫它的话的人 */
 export interface SeatBrief {
-  /** 做这一轮的 AI */
-  key: string;
   text: string;
   persona: string;
   title: string;
   callers: string[];
-  /** 群文件里这份会话还没拿到的（人新传的）：拷进工作目录（group-files.ts） */
+  /** 群文件里这个工作目录还没拿到的（人新传的）：拷进工作目录（group-files.ts） */
   files?: Handed;
   /** 原来的工作目录接不上、这一轮从头开始时：全部群文件 */
   allFiles?: Handed;
@@ -26,31 +27,6 @@ export interface SeatBrief {
   dispatch?: { via: Dispatch; from: string };
   /** 叫它的那句是在哪个任务箱里说的（任务卡那条消息）：接着做那个任务 */
   box?: string;
-}
-
-/** 群里的一句话里 AI 听的那部分 */
-export interface Heard {
-  /** 这条消息的 ID */
-  id: string;
-  seq: number;
-  authorKind: 'user' | 'ai';
-  /** 用户 ID，或 AI 的 key */
-  authorId: string;
-  /** 群内名，或 AI 的名字 */
-  name: string;
-  content: string;
-  createdAt: Date;
-  mentions: Mention[];
-  /** 这句话带的文件、引用的群文件（文件名） */
-  files: string[];
-  /** 这句是派送出去的（一个任务） */
-  dispatch?: Dispatch;
-  /** 这句是在哪个任务箱里说的 */
-  box?: string;
-  /** 没点名时由谁出来负责：@ 了全体、派送时没点名的是挑中的那个 AI；任务箱里说的是最近做这个任务的那个 AI */
-  lead?: string;
-  /** 这句话要改的成果（任务卡上的「编辑」） */
-  revising?: string[];
 }
 
 /** 群里有谁 */
@@ -64,6 +40,19 @@ export interface Roster {
 /** 一次最多交给 AI 多少条、多少字；更早的只告诉它还有几条 */
 const MAX_HEARD = 40;
 const MAX_CHARS = 12_000;
+/** 别的 AI 的一段：说的话最多多少字、最多列多少步（更早的只数个数） */
+const WORK_CHARS = 3000;
+const WORK_STEPS = 12;
+const TASK_STATUS = { running: '还在做', done: '做完了', stopped: '停下了', failed: '没做成' };
+const ITEM_STATUS = {
+  waiting: '还没开工',
+  running: '在做',
+  done: '交了',
+  declined: '没接',
+  failed: '没做成',
+  stopped: '停下了',
+  dropped: '撤掉了',
+};
 
 /** 这句话没点名某个 AI、由 lead 出来负责：@ 了全体，或派送时、在任务箱里说话时没点名 */
 const toEveryone = (message: Heard) =>
@@ -91,6 +80,40 @@ function mentionName(mention: Mention, roster: Roster): string {
   return roster.members.find((m) => m.userId === mention.userId)?.displayName ?? '成员';
 }
 
+const aiName = (key: string, roster: Roster) =>
+  roster.ais.find((ai) => ai.key === key)?.name ?? key;
+
+/** 别的 AI 的一段：说的话原样（太长的截掉后面），做的步骤每步一行，交了什么，算在哪个任务上 */
+function workLines(message: Heard, work: NonNullable<Heard['work']>): string {
+  const state = work.streaming
+    ? '（这一段还在做，下面是到目前为止的）'
+    : work.failed
+      ? '（出错停了）'
+      : '';
+  const said =
+    message.content.length > WORK_CHARS
+      ? `${message.content.slice(0, WORK_CHARS)}…（后面还有 ${message.content.length - WORK_CHARS} 字）`
+      : message.content;
+  const shown = work.steps.slice(-WORK_STEPS);
+  const steps = shown.map(
+    (step) =>
+      `  - ${step.label}${step.status === 'running' ? '（在做）' : step.status === 'failed' ? `（没成${step.detail ? `：${step.detail}` : ''}）` : ''}`,
+  );
+  return [
+    `${said || '（没说话）'}${state}`,
+    ...(steps.length
+      ? [
+          `  做的步骤${work.steps.length > shown.length ? `（前面还有 ${work.steps.length - shown.length} 步）` : ''}：`,
+          ...steps,
+        ]
+      : []),
+    ...(work.delivered.length ? [`  交了：${work.delivered.join('、')}`] : []),
+    ...(work.task
+      ? [`  这一段算在任务「${work.task.title}」上（任务现在${TASK_STATUS[work.task.status]}）`]
+      : []),
+  ].join('\n');
+}
+
 function line(message: Heard, roster: Roster): string {
   const who =
     message.authorKind === 'ai'
@@ -98,6 +121,15 @@ function line(message: Heard, roster: Roster): string {
       : message.authorId === roster.ownerId
         ? `${message.name}（群主）`
         : message.name;
+  if (message.assign)
+    return `[${clock(message.createdAt)}] ${who}发了分工单「${message.assign.title}」：${message.assign.items
+      .map(
+        (item) =>
+          `第 ${item.id} 项给 ${aiName(item.key, roster)}：${item.task}（${ITEM_STATUS[item.status]}）`,
+      )
+      .join('；')}`;
+  if (message.work)
+    return `[${clock(message.createdAt)}] ${who}：${workLines(message, message.work)}`;
   // @ 一般就写在话里；更早的话、不是从输入框发的（让它接着做）没写在话里的，写在前面
   const at = message.mentions
     .map((m) => `@${mentionName(m, roster)}`)
@@ -160,7 +192,6 @@ export function seatBrief(
   title = taskTitle([], heard.at(-1)?.content ?? '群里闲聊'),
 ): SeatBrief {
   return {
-    key,
     text: hearingText(heard, roster, skipped, ending),
     persona: groupPersona(key, roster),
     title,
@@ -183,16 +214,19 @@ function unmentioned(text: string, roster: Roster): string {
 
 /**
  * 有人叫 key 这个 AI 时交给它的一轮：最后一行写明谁叫的它、怎么叫的；这些话里没有叫它的返回 undefined。
- * heard：群里的新消息，按先后；skipped：更早还有多少条没取出来。
+ * heard：群里的新消息，按先后；skipped：更早还有多少条没取出来；focus：按第几条话开这一轮（排在它后面的那件，
+ * 不给就是叫它的最后一句）；note：接在最后一行后面的一句。
  */
 export function calledBrief(
   key: string,
   roster: Roster,
   heard: Heard[],
   skipped: number,
+  focus?: number,
+  note = '',
 ): SeatBrief | undefined {
   const mine = heard.filter((message) => called(message).includes(key));
-  const last = mine.at(-1);
+  const last = mine.find((message) => message.seq === focus) ?? mine.at(-1);
   if (!last) return undefined;
   const names = [...new Set(mine.map((message) => message.name))].join('、');
   const byName = last.mentions.some((m) => m.kind === 'ai' && m.key === key);
@@ -210,7 +244,7 @@ export function calledBrief(
       roster,
       heard,
       skipped,
-      `轮到你了：${names} ${how}。`,
+      `轮到你了：${names} ${how}。${note}`,
       taskTitle([], unmentioned(last.content, roster) || last.content),
     ),
     callers: [...new Set(mine.map((message) => message.authorId))],

@@ -9,7 +9,12 @@ import {
   type Workplace,
 } from '@oasis/contracts/harness';
 import { HttpError, type ServiceClient } from '@oasis/service-kit';
-import { accountOf, type Conversation, type ConversationRepo } from '../repo/conversation-repo.ts';
+import {
+  accountOf,
+  inGroup,
+  type Conversation,
+  type ConversationRepo,
+} from '../repo/conversation-repo.ts';
 import type { SeatBrief } from './group-hearing.ts';
 
 /** 接不上原会话（工作目录不在了、会话已有更新的一轮）：开新会话 */
@@ -19,7 +24,10 @@ export const SESSION_GONE = new Set([
   'workspace_unavailable',
 ]);
 
-/** 这份会话交给 harness 的设置（除了运行 ID、话和文件） */
+/**
+ * 这份会话交给 harness 的设置（除了运行 ID、话和文件）。群里一个 AI 的会话：调用方给的 conversation 是它那一行
+ * 带上群在哪干活、权限（见 group-turns 的 seatOf）；工作目录是群的那一个（place）
+ */
 export function runSettings(
   conversation: Conversation,
   route: ModelRoute,
@@ -31,6 +39,7 @@ export function runSettings(
     // 花金库的钱：记在叫它的那个人头上（没人叫、它自己接的话不记在谁头上）
     ...(brief?.callers[0] ? { actorId: brief.callers[0] } : {}),
     conversationId: conversation.id,
+    ...(inGroup(conversation) && conversation.parentId ? { place: conversation.parentId } : {}),
     model: route.providerModel,
     persona: brief ? `${route.systemPrompt}\n\n${brief.persona}`.trim() : route.systemPrompt,
     ...(brief ? { scene: 'group' as const } : {}),
@@ -44,8 +53,8 @@ export function runSettings(
 
 export function createPrepare(deps: { harness: ServiceClient; agent: ServiceClient }) {
   /**
-   * 把这份会话（和 AI 的私聊；群里一个成员和一个 AI 的家，带 brief）干活的地方备好才返回；它正有一轮在做
-   * 就不用备。备不成抛错（给用户看的话在 message 里）
+   * 把这份会话（和 AI 的私聊；群里一个 AI 的，带 brief）干活的地方备好才返回；它正有一轮在做就不用备。
+   * 备不成抛错（给用户看的话在 message 里）
    */
   return async function prepare(
     store: ConversationRepo,

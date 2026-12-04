@@ -1,4 +1,6 @@
-// 群页里的 AI：舞台、@ 谁谁回、AI 正在写的话原地换新、群在做一轮时排着的话写着轮到谁、拉群时选光、AI 和好友。
+// 群页里的 AI：舞台、@ 谁谁回、AI 正在写的话原地换新、几个 AI 同时在做、派给正忙的 AI 的事写着它手上这件做完
+// 接着做、拉群时选光、AI 和好友。
+import { randomUUID } from 'node:crypto';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { installFakeApi, json, profileOf } from './fake-api.ts';
@@ -104,24 +106,41 @@ describe('群页里的 AI', () => {
     expect(screen.queryByText('流程初稿好了')).toBeNull();
   });
 
-  it('群一次只有一个 AI 在做：@ 别的 AI 的话排着，下面写着谁做完这一轮就轮到它', async () => {
+  it('几个 AI 同时在做；派给正忙的 AI 的新任务下面写着它手上这件做完接着做；回的不是紧挨着的那句时写着回的是哪句', async () => {
     installFakeApi({ signedIn: true });
     const waiting = said(4, friend, '阿杰', '再加一条抽奖', {
       mentions: [{ kind: 'ai', key: 'ernie' }],
+      dispatch: 'local',
     });
+    const other = said(5, friend, '阿杰', '顺便看看预算');
+    const reply = {
+      ...writing(6),
+      authorId: 'ernie',
+      displayName: '文心',
+      content: '收到，手上这件做完就加抽奖',
+      status: 'complete' as const,
+      data: {
+        runId: randomUUID(),
+        replyTo: waiting.id,
+        parts: [{ type: 'text' as const, text: '收到，手上这件做完就加抽奖' }],
+      },
+    };
     const stream = await room(
       group({
         aiCount: 2,
         ais: [
           { key: 'claude', role: '', runId: run, startedAt: at, callers: [friend] },
-          { key: 'ernie', role: '', runId: null, startedAt: null, callers: [] },
+          { key: 'ernie', role: '', runId: randomUUID(), startedAt: at, callers: [friend] },
         ],
-        messages: [writing(3), waiting],
+        messages: [writing(3), waiting, other, reply],
         queue: [{ key: 'ernie', seq: 4 }],
       }),
     );
-    expect(screen.getByText(/Claude 做完这一轮就轮到 文心/)).not.toBeNull();
-    // 轮到它了：不再排着
+    expect(screen.getByRole('button', { name: 'Claude，在忙' })).not.toBeNull();
+    expect(screen.getByRole('button', { name: '文心，在忙' })).not.toBeNull();
+    expect(screen.getByText('文心 手上这件做完接着做')).not.toBeNull();
+    expect(screen.getByText('回 阿杰：「再加一条抽奖」')).not.toBeNull();
+    // 它开始做这件了：不再写着排着
     act(() =>
       push(
         stream,
@@ -136,7 +155,7 @@ describe('群页里的 AI', () => {
         }),
       ),
     );
-    expect(screen.queryByText(/轮到 文心/)).toBeNull();
+    expect(screen.queryByText('文心 手上这件做完接着做')).toBeNull();
   });
 
   it('拉群：挑一种光、叫上 AI，建好就进群', async () => {

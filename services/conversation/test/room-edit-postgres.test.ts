@@ -129,7 +129,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('清空、重命名', () => {
     expect(await count('messages where conversation_id=$1', [dm])).toBe(0);
   });
 
-  it('清空群：只有群主能清；消息、群文件的记录都删掉，人和 AI、群的设置还在', async () => {
+  it('清空群：只有群主能清；消息、群文件的记录、每个 AI 的会话都清掉，人和 AI、群的设置还在', async () => {
     const owner = randomUUID(),
       member = randomUUID();
     await befriend(pool, owner, member);
@@ -139,14 +139,26 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('清空、重命名', () => {
       'r',
     );
     await groups.send(member, group.id, '大家好', randomUUID(), []);
-    await pool.query(
-      "insert into conversations(kind,owner_id,model_key,title,parent_id) values('seat',$1,'deepseek','DeepSeek',$2)",
-      [owner, group.id],
-    );
-    await pool.query(
-      `update conversations set options=options || '{"queue":[{"key":"deepseek","seq":1}]}' where id=$1`,
-      [group.id],
-    );
+    // 群里的 AI 正在做一轮，后面还排着一件
+    const running = randomUUID();
+    const seat = (
+      await pool.query<{ id: string }>(
+        `insert into conversations(kind,owner_id,model_key,title,parent_id,turn,last_run_id,heard_seq,options)
+         values('seat',$1,'deepseek','DeepSeek',$2,$3,$4,1,'{"queue":[{"seq":1,"by":"x"}],"partial":[]}')
+         returning id`,
+        [
+          owner,
+          group.id,
+          {
+            runId: running,
+            startedAt: new Date().toISOString(),
+            cursor: -1,
+            segmentId: randomUUID(),
+          },
+          randomUUID(),
+        ],
+      )
+    ).rows[0]!.id;
     await pool.query(
       `insert into group_files(group_id,path,name,size,version,source,ref_id,ref_owner,made_kind,made_by,changed_kind,changed_by,rev)
        values($1,'名单.txt','名单.txt',3,'v1','upload',$2,$3::uuid,'user',$3::text,'user',$3::text,nextval('group_files_rev'))`,
@@ -173,6 +185,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('清空、重命名', () => {
     });
     // 群文件变了：开着的网页据此重新读（读回来是空的）
     expect(after.filesRev).toBeGreaterThan(before.filesRev);
+    // AI 正在做的那一轮取消；它的会话清掉，下一轮开新会话、从头听
+    expect(cancelled).toContain(running);
+    expect(await store.find(seat)).toMatchObject({ turn: null, lastRunId: null, heardSeq: 0 });
+    expect((await store.find(seat))?.options).toEqual({});
     // 群里的 AI 那一行是名单，不删；它早先可能有过会话，一样叫去清（成果留着）
     expect(purged.filter((id) => id.endsWith('+成果'))).toHaveLength(2);
     expect(purged).toContain(`${group.id}+成果`);

@@ -1,7 +1,7 @@
 // 没人 @ 的时候，群里的 AI 谁开口。群设成「看情况」或「积极参与」才会：
 // 一句话进群（或一个 AI 说完）后等群里安静一会儿，让一个快的小模型看着最近的群聊和每个 AI 的人设，
 // 给出「这时候它有多少值得说的、它平时有多爱说话、话题有多复杂」，再按概率掷骰子（speak-chance.ts）。
-// 掷中的在群这份会话里开一轮（群正有一轮在做就不判断：那时说的话已经作为插话送进去了）。
+// 只看闲着的 AI（正在做的已经作为插话听到了这句），掷中的开一轮。
 // 「积极参与」的群安静久了，AI 还有很小的概率自己起话头。
 // 程序不拦 AI：有人说「都别说了」，判断模型和 AI 自己都看得到。
 import { ModelRoute } from '@oasis/contracts/agent';
@@ -38,7 +38,7 @@ const LEAD_INTRO =
 
 export function createGroupSpeak(deps: {
   talk: GroupTalk;
-  /** 在群这份会话里开一轮 */
+  /** 给群里一个 AI 开一轮 */
   groupTurns: Pick<GroupTurns, 'open'>;
   agent: ServiceClient;
   modelGateway: ServiceClient;
@@ -139,9 +139,9 @@ export function createGroupSpeak(deps: {
     return undefined;
   }
 
-  /** 让这个 AI 在群这份会话里开一轮：先听群里新说的话，最后一行告诉它为什么轮到它。群正忙就算了 */
+  /** 给这个 AI 开一轮：先听群里新说的话，最后一行告诉它为什么轮到它。它正忙就算了 */
   async function open(groupId: string, key: string, ending: string, requestId: string) {
-    await deps.groupTurns.open(groupId, requestId, (hearing) =>
+    await deps.groupTurns.open(groupId, key, requestId, (hearing) =>
       seatBrief(key, hearing.roster, hearing.heard, hearing.skipped, ending),
     );
   }
@@ -154,10 +154,9 @@ export function createGroupSpeak(deps: {
     const force = forced.delete(groupId);
     const speak = GroupOptions.parse(state.options).speak;
     if ((speak === 'mention' && !force) || !(await talk.claim(groupId, last.seq))) return;
-    // 「只在被 @ 时」的群里补话：按「积极参与」的概率算。群正有一轮在做：不判断（这时说的话已经送进去了）
+    // 「只在被 @ 时」的群里补话：按「积极参与」的概率算。只看闲着的 AI（正在做的已经听到了这句）
     const tier = speak === 'mention' ? 'active' : speak;
-    if (state.busy) return;
-    const idle = state.seats;
+    const idle = state.seats.filter((seat) => !seat.turn);
     if (!idle.length) return;
     const rounds = roundsOf(state.lines);
     const judgment = await judge(state, idle, rounds);
@@ -214,7 +213,8 @@ export function createGroupSpeak(deps: {
           continue;
         if (!(await deps.watched(groupId))) continue;
         const rounds = roundsOf(state.lines);
-        const starter = state.busy
+        // 有 AI 在做就不起话头（群里不算安静）
+        const starter = state.seats.some((seat) => seat.turn)
           ? undefined
           : state.seats.find(
               (seat) => random() < startChance(seat.options.warmth ?? 0.5, rounds, elapsedMs),
@@ -226,12 +226,13 @@ export function createGroupSpeak(deps: {
       }
     },
     /**
-     * 对全体 AI 说的一句话（@ 了全体，或派到云端又没点名）让谁先出来负责：问判断模型，挑最对口的那个 AI。
-     * 问不出来返回 undefined（调用方按进群先后挑）。
+     * 对全体 AI 说的一句话（@ 了全体，或派送时没点名）让谁先出来负责：问判断模型，在闲着的 AI 里挑最对口的那个；
+     * 都在忙才在所有 AI 里挑（排在它手上那件后面）。问不出来返回 undefined（调用方按进群先后挑）。
      */
     async lead(groupId: string): Promise<string | undefined> {
       const state = await talk.state(groupId, LINES);
-      const ais = state?.seats ?? [];
+      const idle = state?.seats.filter((seat) => !seat.turn) ?? [];
+      const ais = idle.length ? idle : (state?.seats ?? []);
       if (!state || !ais.length) return undefined;
       if (ais.length === 1) return ais[0]!.model_key;
       const judgment = await judge(state, ais, 0, LEAD_INTRO);

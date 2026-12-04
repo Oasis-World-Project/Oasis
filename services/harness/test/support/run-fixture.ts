@@ -31,6 +31,8 @@ export const fake = {
   refused: [] as string[],
   /** 起沙箱时报这个错（模拟沙箱服务连不上） */
   startError: undefined as Error | undefined,
+  /** 工作目录 out/ 里有哪些文件 */
+  outFiles: ['result.md'],
 };
 
 export const PAYER = '7d0c2f1e-1b2a-4c3d-8e4f-5a6b7c8d9e0f';
@@ -61,6 +63,8 @@ export const destroyed: string[] = [];
 export const lifecycle: string[] = [];
 export let orphansRemoved: ReadonlySet<string> | undefined;
 export const workspaces = new Set<string>();
+/** 删过的工作目录（共用的工作目录里删一份会话的记成「工作目录/会话」） */
+export const purged: string[] = [];
 /** 运行中又放进沙箱的文件 */
 export const puts: { dir: string; files: { path: string; content: Buffer }[] }[] = [];
 /** 假沙箱和假工作目录里取出来的 tar：取目录时里面有 result.md，会话目录里还有原生会话记录 */
@@ -82,22 +86,28 @@ async function archiveOf(path: string, workspaceId: string) {
           },
         ]
       : [{ path: 'out/.oasis-batches/batch/meta.json', content: Buffer.from('{"rows":[]}') }];
+  const names = dir === 'sessions' ? ['result.md'] : fake.outFiles;
   return Readable.from([
-    await packFiles([{ path: `${dir}/result.md`, content: Buffer.from('# 成果') }, ...extra]),
+    await packFiles([
+      ...names.map((name) => ({ path: `${dir}/${name}`, content: Buffer.from(`# ${name}`) })),
+      ...extra,
+    ]),
   ]);
 }
 
 export const executor: Executor = {
   check: async () => {},
-  readWorkspace: (workspaceId, path) => archiveOf(path, workspaceId),
-  workspaceExists: async (id) => workspaces.has(id),
+  readWorkspace: (workspaceId, path, sessionId = workspaceId) => archiveOf(path, sessionId),
+  workspaceExists: async (id, sessionId = id) => workspaces.has(id) && workspaces.has(sessionId),
   suspend: async () => ({ endedAt: new Date(), cores: 2 }),
-  purgeWorkspace: async (id) => {
-    workspaces.delete(id);
+  purgeWorkspace: async (id, sessionId) => {
+    purged.push(sessionId ? `${id}/${sessionId}` : id);
+    workspaces.delete(sessionId ?? id);
   },
   async start(spec) {
     if (fake.startError) throw fake.startError;
     if (spec.workspaceId) workspaces.add(spec.workspaceId);
+    if (spec.sessionId) workspaces.add(spec.sessionId);
     const groups = new Map<string, { path: string; content: Buffer }[]>();
     for (const input of spec.files)
       groups.set(input.dir, [...(groups.get(input.dir) ?? []), ...(await tarEntries(input.tar))]);
@@ -122,7 +132,7 @@ export const executor: Executor = {
       stderr: new PassThrough(),
       exec: async (cmd) => void lifecycle.push(`exec ${cmd.join(' ')}`),
       put: async (dir, tar) => void puts.push({ dir, files: await tarEntries(tar) }),
-      readArchive: (path) => archiveOf(path, spec.workspaceId),
+      readArchive: (path) => archiveOf(path, spec.sessionId ?? spec.workspaceId),
       async destroy() {
         lifecycle.push('destroy');
         destroyed.push(spec.runId);
@@ -150,6 +160,7 @@ export const repo: RunsRepo = {
       ...run,
       conversationId: run.conversationId ?? null,
       actorId: run.actorId ?? null,
+      placeId: run.placeId ?? null,
       cloud: run.cloud ?? false,
       status: 'queued',
       error: null,
@@ -213,6 +224,7 @@ export const repo: RunsRepo = {
   listByConversation: async (conversationId) =>
     [...rows.values()].filter((r) => r.conversationId === conversationId),
   listBySession: async (sessionId) => [...rows.values()].filter((r) => r.sessionId === sessionId),
+  listByPlace: async (placeId) => [...rows.values()].filter((r) => r.placeId === placeId),
   async removeMany(ids) {
     for (const id of ids) {
       rows.delete(id);
@@ -440,8 +452,10 @@ beforeEach(() => {
     methods,
     compute,
     puts,
+    purged,
   ])
     list.length = 0;
+  fake.outFiles = ['result.md'];
   rows.clear();
   versions.clear();
   fake.startDelayMs = 0;

@@ -1,9 +1,10 @@
 // 聊天里的消息（群、好友、和 AI 的私聊同一套）。照原型 ②：每句话都有头像和名字，别人的在左、我的在右；
 // 时间分隔、话带的文件、AI 的话（气泡带它的光色；干活的过程收成一行，点开看）。
 // 任务箱（照原型 ㉛）：派送出去的那句话下面跟一个任务箱，这个任务里的话（AI 在箱子里说的做的、用户点开箱子在里面
-// 说的）不在聊天里一条条显示，都收在箱子里；箱子在做着时在外面说的话，AI 接着回的那一句在聊天里也显示一份。
-// 群里一次只有一个 AI 在做：排着等这一轮做完的话，下面写着轮到谁。和 AI 的私聊里排着队还没交给它的话
-// 不在这里（在输入框上面），开新话题的地方有一条分隔。
+// 说的）不在聊天里一条条显示，都收在箱子里；AI 在箱子里做着时回了在外面说的话，回的那几句在聊天里也显示一份。
+// AI 在做时说的话马上送到它那一轮、它先回（用户 2026-12-05 定）；要单开一轮的（新派的任务、让它改成果）下面写着
+// 它手上这件做完接着做。AI 回的不是紧挨着的那句时，名字旁边写着回的是哪句。送不进去还排着的话不在这里（在
+// 输入框上面），开新话题的地方有一条分隔。
 import type { Mention } from '@oasis/contracts/conversation';
 import type { GroupMessage, GroupSnapshot } from '@oasis/contracts/group';
 import { Fragment, useEffect, useMemo, useRef, type ReactNode } from 'react';
@@ -57,9 +58,12 @@ function Row({
   );
 }
 
-/** 这句话排着等群这一轮做完：轮到哪几个 AI（按先后） */
+/** 这句话排在哪几个 AI 手上那件后面（它们已经回过这句，手上的做完接着单开一轮做） */
 const queuedFor = (message: TextMessage, group: GroupSnapshot) =>
   group.queue.filter((item) => item.seq === message.seq).map((item) => item.key);
+
+/** 回的那句话：开头一段 */
+const snippet = (text: string) => (text.length > 24 ? `${text.slice(0, 24)}…` : text);
 
 /**
  * 人说的话：话里的「@谁」标亮。更早的话（@ 不写在话里），和不是从输入框发的（让它接着做、让 AI 改），
@@ -119,15 +123,16 @@ function UserMessage({
   const mine = message.authorId === me;
   const mentions = message.data.mentions ?? [];
   const queued = queuedFor(message, group);
-  const running = group.ais.find((ai) => ai.runId);
   // 只发了文件、没写字，也没 @ 谁：不画空气泡
   const said = message.content.length > 0 || mentions.length > 0;
   // 派送出去的写明是哪一种；对全体说的话（@ 了全体，或派送时没点名）写明挑了谁先出来负责
-  const { dispatch, lead, interjection, artifacts = [] } = message.data;
+  const { dispatch, lead, interjection, pending, artifacts = [] } = message.data;
   const words = [
     lead ? `由 ${aiLook(models, lead).name} 先出来负责` : '',
-    // 私聊里的插话：送进去了，AI 做完手上这一步才看
-    interjection ? (unseen ? '插话 · AI 做完手上这一步就会看到' : '插话') : '',
+    // 私聊里的插话：送进去了，AI 做完手上这一步就看到、先回
+    interjection ? (unseen ? '插话 · AI 做完手上这一步就回' : '插话') : '',
+    // 私聊里要单开一轮的：它回过了，手上这件做完接着做
+    interjection && pending ? '它手上这件做完接着做' : '',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -171,15 +176,23 @@ function UserMessage({
       )}
       {queued.length > 0 && (
         <p className="m-0 px-1 text-xs text-ink-muted">
-          {running ? `${aiLook(models, running.key).name} 做完这一轮就` : '马上'}轮到{' '}
-          {queued.map((key) => aiLook(models, key).name).join('、')}
+          {queued.map((key) => aiLook(models, key).name).join('、')} 手上这件做完接着做
         </p>
       )}
     </Row>
   );
 }
 
-function AiSays({ message, latest }: { message: TextMessage; latest: boolean }) {
+function AiSays({
+  message,
+  latest,
+  replied,
+}: {
+  message: TextMessage;
+  latest: boolean;
+  /** 它这一段回的那句话（不是紧挨着它的那句时才给） */
+  replied?: TextMessage;
+}) {
   const { models } = useRoom();
   const look = aiLook(models, message.authorId, message.displayName);
   // 复制的是它说的话：问卷、任务单这些卡片和不显示的块不算
@@ -189,6 +202,13 @@ function AiSays({ message, latest }: { message: TextMessage; latest: boolean }) 
   return (
     <Row
       name={look.name}
+      note={
+        replied && (
+          <span>
+            回 {replied.displayName}：「{snippet(replied.content)}」
+          </span>
+        )
+      }
       avatar={
         <AiAvatar
           mono={look.mono}
@@ -231,7 +251,7 @@ const leadText = (message: TextMessage) => {
 };
 
 /**
- * 任务箱在做着时在箱子外面说的话，AI 接着回的那一句：它在箱子里，聊天里也显示一份，下面带着说的是哪个任务
+ * AI 在任务箱里做着时回了在箱子外面说的话：回的那几句在箱子里，聊天里也显示一份，下面带着说的是哪个任务
  * （只是看着隔开，上下文是同一份；点那个任务也是打开任务箱）
  */
 function AsideReply({ message }: { message: TextMessage }) {
@@ -274,30 +294,38 @@ function TaskStrip({ message }: { message: Extract<GroupMessage, { kind: 'task' 
 export function RoomMessages({ hasOlder, onOlder }: { hasOlder: boolean; onOlder: () => void }) {
   const room = useRoom();
   const { group, busy } = room;
-  // 私聊里排着队、还没交给 AI 的话不在聊天里（在输入框上面），交给它时才进来
+  // 私聊里送不进去、还排着的话不在聊天里（在输入框上面），交给 AI 时才进来；送进去让它回过、排着单开一轮的在
   const all = useMemo(
-    () => group.messages.filter((m) => !(m.kind === 'text' && m.data.pending)),
+    () =>
+      group.messages.filter((m) => !(m.kind === 'text' && m.data.pending && !m.data.interjection)),
     [group.messages],
   );
-  // 箱子里的一段 AI 的话，前一句是用户在箱子外面说的：它开头回的那几句在聊天里也显示一份
+  /** AI 的一段回的是哪句：插话时记着（replyTo）；更早的没记，就是紧挨着它的前一句 */
+  const askedOf = useMemo(() => {
+    const byId = new Map(all.map((m) => [m.id, m]));
+    return (m: GroupMessage, index: number): TextMessage | undefined => {
+      if (m.kind !== 'text' || m.role !== 'assistant') return undefined;
+      const asked = m.data.replyTo ? byId.get(m.data.replyTo) : all[index - 1];
+      return asked?.kind === 'text' && asked.role === 'user' ? asked : undefined;
+    };
+  }, [all]);
+  // 箱子里的一段 AI 的话，回的是在箱子外面说的：它开头回的那几句在聊天里也显示一份
   const asides = useMemo(
     () =>
       new Set(
         all.flatMap((m, index) => {
-          const before = all[index - 1];
+          const asked = askedOf(m, index);
           return m.kind === 'text' &&
-            m.role === 'assistant' &&
             m.data.box &&
-            before?.kind === 'text' &&
-            before.role === 'user' &&
-            !before.data.box &&
-            !before.data.dispatch &&
+            asked &&
+            !asked.data.box &&
+            !asked.data.dispatch &&
             leadText(m).length > 0
             ? [m.id]
             : [];
         }),
       ),
-    [all],
+    [all, askedOf],
   );
   // 任务箱里的话（AI 在箱子里说的做的、用户点开箱子在里面说的）不在聊天里一条条显示
   const messages = useMemo(
@@ -339,6 +367,12 @@ export function RoomMessages({ hasOlder, onOlder }: { hasOlder: boolean; onOlder
       ? last.id
       : undefined;
   }, [messages, group.kind, group.ais]);
+  /** 这一段回的那句（记着回的是哪句、又不是聊天里紧挨着它的那句时才写出来） */
+  const repliedOf = (message: TextMessage, previous: GroupMessage | undefined) => {
+    if (!message.data.replyTo) return undefined;
+    const asked = askedOf(message, all.indexOf(message));
+    return asked && previous?.id !== asked.id ? asked : undefined;
+  };
   const now = new Date();
   // 消息区是 relative：消息里绝对定位的东西以它为定位基准，跟着它裁剪和滚动（私聊页同样的处理）
   return (
@@ -363,7 +397,7 @@ export function RoomMessages({ hasOlder, onOlder }: { hasOlder: boolean; onOlder
               <>
                 打个招呼，或者直接说要做什么：写文档、做图、做视频、做网页都行。
                 <br />
-                可以附上文件；它做的时候你说的话先排着，点「引导」它马上就看到，也可以随时让它停下。
+                可以附上文件；它做的时候你说的话马上送到，它做完手上这一步先回你，也可以随时让它停下。
               </>
             ) : group.ais.length ? (
               '说点什么，或者 @ 一个 AI 让它帮忙。'
@@ -406,8 +440,9 @@ export function RoomMessages({ hasOlder, onOlder }: { hasOlder: boolean; onOlder
                 <UserMessage
                   message={message}
                   retractable={message.id === lastMine}
-                  // AI 看到插话才在它后面接着写：前面那段还在写、后面还没有它的话，就是还没看到
+                  // AI 看到插话才接着写回它的那一段：还没有回它的那一段、前面那段还在写，就是还没看到
                   unseen={
+                    !all.some((m) => m.kind === 'text' && m.data.replyTo === message.id) &&
                     all
                       .slice(0, all.indexOf(message))
                       .some((m) => m.role === 'assistant' && m.status === 'streaming') &&
@@ -422,7 +457,11 @@ export function RoomMessages({ hasOlder, onOlder }: { hasOlder: boolean; onOlder
                 <ChatActionsContext.Provider
                   value={actions.get(message.authorId) ?? actionsFor(room, message.authorId)}
                 >
-                  <AiSays message={message} latest={latest.has(message.id)} />
+                  <AiSays
+                    message={message}
+                    latest={latest.has(message.id)}
+                    replied={repliedOf(message, previous)}
+                  />
                 </ChatActionsContext.Provider>
               )}
             </Fragment>

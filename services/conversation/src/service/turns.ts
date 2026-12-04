@@ -1,7 +1,9 @@
-// 一轮 = harness 的一次运行：用户说一句开一轮；一轮进行中再说的话先排队，用户点「引导」才作为插话交给这一轮。
-// 开一轮（起好任务名）、插话、停止在这里；开了以后跟进 harness 的事件，把 AI 说的话和做的步骤写进消息，
+// 一轮 = harness 的一次运行：用户说一句开一轮；一轮进行中再说的话马上作为插话交给这一轮（AI 做完手上这一步
+// 就看到、先回它，用户 2026-12-05 定：不能等这件事做完才回）；要单开一轮的（新派送的任务、另一个任务箱里的事、
+// 让 AI 改成果）也先送进去让它回，再排着，这一轮做完接着开。
+// 开一轮（起好任务名）、停止在这里（插话在 turn-deliver.ts）；开了以后跟进 harness 的事件，把 AI 说的话和做的步骤写进消息，
 // 进行中定时看一眼（在等用户点的确认卡放进这一轮；做好的文件登记进画布；是任务就出任务卡，见 task-cards.ts），
-// 结束时把成品再登记一遍、写上用时和花费，排着队的话接着开下一轮。服务重启后接着跟进没结束的轮。
+// 结束时把成品再登记一遍、写上用时和花费，排着的话接着开下一轮。服务重启后接着跟进没结束的轮。
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ModelRoute } from '@oasis/contracts/agent';
@@ -21,6 +23,7 @@ import type { Turn } from '../repo/schema.ts';
 import { CLOUD_NOTE, gather, handOver, nextBatch, withNote } from './hand-over.ts';
 import type { SeatBrief } from './group-hearing.ts';
 import { createTaskCards } from './task-cards.ts';
+import { createDelivery } from './turn-deliver.ts';
 import { tasksNote } from './task-identity.ts';
 import { taskTitle } from './task-title.ts';
 import { createPrepare, runSettings, SESSION_GONE } from './turn-prepare.ts';
@@ -54,8 +57,11 @@ export interface TurnDeps {
   changed?: (roomId: string) => void;
 }
 
-/** 群做完一轮（turn）、空下来了：还有叫 AI 的话、排着的 AI、分工单的下一项就接着开（调用方拿着群的 message 锁） */
-type GroupIdle = (store: ConversationRepo, group: Conversation, turn: Turn) => Promise<void>;
+/**
+ * 群里一个 AI 做完一轮（turn）、空下来了：记下分工单的结果，排在它后面的、叫了它还没听过的话、分工单的下一项
+ * 就接着开（调用时没拿着它的锁，要开一轮时自己拿）
+ */
+type GroupIdle = (seat: Conversation, turn: Turn) => Promise<void>;
 
 /** 一次拉多少条运行事件 */
 const EVENT_PAGE = 500;
@@ -154,6 +160,7 @@ export function createTurns(deps: TurnDeps) {
       });
     }
     // 和用户的操作错开：拿到 message 锁再收尾，免得用户这时发的话两头落空
+    let seat: Conversation | undefined;
     for (let attempt = 0; ; attempt += 1) {
       try {
         await store.withLock('message', conversation.id, async (locked) => {
@@ -162,10 +169,9 @@ export function createTurns(deps: TurnDeps) {
           await locked.touchConversation(roomOf(conversation));
           const latest = await locked.find(conversation.id);
           if (!latest || latest.turn) return;
+          // 群里的 AI 空下来了：放开它的锁再接着做（要先拿分工单的锁记下结果，不能拿着它的锁去等）
           if (inGroup(latest)) {
-            await groupIdle?.(locked, latest, turn).catch((err: unknown) =>
-              logger.warn({ err, groupId: latest.id }, '群空下来后没能接着开下一轮'),
-            );
+            seat = latest;
             return;
           }
           const pending = nextBatch(await locked.pendingMessages(conversation.id));
@@ -178,6 +184,10 @@ export function createTurns(deps: TurnDeps) {
         await sleep(200);
       }
     }
+    if (seat)
+      await groupIdle?.(seat, turn).catch((err: unknown) =>
+        logger.warn({ err, seatId: conversation.id }, '群里的 AI 空下来后没能接着做'),
+      );
     deps.changed?.(roomOf(conversation));
     logger.info({ conversationId: conversation.id, runId: turn.runId, status }, '一轮结束');
   }
@@ -258,7 +268,7 @@ export function createTurns(deps: TurnDeps) {
 
   /**
    * 开一轮（拿着 message 锁）：userMessages 是这一轮用户说的话（已存下；排队的挪到最后），连起来连同文件交给 AI；
-   * 群里给 brief：这一轮由 brief.key 做，交给它 brief 里的那段话。返回这一轮新增的 AI 消息。
+   * 群里给 brief：room 是做这一轮的 AI 那一行（带上群在哪干活），交给它 brief 里的那段话。返回这一轮新增的 AI 消息。
    */
   async function begin(
     store: ConversationRepo,
@@ -267,8 +277,7 @@ export function createTurns(deps: TurnDeps) {
     requestId: string,
     brief?: SeatBrief,
   ): Promise<Message[]> {
-    // 群里这一轮是哪个 AI：从这里起按它算（它的型号、人设，它说的话）
-    const conversation = brief ? { ...room, modelKey: brief.key } : room;
+    const conversation = room;
     // 打开对话时备好的地方记在这个 ID 名下（见 turn-prepare）；没备过就新起一个
     const runId = (await store.takeRunId(conversation.id)) ?? randomUUID();
     const roomId = roomOf(conversation);
@@ -280,7 +289,8 @@ export function createTurns(deps: TurnDeps) {
     const text = brief?.text ?? gathered.text;
     for (const m of userMessages) {
       const { pending, ...data } = m.data;
-      if (pending) await store.moveToEnd(conversation.id, m.id);
+      // 送不进上一轮、排到现在的挪到最后（按交给 AI 的先后排）；上一轮已经送进去、它回过的就留在原处
+      if (pending && !data.interjection) await store.moveToEnd(conversation.id, m.id);
       await store.updateMessage(m.id, { data: { ...data, runId } });
     }
     const aiMessage = (status: Message['status'], data: Record<string, unknown>, error?: string) =>
@@ -296,7 +306,7 @@ export function createTurns(deps: TurnDeps) {
       });
     let route: ModelRoute;
     let revising: ArtifactLookupResult | undefined;
-    let sessionId: string | undefined;
+    let workspaceId: string | undefined;
     try {
       if (inGroup(conversation)) await deps.funded?.(accountOf(conversation));
       route = await deps.agent.json(
@@ -310,8 +320,12 @@ export function createTurns(deps: TurnDeps) {
           requestId,
           schema: ArtifactLookupResult,
         });
-        // 这一轮接着的会话：要改的成果是它做的，就还在工作目录里
-        if (conversation.lastRunId) sessionId = (await getRun(conversation.lastRunId))?.sessionId;
+        // 要改的成果是在这个工作目录里做的，就还在：群里是群的那一个工作目录，私聊是接着的那份会话的
+        workspaceId = inGroup(conversation)
+          ? (conversation.parentId ?? undefined)
+          : conversation.lastRunId
+            ? (await getRun(conversation.lastRunId))?.workspaceId
+            : undefined;
       }
     } catch (err) {
       logger.warn(
@@ -321,7 +335,7 @@ export function createTurns(deps: TurnDeps) {
       await store.touchConversation(roomId);
       return [await aiMessage('failed', {}, refused(err))];
     }
-    const handed = merge(brief?.files, handOver(attachments, revising, sessionId));
+    const handed = merge(brief?.files, handOver(attachments, revising, workspaceId));
     // 任务名：往回看这一轮之前的话（确认的任务单、答的题）；群里用叫它的那句话
     const history = brief ? [] : await store.listMessages(roomId, TITLE_HISTORY);
     const own = new Set(userMessages.map((m) => m.id));
@@ -334,7 +348,8 @@ export function createTurns(deps: TurnDeps) {
           kind: m.kind,
           content: m.content,
         })),
-        text,
+        // 用户说的话本身（不带「上一轮已经交给过你」那句说明）
+        userMessages.map((m) => m.content).join('\n\n'),
       );
     const startedAt = new Date().toISOString();
     // 这一轮算在哪个任务上（新派送的现在就建卡，排在这句话后面）；在箱子里做的，AI 的话带着 box
@@ -355,7 +370,7 @@ export function createTurns(deps: TurnDeps) {
       title,
       cursor: -1,
       segmentId: segment.id,
-      ...(brief ? { callers: brief.callers, key: brief.key } : {}),
+      ...(brief ? { callers: brief.callers } : {}),
       ...placed.turn,
     };
     if (!(await store.startTurn(conversation.id, turn))) {
@@ -417,63 +432,17 @@ export function createTurns(deps: TurnDeps) {
     return [(await store.findMessage(roomId, segment.id)) ?? segment];
   }
 
-  /**
-   * 把一句话作为插话送进正在进行的一轮：AI 做完手上这一步就看到（还没开始的话开头那句之后就看到）。
-   * 这一轮在交接或收尾、送不进去时 409。
-   */
-  async function interject(store: ConversationRepo, conversation: Conversation, text: string) {
-    const { turn } = conversation;
-    if (!turn) throw new HttpError(409, 'turn_not_active', '这一轮已经结束了');
-    follow(conversation.id);
-    try {
-      await harness.json('POST', `/internal/runs/${turn.runId}/messages`, { body: { text } });
-    } catch (err) {
-      if (err instanceof HttpError && (err.statusCode === 409 || err.statusCode === 404))
-        throw new HttpError(
-          409,
-          'turn_not_ready',
-          '这一轮正在交接或收尾，暂时送不进去；这句还排着，做完会接着做',
-        );
-      throw err;
-    }
-    await store.updateTurn(conversation.id, turn.runId, { unheard: (turn.unheard ?? 0) + 1 });
-  }
+  const delivery = createDelivery({ harness, follow, begin });
 
   return {
     begin,
     /** 打开对话时把这份会话干活的地方提前备好（turn-prepare.ts） */
     prepare: createPrepare(deps),
     follow,
-    interject,
+    ...delivery,
     /** 群做完一轮后要做的事（接着开下一轮），由群那边登记 */
     onGroupIdle(hook: GroupIdle) {
       groupIdle = hook;
-    },
-
-    /**
-     * 「引导」（调用方拿着 message 锁）：把排着队的一句现在交给 AI，返回新增的消息。有一轮在进行就作为
-     * 插话交给它，AI 做完手上这一步就看到（AI 还没开始的话开头那句之后就看到），看到时跟进那边换一条
-     * 新的 AI 消息接着写（见 writeEvents），这句挪到聊天最后；没有就用它开一轮。这一轮在交接或收尾、
-     * 送不进去时 409（还排着，做完接着做）。任务箱在做着时新说的话也走这里（dm-service 的 sendMessage）。
-     */
-    async steer(
-      store: ConversationRepo,
-      conversation: Conversation,
-      user: Message,
-      requestId: string,
-    ): Promise<Message[]> {
-      const { turn } = conversation;
-      if (!turn) {
-        const replies = await begin(store, conversation, [user], requestId);
-        return [(await store.findMessage(conversation.id, user.id)) ?? user, ...replies];
-      }
-      await interject(store, conversation, user.content);
-      await store.moveToEnd(conversation.id, user.id);
-      const { pending: _pending, ...data } = user.data;
-      const updated = await store.updateMessage(user.id, {
-        data: { ...data, runId: turn.runId, interjection: true },
-      });
-      return [updated ?? user];
     },
 
     /** 停下这一轮：已经做出来的存下，下一轮接着做 */

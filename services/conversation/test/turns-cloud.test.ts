@@ -1,18 +1,8 @@
 // 私聊里的「云端派送」：派送出去的是一个任务，还是私聊这份会话的一轮（不另开会话），这一轮可以租云端机器；
-// AI 在做别的时排着，做完接着开；不能作为插话送进别的一轮。在它的任务箱里接着说的那一轮也能租机器。
+// AI 在做别的时先送进去让它回一句，再排着，做完接着开。在它的任务箱里接着说的那一轮也能租机器。
 import { describe, expect, it } from 'vitest';
 import type { TaskCard } from '@oasis/contracts/conversation';
-import {
-  event,
-  fake,
-  repo,
-  dms,
-  conversation,
-  send,
-  until,
-  userMessageId,
-  OWNER,
-} from './support/turn-fixture.ts';
+import { event, fake, repo, conversation, send, until } from './support/turn-fixture.ts';
 
 /** 让这一轮说一句、交出这些文件、做完 */
 async function finish(runId: string, outputs: string[] = []) {
@@ -28,23 +18,15 @@ const cards = () =>
   repo.messages.flatMap((m) => (m.kind === 'task' ? [m.data as unknown as TaskCard] : []));
 
 describe('私聊里的「云端派送」', () => {
-  it('私聊这份会话的一轮：在做时排着、不能插话，做完接着开（这一轮能租云端机器）；别的话照常', async () => {
+  it('私聊这份会话的一轮：在做时先送进去让 AI 回、再排着，做完接着开（这一轮能租云端机器）；别的话照常', async () => {
     const home = (await send('聊聊这个季度的计划')).turn!.runId;
     const sent = await send('渲染一段动画', { dispatch: 'cloud' });
     expect(sent.messages[0]).toMatchObject({
       role: 'user',
-      data: { dispatch: 'cloud', pending: true },
+      data: { dispatch: 'cloud', interjection: true, pending: true },
     });
     expect(fake.starts).toHaveLength(1);
-    await expect(
-      dms.steer({
-        ownerId: OWNER,
-        conversationId: conversation.id,
-        messageId: userMessageId('渲染一段动画'),
-        requestId: 'r',
-      }),
-    ).rejects.toMatchObject({ statusCode: 409, code: 'task_queued' });
-    expect(fake.interjections).toHaveLength(0);
+    expect(fake.interjections).toHaveLength(1);
 
     await finish(home);
     const cloud = await until(() => fake.starts[1]);

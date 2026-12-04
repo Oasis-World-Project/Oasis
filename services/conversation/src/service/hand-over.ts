@@ -13,13 +13,14 @@ const sizeText = (bytes: number) =>
 const CANVAS_DIR = 'canvas';
 
 /**
- * 用户发的文件放进 materials/（同名加序号）。「让 AI 改」的成果是这一轮接着的会话（sessionId）
- * 做的，就在工作目录 out/ 里直接改；之前话题做的，连同它用到的文件拷进 materials/canvas/<话题文件夹>/。
+ * 用户发的文件放进 materials/（同名加序号）。「让 AI 改」的成果是在这一轮的工作目录（workspaceId：画布里成果的
+ * sessionId 记的就是它在哪个工作目录做的）里做的，就在 out/ 里直接改；别处做的，连同它用到的文件拷进
+ * materials/canvas/<话题文件夹>/。
  */
 export function handOver(
   attachments: MessageAttachment[],
   revising: ArtifactLookupResult | undefined,
-  sessionId: string | undefined,
+  workspaceId: string | undefined,
 ): { materials: Required<StartRunBody>['materials']; note: string } {
   const used = new Set([CANVAS_DIR]);
   const uploads = attachments.map((file) => {
@@ -32,8 +33,8 @@ export function handOver(
     `materials/${CANVAS_DIR}/${a.syncPath.split('/')[0]}/${path}`;
   // 应用说它的目录
   const shown = (a: ArtifactBody) => (a.application ? `${a.application.root}/` : a.path);
-  const here = revising?.artifacts.filter((a) => a.sessionId === sessionId) ?? [];
-  const away = revising?.artifacts.filter((a) => a.sessionId !== sessionId) ?? [];
+  const here = revising?.artifacts.filter((a) => a.sessionId === workspaceId) ?? [];
+  const away = revising?.artifacts.filter((a) => a.sessionId !== workspaceId) ?? [];
   const notes = [
     uploads.length
       ? `随消息发来的文件，在工作目录里：${uploads.map((m) => `${m.path}（${sizeText(m.size)}）`).join('、')}`
@@ -49,12 +50,60 @@ export function handOver(
     materials: [
       ...uploads.map(({ uploadId, path }) => ({ uploadId, path })),
       ...(revising?.files ?? [])
-        .filter((file) => file.sessionId !== sessionId)
+        .filter((file) => file.sessionId !== workspaceId)
         .map((file) => ({ artifactId: file.id, path: copyOf(file) })),
     ],
     note: notes.map((text) => `（${text}）`).join('\n'),
   };
 }
+
+/** AI 正在做时用户说的、要单开一轮来做的几种：送进这一轮让它先回时，话后面接的一句（只写事实） */
+export const LATER_NOTE = {
+  dispatch: '（用户把这句派成了一个新任务：要单开一轮来做，等你手上这件做完接着做。）',
+  box: '（这句是用户点开另一个任务、在那个任务箱里说的：要单开一轮接着做那个任务，等你手上这件做完接着做。）',
+  revise:
+    '（用户要你改画布里的成果：要单开一轮来改，要改的文件那时交给你，等你手上这件做完接着做。）',
+  files:
+    '（用户随这句发了文件，现在放不进你正在做的这一轮：要单开一轮把文件交给你，等你手上这件做完接着做。）',
+} as const;
+export type Later = keyof typeof LATER_NOTE;
+
+/**
+ * AI 正在做（这一轮 turn）时用户说的这句要不要单开一轮：派送的新任务、让它改成果、在别的任务箱里说的（接着做
+ * 那个任务）。别的话插一句就完
+ */
+export function laterOf(
+  data: Record<string, unknown>,
+  turn: { cardId?: string },
+): Later | undefined {
+  if (data.dispatch) return 'dispatch';
+  if (Array.isArray(data.artifacts) && data.artifacts.length) return 'revise';
+  if (typeof data.box === 'string' && data.box !== turn.cardId) return 'box';
+  return undefined;
+}
+
+/**
+ * AI 正在做时用户随一句话发的文件：放进这一轮的工作目录 materials/<这句话的编号>/ 下（和已有的文件不重名），
+ * 接在话后面的说明写明在哪
+ */
+export function midTurnFiles(attachments: MessageAttachment[], messageId: string) {
+  const dir = `materials/${messageId.slice(0, 8)}`;
+  const used = new Set<string>();
+  const files = attachments.map((file) => {
+    let name = file.name;
+    for (let n = 2; used.has(name.toLowerCase()); n += 1) name = `${n}-${file.name}`;
+    used.add(name.toLowerCase());
+    return { uploadId: file.id, path: `${dir}/${name}`, size: file.size };
+  });
+  return {
+    materials: files.map(({ uploadId, path }) => ({ uploadId, path })),
+    note: `（随这句发来的文件已经放进工作目录：${files.map((f) => `${f.path}（${sizeText(f.size)}）`).join('、')}）`,
+  };
+}
+
+/** 上一轮做的时候已经送进去过的话，单开一轮时前面接的一句 */
+const HEARD_BEFORE =
+  '（下面这句是你上一轮做的时候用户说的，当时已经交给过你；现在单开这一轮来做它。）';
 
 /** 「云端派送」的那一轮，交给 AI 的话后面接的一句（做法在技能 cloud 里） */
 export const CLOUD_NOTE =
@@ -68,7 +117,10 @@ export function gather(messages: { id: string; content: string; data: Record<str
   const sent = messages.find((m) => m.data.dispatch === 'local' || m.data.dispatch === 'cloud');
   const inBox = messages.find((m) => typeof m.data.box === 'string');
   return {
-    text: messages.map((m) => m.content).join('\n\n'),
+    // 上一轮做的时候已经作为插话交给过它（它回过了）、现在为它单开一轮的：写明，免得它当成新说的再回一遍
+    text: messages
+      .map((m) => (m.data.interjection ? `${HEARD_BEFORE}\n${m.content}` : m.content))
+      .join('\n\n'),
     dispatch: sent ? { via: sent.data.dispatch as Dispatch, from: sent.id } : undefined,
     box: inBox ? (inBox.data.box as string) : undefined,
     attachments: messages.flatMap(

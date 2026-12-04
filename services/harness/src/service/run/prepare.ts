@@ -50,6 +50,7 @@ export function createPrepare(
     const row = {
       id: body.runId ?? randomUUID(),
       sessionId,
+      placeId: body.place ?? null,
       payerId: body.payerId,
       actorId,
       conversationId: body.conversationId,

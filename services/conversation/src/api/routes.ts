@@ -73,18 +73,7 @@ export function registerRoutes(app: ServiceApp, dms: DmService, removeTask: Task
     );
   });
 
-  /** 「引导」：排着队的一句现在交给 AI（插话进正在进行的这一轮） */
-  app.post('/v1/conversations/:id/messages/:messageId/steer', async (request) => {
-    const { id, messageId } = parseWith(MessageParams, request.params);
-    return dms.steer({
-      ownerId: requireUserId(request),
-      conversationId: id,
-      messageId,
-      requestId: request.id,
-    });
-  });
-
-  /** 删掉我的一句话：排着队的，或交给 AI 了的最后一句（AI 的记忆退回这句话之前） */
+  /** 删掉我的一句话：排着的，或交给 AI 了的最后一句（AI 的记忆退回这句话之前） */
   app.delete('/v1/conversations/:id/messages/:messageId', async (request) => {
     const { id, messageId } = parseWith(MessageParams, request.params);
     return { removed: await dms.remove(requireUserId(request), id, messageId, request.id) };

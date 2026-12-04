@@ -1,5 +1,6 @@
 // 清空、重命名一个房间（群、两个好友的私聊、和 AI 的私聊），用户 2026-12-04 定。
-// 清空（真删除）：聊天记录、AI 的记忆（会话记录和工作目录）、工具结果、消息带的文件都删掉，下一轮开新会话；
+// 清空（真删除）：聊天记录、AI 的记忆（会话记录和工作目录，群里是每个 AI 的）、工具结果、消息带的文件都删掉，
+// 下一轮开新会话；
 // 之前做好的成果留在画布里。群只有群主能清空（所有人看到的记录一起没了），好友的私聊两个人都能清空。
 import { setTimeout as sleep } from 'node:timers/promises';
 import { HttpError } from '@oasis/service-kit';
@@ -39,11 +40,11 @@ export function createRoomEdit(deps: {
     async clear(userId: string, id: string, requestId: string) {
       const room = await repo.toClear(userId, id);
       await withMessageLock(deps.store, id, async (locked) => {
-        const turn = (await locked.find(id))?.turn;
-        // 先把这一轮摘下来再取消：跟进它的那一头看到没有了就收手，不写结局、不接着开下一轮
-        await repo.detach(id);
-        if (turn) await purge.cancelTurn({ turn });
+        // 先把正在做的几轮摘下来再取消：跟进它们的那一头看到没有了就收手，不写结局、不接着开下一轮
+        const detached = await repo.detach(id);
+        for (const { turn } of detached) await purge.cancelTurn({ turn });
         await quiet(locked, id);
+        for (const { id: session } of detached) if (session !== id) await quiet(locked, session);
         for (const child of await repo.children(id))
           await purge.remote(child.id, room.owner_id, requestId, true);
         await purge.remote(id, room.owner_id, requestId, true);

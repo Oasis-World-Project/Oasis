@@ -3,7 +3,14 @@
 import { StartRunBody as StartRunSchema } from '@oasis/contracts/harness';
 import type { DurableRunRequest, Run } from '../../repo/runs-repo.ts';
 import type { Hosts } from './hosts.ts';
-import { isPrivateOutput, newLiveRun, requestOf, StopRun, type RunContext } from './shared.ts';
+import {
+  isPrivateOutput,
+  newLiveRun,
+  requestOf,
+  StopRun,
+  whereOf,
+  type RunContext,
+} from './shared.ts';
 
 export function createControl(ctx: RunContext, hosts: Hosts) {
   const { deps, state } = ctx;
@@ -100,7 +107,8 @@ export function createControl(ctx: RunContext, hosts: Hosts) {
     );
     if (unready && !state.controlRequests.has(row.id) && !(await repo.control(row.id)))
       throw unready;
-    const suspended = await executor.suspend?.(row.sessionId ?? row.id);
+    const where = whereOf(row);
+    const suspended = await executor.suspend?.(where.workspaceId, where.sessionId);
     const savedStop = !suspended ? await repo.suspension?.(row.id) : undefined;
     const checkpoint =
       savedStop && (row.status === 'queued' || savedStop.keyId === row.runKeyId)
@@ -127,7 +135,7 @@ export function createControl(ctx: RunContext, hosts: Hosts) {
       const saved = (await repo.request(row.id)) as DurableRunRequest | undefined;
       if (!saved) throw new Error('没有与运行原子保存的启动请求');
       request = { body: StartRunSchema.parse(saved.body) };
-      if (row.startedAt && !(await executor.workspaceExists(row.sessionId ?? row.id)))
+      if (row.startedAt && !(await executor.workspaceExists(where.workspaceId, where.sessionId)))
         throw new Error('原运行持久工作目录缺失，不能从空目录恢复');
     } catch (err) {
       await ctx.finish(row, {
@@ -140,7 +148,7 @@ export function createControl(ctx: RunContext, hosts: Hosts) {
     }
     const settings = requestOf(request.body);
     const catalog = await ctx.admit(executor, row.model, settings.domesticOnly);
-    const run = newLiveRun(await repo.nextSequence(row.id), row.sessionId ?? row.id);
+    const run = newLiveRun(await repo.nextSequence(row.id), where);
     if (await restoreControl(row)) return;
     state.live.set(row.id, run);
     ctx.record(row.id, run, 'status', { status: 'recovering', sessionId: run.sessionId });
@@ -190,8 +198,11 @@ export function createControl(ctx: RunContext, hosts: Hosts) {
         }
         // 留着的：正在跑的、等接管的、空着等下一轮的这几份会话的沙箱
         const keep = new Set([
-          ...[...state.live.entries()].map(([id, run]) => run.sessionId ?? id),
-          ...(await repo.listUnfinished()).map((r) => r.sessionId ?? r.id),
+          ...[...state.live.entries()].flatMap(([id, run]) => [
+            run.sessionId ?? id,
+            run.workspaceId ?? id,
+          ]),
+          ...(await repo.listUnfinished()).flatMap((r) => Object.values(whereOf(r))),
           ...hosts.parked(),
         ]);
         const removed = await deps.executor.removeOrphans(keep);

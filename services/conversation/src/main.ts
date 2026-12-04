@@ -151,6 +151,8 @@ await startService({
       createGroupPlace({
         repo: groupRepo,
         store: repo,
+        seats,
+        files: groupFilesRepo,
         confirmations: createConfirmations({ repo, modelGateway }),
         logger,
       }),

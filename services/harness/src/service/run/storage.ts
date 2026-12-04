@@ -13,7 +13,7 @@ import {
 } from '@oasis/service-kit';
 import { isSessionArchive, SANDBOX_PATHS } from '../../adapter/dsh.ts';
 import type { Executor } from '../../executor/executor.ts';
-import { StopRun, type RunContext } from './shared.ts';
+import { othersIn, StopRun, whereOf, type RunContext, type Where } from './shared.ts';
 
 /**
  * 给成果里的 Word、PPT 各配一份同名 PDF，画布按 PDF 预览。工作目录一轮轮接着用，所以同名 PDF
@@ -38,14 +38,22 @@ const SESSION_MAX_BYTES = 64 * 1024 * 1024;
  * 目录>/<会话 ID>/session.*）。它引用的附件不带：按内容摘要存、只增不减，留在原地就行。
  * 还没有会话记录返回 undefined。
  */
-async function sessionArchive(executor: Executor, workspaceId: string) {
-  const mine = (path: string) => isSessionArchive(path, workspaceId);
+async function sessionArchive(executor: Executor, { workspaceId, sessionId }: Where) {
+  const mine = (path: string) => isSessionArchive(path, sessionId);
   if (executor.listWorkspace) {
     // 文件不在平台这边（用户电脑、E2B）：先列出来，只取会话记录，不把附件搬一遍
     const files: { path: string; content: Buffer }[] = [];
-    for (const { path } of await executor.listWorkspace(workspaceId, SANDBOX_PATHS.sessions)) {
+    for (const { path } of await executor.listWorkspace(
+      workspaceId,
+      SANDBOX_PATHS.sessions,
+      sessionId,
+    )) {
       if (!mine(path)) continue;
-      const source = await executor.readWorkspace(workspaceId, `${SANDBOX_PATHS.sessions}/${path}`);
+      const source = await executor.readWorkspace(
+        workspaceId,
+        `${SANDBOX_PATHS.sessions}/${path}`,
+        sessionId,
+      );
       if (!source) return undefined;
       const file = await onlyFile(source, SESSION_MAX_BYTES);
       files.push({
@@ -55,7 +63,7 @@ async function sessionArchive(executor: Executor, workspaceId: string) {
     }
     return files.length ? packFiles(files) : undefined;
   }
-  const source = await executor.readWorkspace(workspaceId, SANDBOX_PATHS.sessions);
+  const source = await executor.readWorkspace(workspaceId, SANDBOX_PATHS.sessions, sessionId);
   if (!source) return undefined;
   const tar = await readLimited(
     rewriteArchive(source, 'sessions', mine, undefined),
@@ -77,9 +85,10 @@ export function createStorage(
           deps.logger.warn({ runId: row.id, err }, '给 Word/PPT 配 PDF 没做完，照常记产出'),
         );
       const executor = ctx.executorOf(row);
-      const workspaceId = row.sessionId ?? row.id;
+      const where = whereOf(row);
+      const { workspaceId } = where;
       // 会话记录存一版：没存成不挡这一轮（只是撤回最后一句时退不回这里）
-      await sessionArchive(executor, workspaceId)
+      await sessionArchive(executor, where)
         .then((archive) => archive && deps.repo.saveVersion(row, archive))
         .catch((err: unknown) =>
           deps.logger.warn({ runId: row.id, err }, '这一轮结束时的会话记录没存下来'),
@@ -95,12 +104,22 @@ export function createStorage(
               })
             : undefined;
         return {
-          outputs: await executor.listWorkspace(workspaceId, SANDBOX_PATHS.outputs),
+          outputs: mine(await executor.listWorkspace(workspaceId, SANDBOX_PATHS.outputs)),
           ...(changes ? { changes } : {}),
         };
       }
       const archive = await executor.readWorkspace(workspaceId, SANDBOX_PATHS.outputs);
-      return { outputs: archive ? await scanArchive(archive, deps.outputMaxBytes) : [] };
+      return { outputs: mine(archive ? await scanArchive(archive, deps.outputMaxBytes) : []) };
+
+      /**
+       * out/ 里哪些算这一轮的：同一个工作目录里还有别的轮在做（群里几个 AI 同时做）时，只认这一轮的步骤里
+       * 写过、存下的；没有凭据的留给还在做的那几轮，最后做完的那一轮收走剩下的（用户 2026-12-05 定）
+       */
+      function mine<T extends { path: string }>(files: T[]): T[] {
+        if (!othersIn(ctx.state.live, workspaceId, row.id)) return files;
+        const touched = ctx.state.live.get(row.id)?.touched ?? new Set<string>();
+        return files.filter((file) => touched.has(`out/${file.path}`));
+      }
     },
 
     async restoreSession(row, sandbox) {

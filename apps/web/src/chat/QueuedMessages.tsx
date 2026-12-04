@@ -1,5 +1,5 @@
-// 输入框上面排着队的话（照 Codex）：AI 干活时发的话先排着，这一轮做完接着做。
-// 每句可以「引导」（现在交给 AI，它做完手上这一步就看到）、改（从队里拿回输入框）或删掉。
+// 输入框上面排着的话：AI 干活时说的话都马上送进它那一轮、它先回（不排队）；只有赶上那一轮正在交接、收尾送不进去
+// 的才排在这里，这一轮做完马上接着做。每句可以改（拿回输入框）或删掉。
 import type { MessageBody } from '@oasis/contracts/conversation';
 import { CornerDownRight, Pencil, Trash2 } from 'lucide-react';
 import { useChatActions } from './use-chat-actions.ts';
@@ -27,13 +27,11 @@ export function QueuedMessages({
   };
   return (
     <section
-      aria-label="排着队的话"
+      aria-label="排着的话"
       className="flex flex-col gap-0.5 rounded-card bg-glass-strong px-2 py-1.5 shadow-edge-strong"
     >
       <p className="m-0 px-2 pt-0.5 text-[11.5px] text-ink-muted">
-        {actions.turnActive
-          ? '排着队 · 这一轮做完接着做，点「引导」现在就交给 AI'
-          : '排着队 · 马上接着做'}
+        {actions.turnActive ? '排着 · 这一轮正在收尾，做完马上接着做' : '排着 · 马上接着做'}
       </p>
       <ul className="m-0 flex list-none flex-col p-0">
         {messages.map((message) => (
@@ -45,16 +43,6 @@ export function QueuedMessages({
             >
               {message.content}
             </span>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void actions.steer(message.id)}
-              aria-label={`引导：${short(message.content)}`}
-              title="现在交给 AI：它做完手上这一步就看到"
-              className="h-8 shrink-0 rounded-full border-0 bg-glass-active px-3 text-[12.5px] text-ink shadow-edge-strong hover:bg-accent hover:text-on-accent disabled:opacity-45"
-            >
-              引导
-            </button>
             <button
               type="button"
               disabled={busy}

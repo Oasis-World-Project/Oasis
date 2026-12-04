@@ -1,6 +1,6 @@
 // 分工：群里一个 AI 把一件事的几部分交给群里别的 AI。拆不拆、交给谁由它自己定，程序只给通道：
-// 它在回复里写一个 oasis-assign 代码块（分工单），这一轮说完后程序照着开工——一个群就是一份会话，每一项是
-// 被派的 AI 在这份会话里的一轮，一项做完下一项（上游都交了的才轮到）；被派的 AI 可以不接（oasis-decline）；
+// 它在回复里写一个 oasis-assign 代码块（分工单），这一轮说完后程序照着开工——每一项是被派的 AI 在它自己的会话里
+// 的一轮，上游都交了的几项同时开工（同一个 AI 名下的一项一项来）；被派的 AI 可以不接（oasis-decline）；
 // 有人没接、没做成，或者都结束了，轮到发单的 AI 处理和收口。分工单存成群里的一条消息。
 // 对全体说的话挑谁先出来也记在这里。
 import {
@@ -12,7 +12,7 @@ import {
 import type { AssignEditBody } from '@oasis/contracts/group';
 import { HttpError, type Logger } from '@oasis/service-kit';
 import type { z } from 'zod';
-import type { Conversation, ConversationRepo } from '../repo/conversation-repo.ts';
+import type { ConversationRepo } from '../repo/conversation-repo.ts';
 import type { AssignRow, GroupAssignRepo } from '../repo/group-assign-repo.ts';
 import type { GroupSeats } from '../repo/group-seats.ts';
 import { seatBrief } from './group-hearing.ts';
@@ -61,7 +61,7 @@ export function createGroupAssign(deps: {
   seats: GroupSeats;
   store: ConversationRepo;
   turns: Pick<Turns, 'stop'>;
-  /** 在群这份会话里开一轮 */
+  /** 给群里一个 AI 开一轮 */
   groupTurns: Pick<GroupTurns, 'open'>;
   /** 先出来负责的那个 AI 说完了：让别的 AI 看看有没有话要补 */
   speak: { nudge(groupId: string, force?: boolean): void };
@@ -89,8 +89,8 @@ export function createGroupAssign(deps: {
   }
 
   /**
-   * 让 key 这个 AI 在群这份会话里开一轮（群有空才开）：先听群里新说的话，最后一行是 ending。
-   * 返回这一轮的编号；群正忙、锁被占着返回 undefined（之后再试）；开不成返回 error。
+   * 给 key 这个 AI 开一轮（它闲着才开）：先听群里新说的话，最后一行是 ending。
+   * 返回这一轮的编号；它正忙、锁被占着返回 undefined（之后再试）；开不成返回 error。
    */
   async function open(
     row: AssignRow,
@@ -101,7 +101,7 @@ export function createGroupAssign(deps: {
   ) {
     // 发单的那一轮在一个任务箱里：分出去的活、收口都还是这个任务（箱子跟任务走，不跟 AI 走）
     const box = (await deps.store.taskCardOfRun(row.card.runId))?.card.id;
-    return deps.groupTurns.open(row.groupId, requestId, (hearing) => {
+    return deps.groupTurns.open(row.groupId, key, requestId, (hearing) => {
       const names = new Map(hearing.roster.ais.map((ai) => [ai.key, ai.name]));
       return {
         ...seatBrief(key, hearing.roster, hearing.heard, hearing.skipped, ending(names), title),
@@ -110,7 +110,7 @@ export function createGroupAssign(deps: {
     });
   }
 
-  /** 把分工单里的一项交给它负责的 AI，在群这份会话里开一轮。群正忙返回 false（之后再开） */
+  /** 把分工单里的一项交给它负责的 AI，给它开一轮。它正忙返回 false（之后再开） */
   async function start(row: AssignRow, item: AssignItem): Promise<boolean> {
     const seat = await seats.seat(row.groupId, item.key);
     if (!seat) {
@@ -136,7 +136,7 @@ export function createGroupAssign(deps: {
     return true;
   }
 
-  /** 轮到发单的 AI：有人没接、没做成，或者都结束了该收口。群正忙就以后再说（返回 false） */
+  /** 轮到发单的 AI：有人没接、没做成，或者都结束了该收口。它正忙就以后再说（返回 false） */
   async function report(row: AssignRow, over: boolean): Promise<boolean> {
     // 发单的 AI 已经不在群里：没人收口，直接关上
     if (!(await seats.seat(row.groupId, row.key))) return true;
@@ -173,32 +173,36 @@ export function createGroupAssign(deps: {
     if (declined?.reason) item.note = declined.reason;
   }
 
+  /** 群里各个 AI 正在做的那一轮 */
+  async function runningOf(groupId: string): Promise<Set<string>> {
+    return new Set(
+      (await seats.list(groupId)).flatMap((seat) => (seat.turn ? [seat.turn.runId] : [])),
+    );
+  }
+
   /**
-   * 推进这个群里没关上的分工单：该告诉发单的 AI 的告诉它，能开工的开一项（群里一次只有一轮：开了一项、
-   * 或群正忙，这一遍就到这里，等这一轮做完再推进）
+   * 推进这个群里没关上的分工单：该告诉发单的 AI 的告诉它，能开工的都开（被派的 AI 正忙的那项等它做完再开）
    */
   async function advance(groupId: string) {
     for (const row of await repo.open(groupId)) {
       const { items } = row.card;
       const before = JSON.stringify(row.card);
-      const group = await deps.store.find(groupId);
-      // 记着在做、群却已经不在做那一轮了（收尾那一下没记上：服务正好重启，或锁等得太久）：补记
+      const running = await runningOf(groupId);
+      // 记着在做、那个 AI 却已经不在做那一轮了（收尾那一下没记上：服务正好重启，或锁等得太久）：补记
       for (const item of items) {
-        if (item.status !== 'running' || !item.runId || group?.turn?.runId === item.runId) continue;
+        if (item.status !== 'running' || !item.runId || running.has(item.runId)) continue;
         record(item, await repo.said(groupId, item.runId));
       }
       const ready = () => {
         const done = new Set(items.filter((i) => i.status === 'done').map((i) => i.id));
         return items.filter((i) => i.status === 'waiting' && i.after.every((id) => done.has(id)));
       };
-      let busy = Boolean(group?.turn);
       const news = items.filter((i) => TROUBLE.includes(i.status) && !i.told);
       const over = () => !items.some((i) => i.status === 'running') && !ready().length;
       // 有人没接、没做成：先告诉发单的 AI（它可能要改派），都结束了就收口
-      if (!busy && (news.length || over())) {
+      if (news.length || over()) {
         const closing = over();
         if (await report(row, closing)) {
-          busy = true;
           for (const item of news) item.told = true;
           if (closing) {
             row.card.status = 'closed';
@@ -209,17 +213,8 @@ export function createGroupAssign(deps: {
           }
         }
       }
-      if (!busy) {
-        for (const item of ready()) {
-          if (!(await start(row, item))) break;
-          if (item.status === 'running') {
-            busy = true;
-            break;
-          }
-        }
-      }
+      if (row.card.status === 'open') for (const item of ready()) await start(row, item);
       if (JSON.stringify(row.card) !== before) await repo.save(row.id, row.card);
-      if (busy) return;
     }
   }
 
@@ -230,12 +225,15 @@ export function createGroupAssign(deps: {
 
   return {
     /**
-     * 群的一轮结束了（调用方拿着群的 message 锁）：它做的是分工单里的一项就记下结果；这一轮发了分工单就收下；
-     * 做这一轮的 AI 是对全体说的那句话挑中先出来的，说完了就让别的 AI 接话。
+     * 群里一个 AI 的一轮结束了（调用方没拿着它的锁：推进分工单要拿它的锁开一轮）：它做的是分工单里的一项就记下
+     * 结果；这一轮发了分工单就收下；它是对全体说的那句话挑中先出来的，说完了就让别的 AI 接话。
      */
-    async settled(group: Conversation, turn: { runId: string; key?: string; callers?: string[] }) {
-      const groupId = group.id,
-        key = turn.key,
+    async settled(
+      groupId: string,
+      seat: { modelKey: string | null; heardSeq: number },
+      turn: { runId: string; callers?: string[] },
+    ) {
+      const key = seat.modelKey,
         { runId } = turn,
         callers = turn.callers ?? [];
       if (!key) return;
@@ -285,7 +283,8 @@ export function createGroupAssign(deps: {
         await repo.create(groupId, key, card);
         logger.info({ groupId, key, items: card.items.length }, '群里发了分工单');
       });
-      if (await repo.leadSpoke(groupId, key, group.heardSeq)) deps.speak.nudge(groupId, true);
+      if (await repo.leadSpoke(groupId, key, Number(seat.heardSeq)))
+        deps.speak.nudge(groupId, true);
     },
     /**
      * 人改一份没关上的分工单（调用方核对过他是群成员，owner 是他是不是群主）：群主和引来这份单子的人可以。
@@ -309,8 +308,8 @@ export function createGroupAssign(deps: {
         const name = (key: string) => all.find((seat) => seat.model_key === key)?.title ?? key;
         /** 停下正在做这一项的那一轮：它收尾时这一项已经不算它的了，不会再记成它的结果 */
         const halt = async (item: AssignItem) => {
-          const turn = (await deps.store.find(groupId))?.turn;
-          if (item.runId && turn?.runId === item.runId) await deps.turns.stop(turn);
+          const turn = all.find((seat) => seat.turn?.runId === item.runId)?.turn;
+          if (item.runId && turn) await deps.turns.stop(turn);
         };
         const live = (item: AssignItem) => item.status === 'waiting' || item.status === 'running';
         let said: string;

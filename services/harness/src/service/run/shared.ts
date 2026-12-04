@@ -69,6 +69,19 @@ export const isPrivateOutput = (path: string) =>
   path === KEEP_FILE ||
   ['.oasis-batches', '.oasis-tools'].some((dir) => path === dir || path.startsWith(`${dir}/`));
 
+/**
+ * 一轮在哪：会话（dsh 的记忆）和工作目录。私聊两个是同一个；群里每个 AI 一份会话，共用群的那一个工作目录
+ * （用户 2026-12-05 定），几份会话可以同时各做一轮
+ */
+export interface Where {
+  sessionId: string;
+  workspaceId: string;
+}
+export const whereOf = (row: Pick<Run, 'id' | 'sessionId' | 'placeId'>): Where => {
+  const sessionId = row.sessionId ?? row.id;
+  return { sessionId, workspaceId: row.placeId ?? sessionId };
+};
+
 /** 这个进程里正在执行的一次运行 */
 export interface LiveRun {
   readonly abort: AbortController;
@@ -95,6 +108,13 @@ export interface LiveRun {
   saved?: Promise<Saved>;
   done: Promise<void>;
   sessionId?: string;
+  /** 工作目录（群里几份会话共用一个） */
+  workspaceId?: string;
+  /**
+   * 这一轮的步骤里写过、存下的文件（相对工作目录，如 out/图.png）：同一个工作目录里同时有别的轮在做时，
+   * 收尾只认这些是这一轮的成果（storage.ts）
+   */
+  touched: Set<string>;
   suspended?: boolean;
   /** 沙箱起来以后：往工作目录里再放一包文件（没有就是这个执行环境不支持，或沙箱还没起来） */
   put?: (tar: Readable) => Promise<void>;
@@ -106,7 +126,7 @@ export function wake(run: LiveRun): void {
 }
 
 /** 新登记的一次运行（在这个进程里执行） */
-export const newLiveRun = (nextSeq: number, sessionId: string): LiveRun => ({
+export const newLiveRun = (nextSeq: number, where: Where): LiveRun => ({
   abort: new AbortController(),
   prompts: 0,
   queued: [],
@@ -116,8 +136,14 @@ export const newLiveRun = (nextSeq: number, sessionId: string): LiveRun => ({
   writes: Promise.resolve(),
   waiters: new Set(),
   done: Promise.resolve(),
-  sessionId,
+  sessionId: where.sessionId,
+  workspaceId: where.workspaceId,
+  touched: new Set(),
 });
+
+/** 同一个工作目录里还有没有别的轮正在做（群里几个 AI 同时在做） */
+export const othersIn = (live: Map<string, LiveRun>, workspaceId: string, runId: string) =>
+  [...live.entries()].some(([id, run]) => id !== runId && run.workspaceId === workspaceId);
 
 /** 一轮结束时 out/ 里有什么（清单；文件留在工作目录里），用户电脑上还有项目里改了的文件 */
 export interface Saved {
@@ -151,6 +177,7 @@ export function toRunBody(run: Run, resumable: boolean): RunBody {
     payerId: run.payerId,
     conversationId: run.conversationId,
     sessionId: run.sessionId ?? run.id,
+    workspaceId: whereOf(run).workspaceId,
     model: run.model,
     status: run.status,
     resumable,
@@ -161,6 +188,35 @@ export function toRunBody(run: Run, resumable: boolean): RunBody {
     createdAt: run.createdAt.toISOString(),
     startedAt: run.startedAt?.toISOString() ?? null,
     finishedAt: run.finishedAt?.toISOString() ?? null,
+  };
+}
+
+/**
+ * 云端同时开着的沙箱数有上限：按工作目录占名额。一个工作目录里第一轮开始时占一个（满了排队），里面的轮都做完
+ * 才让出来；群里别的 AI 在同一个沙箱里同时做，不再占名额、不用排队
+ */
+export function createPlaces(gate: ReturnType<typeof createGate>) {
+  const held = new Map<string, { users: number; slot: Promise<() => void> }>();
+  return {
+    async enter(workspaceId: string): Promise<() => void> {
+      let place = held.get(workspaceId);
+      if (!place) {
+        place = { users: 0, slot: gate.acquire() };
+        held.set(workspaceId, place);
+      }
+      place.users += 1;
+      const entered = place;
+      await entered.slot;
+      let left = false;
+      return () => {
+        if (left) return;
+        left = true;
+        entered.users -= 1;
+        if (entered.users > 0) return;
+        held.delete(workspaceId);
+        void entered.slot.then((release) => release());
+      };
+    },
   };
 }
 
@@ -239,7 +295,8 @@ interface RunState {
   controlWrites: Map<string, Promise<void>>;
   /** 服务正在关闭 */
   closing: boolean;
-  gate: ReturnType<typeof createGate>;
+  /** 云端沙箱的名额（按工作目录占） */
+  places: ReturnType<typeof createPlaces>;
 }
 
 export interface RunContext {

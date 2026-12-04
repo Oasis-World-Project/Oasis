@@ -99,6 +99,11 @@ export const StartRunBody = z.object({
   actorId: z.uuid().optional(),
   /** 这一轮属于哪个对话：删对话时一起清理 */
   conversationId: z.uuid(),
+  /**
+   * 几份会话共用一个工作目录时，这个目录是谁的：群里每个 AI 一份会话，干活都在群的那一个目录里（给群的 ID）。
+   * 共用一个目录的几份会话可以同时各做一轮；不给就是这份会话自己一个工作目录（私聊）
+   */
+  place: z.uuid().optional(),
   /** 供应商型号，如 deepseek/deepseek-v4.1-flash */
   model: z.string().min(1).max(200),
   /** 这个 AI 是谁（人设），写进沙箱里给 AI 的说明 */
@@ -180,6 +185,8 @@ export const RunBody = z.object({
   conversationId: z.uuid(),
   /** 这一轮所在的会话（话题）：接着上一轮做的同属一个会话，开新话题就是新的会话 */
   sessionId: z.uuid(),
+  /** 这一轮的工作目录：几份会话共用的（群）是开一轮时给的 place，不共用的就是会话本身 */
+  workspaceId: z.uuid(),
   model: z.string(),
   status: RunStatus,
   /** 持久工作目录还在，下一轮可以用 continueFrom 接着这个会话 */

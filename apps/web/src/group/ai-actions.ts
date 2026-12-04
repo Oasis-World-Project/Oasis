@@ -1,6 +1,6 @@
 // AI 的话里能做的事（答问卷、确认任务单、「继续」）都是往对话里发一句话：群里是 @ 着它发，私聊里直接发。
-// 停下是停它这一轮；私聊里排着队的话可以现在交给它（引导）或从队里删掉。
-import { removeMessage, steerMessage, stopRun, stopTurn } from '../api/queries.ts';
+// 停下是停它这一轮；私聊里排着的话可以删掉。
+import { removeMessage, stopRun, stopTurn } from '../api/queries.ts';
 import type { ChatActions } from '../chat/use-chat-actions.ts';
 import { dmAct, type Room } from './room.ts';
 
@@ -8,7 +8,7 @@ import { dmAct, type Room } from './room.ts';
 export function actionsFor(room: Room, key: string, box?: string): ChatActions {
   const { group } = room;
   const dm = group.kind === 'dm';
-  // 它正在做的那一轮（群里一次只有一轮；私聊是这段私聊的）；私聊派到云端的任务在任务那一条上停
+  // 它正在做的那一轮（群里每个 AI 各有各的；私聊是这段私聊的）
   const runId = group.ais.find((ai) => ai.key === key)?.runId;
   return {
     conversationId: group.id,
@@ -20,9 +20,6 @@ export function actionsFor(room: Room, key: string, box?: string): ChatActions {
         ...(attachments ? { attachments } : {}),
         ...(box ? { box } : {}),
       }),
-    steer: async (messageId) => {
-      if (dm) await dmAct(room, () => steerMessage(group.id, messageId));
-    },
     unqueue: async (messageId) =>
       dm ? dmAct(room, () => removeMessage(group.id, messageId)) : false,
     stop: async () => {

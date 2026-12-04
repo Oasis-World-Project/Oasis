@@ -159,6 +159,10 @@ export function memoryRepo(): ConversationRepo & {
       );
       return row ? structuredClone(row) : undefined;
     },
+    runsOnCard: async (cardId) =>
+      [...conversations.values()].flatMap((row) =>
+        row.turn?.cardId === cardId ? [row.turn.runId] : [],
+      ),
     recentTaskCards: async (conversationId, limit) => {
       // 在做的（没有结束时间）在前，其余按结束时间从新到旧
       const at = (m: Message) => String(m.data.finishedAt ?? '9999');

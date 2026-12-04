@@ -5,6 +5,7 @@
 // 工作目录和 dsh 会话在持久卷里，沙箱销毁后还在：下一轮用 continueFrom 接着原会话做，AI 记得之前的事。
 // 产出的文件留在工作目录里，这一轮上只记清单；画布登记成果时从工作目录现取（run/outputs.ts）。
 // 持久卷不在了就接不上（409 workspace_unavailable），由调用方开新会话。
+// 群里每个 AI 一份会话、共用群的那一个工作目录（开一轮时给 place，用户 2026-12-05 定）：几份会话可以同时各做一轮。
 // 这里是对外接口和登记新运行；执行、搬文件、停止与接管、读产出分别在 run/ 下。
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -21,12 +22,14 @@ import { createExecution } from './run/execute.ts';
 import { createOutputs } from './run/outputs.ts';
 import {
   createGate,
+  createPlaces,
   newLiveRun,
   personOf,
   requestOf,
   type RunContext,
   type RunDeps,
   toRunBody,
+  whereOf,
 } from './run/shared.ts';
 import { createHosts } from './run/hosts.ts';
 import { createPrepare } from './run/prepare.ts';
@@ -40,7 +43,7 @@ export function createRunService(deps: RunDeps) {
     controlRequests: new Map(),
     controlWrites: new Map(),
     closing: false,
-    gate: createGate(deps.maxConcurrent),
+    places: createPlaces(createGate(deps.maxConcurrent)),
   };
   /** 各份会话干活的地方（沙箱和里面的 dsh）：一轮做完留着等下一轮 */
   const hosts = createHosts(deps);
@@ -61,11 +64,13 @@ export function createRunService(deps: RunDeps) {
     owned,
     executorOf,
     // 会话在用户电脑上的：那台电脑这会儿可能没连上，先当它还在，下一轮开始时再问那台电脑
-    bodyOf: async (row: Run) =>
-      toRunBody(
+    bodyOf: async (row: Run) => {
+      const { workspaceId, sessionId } = whereOf(row);
+      return toRunBody(
         row,
-        Boolean(row.workplace) || (await deps.executor.workspaceExists(row.sessionId ?? row.id)),
-      ),
+        Boolean(row.workplace) || (await deps.executor.workspaceExists(workspaceId, sessionId)),
+      );
+    },
   } as RunContext;
   Object.assign(ctx, createStorage(ctx), createExecution(ctx, hosts));
   const control = createControl(ctx, hosts);
@@ -74,7 +79,7 @@ export function createRunService(deps: RunDeps) {
 
   /** 接着之前的运行：同一付费人、同一对话、已结束、同一个地方、持久工作目录还在、会话没有更新的运行 */
   async function continuable(
-    body: Pick<StartRunBody, 'conversationId' | 'workplace'>,
+    body: Pick<StartRunBody, 'conversationId' | 'workplace' | 'place'>,
     runId: string,
   ): Promise<Run> {
     // 刚点了停止马上发下一句：那一轮还在收尾（停沙箱、存产出），等它真正停好再接着，
@@ -85,13 +90,16 @@ export function createRunService(deps: RunDeps) {
     const ended = ['succeeded', 'failed', 'cancelled', 'stopped'].includes(previous?.status ?? '');
     if (!previous || previous.conversationId !== body.conversationId || !ended)
       throw new HttpError(409, 'continue_unavailable', '要接着的那一轮不存在或还没结束');
-    const session = previous.sessionId ?? previous.id;
-    // 换了地方（云端和电脑、换了电脑或文件夹）：会话在原来那边，接不上
+    const { sessionId: session, workspaceId } = whereOf(previous);
+    // 换了地方（云端和电脑、换了电脑或文件夹、换了共用的工作目录）：会话在原来那边，接不上
     const workplace = body.workplace ?? { kind: 'cloud' };
-    if (!isDeepStrictEqual(previous.workplace ?? { kind: 'cloud' }, workplace))
+    if (
+      !isDeepStrictEqual(previous.workplace ?? { kind: 'cloud' }, workplace) ||
+      (previous.placeId ?? undefined) !== body.place
+    )
       throw new HttpError(409, WORKSPACE_UNAVAILABLE, '换了干活的地方，接不上原会话');
     // 工作目录不在了就没有会话，不能冒充接着原会话做
-    if (!(await executorOf(previous).workspaceExists(session)))
+    if (!(await executorOf(previous).workspaceExists(workspaceId, session)))
       throw new HttpError(409, WORKSPACE_UNAVAILABLE, '原会话的工作目录已经不在了，接不上原会话');
     const history = await repo.listBySession(session);
     if (history.some((r) => r.id !== previous.id && r.createdAt > previous.createdAt))
@@ -99,12 +107,15 @@ export function createRunService(deps: RunDeps) {
     return previous;
   }
 
-  /** 清掉一份会话：空着留用的 dsh 先收掉，再删它的持久工作目录（在用户电脑上而电脑没连上的留在那边） */
+  /**
+   * 清掉一份会话：空着留用的 dsh 先收掉，再删它的持久工作目录（在用户电脑上而电脑没连上的留在那边）。
+   * 共用的工作目录里的一份会话只删它自己的那部分，工作目录在删群那一份时删（purgeConversation）
+   */
   async function purgeSession(row: Run): Promise<void> {
-    const sessionId = row.sessionId ?? row.id;
+    const { sessionId, workspaceId } = whereOf(row);
     await hosts.drop(sessionId);
     await executorOf(row)
-      .purgeWorkspace(sessionId)
+      .purgeWorkspace(workspaceId, sessionId)
       .catch((err: unknown) => {
         if (!row.workplace) throw err;
         logger.warn({ err, sessionId }, '用户电脑没连上，那边的会话没删');
@@ -134,6 +145,7 @@ export function createRunService(deps: RunDeps) {
       const previous = body.continueFrom ? await continuable(body, body.continueFrom) : undefined;
       const id = body.runId ?? randomUUID();
       const sessionId = previous ? (previous.sessionId ?? previous.id) : id;
+      const where = { sessionId, workspaceId: body.place ?? sessionId };
       const finishing = [...live.values()].find((r) => r.sessionId === sessionId && r.closing);
       if (finishing) await finishing.done;
       if (sessions.has(sessionId) || [...live.values()].some((r) => r.sessionId === sessionId))
@@ -149,6 +161,7 @@ export function createRunService(deps: RunDeps) {
             model: body.model,
             prompt: body.prompt,
             sessionId,
+            placeId: body.place ?? null,
             continueFrom: previous?.id ?? null,
             workplace: workplace.kind === 'device' ? workplace : null,
             cloud: body.cloud,
@@ -163,7 +176,7 @@ export function createRunService(deps: RunDeps) {
           }
           return ctx.bodyOf(row);
         }
-        const run = newLiveRun(await repo.nextSequence(id), sessionId);
+        const run = newLiveRun(await repo.nextSequence(id), where);
         live.set(id, run);
         run.done = ctx
           .execute(row, request, run, catalog)
@@ -186,23 +199,30 @@ export function createRunService(deps: RunDeps) {
     },
 
     /**
-     * 删对话、开新话题（用户删除就是真删除）：删掉这个对话已结束的运行记录和持久工作目录。
-     * 还有没结束的运行时什么都不删，返回 false（调用方先停下那一轮再删）。会话在用户电脑上而那台电脑
-     * 没连上的，留在那台电脑上（记一条日志），其余照删。
+     * 删对话、清空（用户删除就是真删除）：删掉这个对话已结束的运行记录和持久工作目录。群里的一个 AI 只删它那份
+     * 会话；群自己（几份会话共用的工作目录就是按群的 ID 认的）连工作目录一起删。还有没结束的运行时什么都不删，
+     * 返回 false（调用方先停下那一轮再删）。会话在用户电脑上而那台电脑没连上的，留在那台电脑上（记一条日志），
+     * 其余照删；用户电脑上的项目文件夹是用户的，不删。
      */
     async purgeConversation(conversationId: string): Promise<boolean> {
       const rows = await repo.listByConversation(conversationId);
-      if (rows.some((row) => ['queued', 'starting', 'running'].includes(row.status))) return false;
+      const placed = await repo.listByPlace(conversationId);
+      const active = (row: Run) => ['queued', 'starting', 'running'].includes(row.status);
+      if (rows.some(active) || placed.some(active)) return false;
       const bySession = new Map(rows.map((r) => [r.sessionId ?? r.id, r]));
       for (const row of bySession.values()) await purgeSession(row);
       // 打开过、提前备好了但还没说过话的：没有运行记录，按空着的那个地方清
       for (const host of hosts.parkedFor(conversationId))
-        if (!bySession.has(host.workspaceId))
+        if (!bySession.has(host.sessionId))
           await purgeSession({
-            id: host.workspaceId,
-            sessionId: host.workspaceId,
+            id: host.sessionId,
+            sessionId: host.sessionId,
+            placeId: host.workspaceId === host.sessionId ? null : host.workspaceId,
             workplace: host.workplace,
           } as Run);
+      // 共用的工作目录（群）：在云端的整个删掉；在用户电脑上的是他的项目文件夹，留着
+      for (const host of hosts.parkedIn(conversationId)) await hosts.drop(host.sessionId);
+      await deps.executor.purgeWorkspace(conversationId);
       await deps.machines?.purge(conversationId);
       await repo.removeMany(rows.map((row) => row.id));
       if (rows.length)

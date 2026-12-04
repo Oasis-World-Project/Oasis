@@ -1,6 +1,6 @@
-// 群文件：群里的人传的文件，一个群里同一个文件名只有一份，再传就是新版本（旧的不留）。一个群就是一份会话：
-// AI 做的文件本来就在同一个工作目录的 out/ 里（进画布、出任务卡），不进群文件；人传的文件在群这份会话开下
-// 一轮时拷进工作目录的 materials/group/，正有一轮在做时马上放进去。
+// 群文件：群里的人传的文件，一个群里同一个文件名只有一份，再传就是新版本（旧的不留）。群里的 AI 都在同一个
+// 工作目录里做：AI 做的文件本来就在 out/ 里（进画布、出任务卡），不进群文件；人传的文件在下一个 AI 开工时拷进
+// 工作目录的 materials/group/，有 AI 正在做时马上放进去（放进一个 AI 的那一轮就到了这个共用的目录里）。
 // 人和人的私聊里发的文件不进群文件，只跟着那条消息。文件本身都存在 canvas。
 import type { UploadBody } from '@oasis/contracts/canvas';
 import { ArtifactLookupResult, UploadLookupResult } from '@oasis/contracts/canvas';
@@ -74,19 +74,24 @@ export function createGroupFiles(deps: {
   }
 
   /**
-   * 人新传的这一版放进群正在做的那一轮的工作目录（materials/group/ 下）：传文件的那句话会作为插话送进去。
-   * 放进去了就记下这份会话拿到了；放不进去就算了，下一轮开工时照常拿到。
+   * 人新传的这一版放进群的工作目录（materials/group/ 下）：经由正在做的随便一个 AI 的那一轮放进去（几个 AI
+   * 共用一个工作目录，放一次就都看得到）。放进去了就记下工作目录拿到了；都放不进去就算了，下一个 AI 开工时照常拿到。
    */
   async function push(groupId: string, next: FileVersion, rev: number) {
     if (!deps.harness) return;
     const path = `${GROUP_DIR}/${next.path}`;
-    for (const runId of (await repo.people(groupId)).running)
-      await deps.harness
+    for (const runId of (await repo.people(groupId)).running) {
+      const put = await deps.harness
         .json('POST', `/internal/runs/${runId}/materials`, {
           body: { materials: [{ uploadId: next.refId, ownerId: next.refOwner, path }] },
         })
-        .then(() => repo.pushed(groupId, rev))
-        .catch((err: unknown) => logger.debug({ err, runId, path }, '群文件没能放进正在跑的一轮'));
+        .then(() => true)
+        .catch((err: unknown) => {
+          logger.debug({ err, runId, path }, '群文件没能放进正在跑的一轮');
+          return false;
+        });
+      if (put) return repo.pushed(groupId, rev);
+    }
   }
 
   async function put(groupId: string, next: FileVersion, requestId: string) {
@@ -243,17 +248,17 @@ export function createGroupFiles(deps: {
     },
 
     /**
-     * 给群这一轮带上群文件：这份会话没拿到过的新文件和新版本（files）；原来的工作目录接不上、要从头开始时
-     * 是全部群文件（allFiles）。记下拿到第几版了。
+     * 给群里一个 AI 的这一轮带上群文件：群的工作目录还没拿到过的新文件和新版本（files）；原来的工作目录接不上、
+     * 要从头开始时是全部群文件（allFiles）。记下工作目录拿到第几版了。
      */
     async attach(
-      group: Pick<Conversation, 'id' | 'lastRunId' | 'options'>,
+      group: Pick<Conversation, 'id' | 'options'>,
       brief: SeatBrief,
     ): Promise<SeatBrief> {
       const rows = await repo.list(group.id);
       if (!rows.length) return brief;
       const { names } = await repo.people(group.id);
-      const seen = group.lastRunId ? Number(group.options.filesSeen ?? 0) : 0;
+      const seen = Number(group.options.filesSeen ?? 0);
       const fresh = rows.filter((row) => Number(row.rev) > seen);
       await repo.setSeen(group.id, Number(rows[0]!.rev));
       return { ...brief, files: handOver(fresh, names), allFiles: handOver(rows, names) };

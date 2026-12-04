@@ -2,13 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import pg from 'pg';
 import { pino } from 'pino';
-import { createHttpServer, type ServiceClient } from '@oasis/service-kit';
+import { createHttpServer } from '@oasis/service-kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createConversationRepo } from '../src/repo/conversation-repo.ts';
 import { registerGroupRoutes } from '../src/api/group-routes.ts';
-import { createGroupRepo } from '../src/repo/group-repo.ts';
-import { createConfirmations } from '../src/service/confirmations.ts';
-import { createGroupPlace } from '../src/service/group-place.ts';
+import type { GroupPlace } from '../src/service/group-place.ts';
 import type { RoomEdit } from '../src/service/room-edit.ts';
 import { befriend, humanGroups, NEW_GROUP, purgedRemote } from './support/group-fixture.ts';
 
@@ -56,17 +54,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('6.1 真实数据库、权限与
           [dm, owner],
         );
     }
-    const store = createConversationRepo(pool);
     registerGroupRoutes(
       app,
       groups,
-      createGroupPlace({
-        repo: createGroupRepo(pool, { members: 3, groups: 20, messagesPerMinute: 30, ais: 8 }),
-        store,
-        confirmations: createConfirmations({ repo: store, modelGateway: {} as ServiceClient }),
-        logger: pino({ level: 'silent' }),
-      }),
-      {} as RoomEdit, // 清空、重命名在 room-edit-postgres.test.ts 里测
+      // 在哪干活在 group-seats-postgres.test.ts 里测，清空、重命名在 room-edit-postgres.test.ts 里测
+      {} as GroupPlace,
+      {} as RoomEdit,
       3,
     );
     await app.listen({ host: '127.0.0.1', port: 0 });

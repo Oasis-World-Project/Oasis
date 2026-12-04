@@ -9,10 +9,12 @@ import { createConversationRepo } from '../../src/repo/conversation-repo.ts';
 import type { ConversationRepo } from '../../src/repo/conversation-repo.ts';
 import { createGroupAssignRepo } from '../../src/repo/group-assign-repo.ts';
 import { createGroupFilesRepo } from '../../src/repo/group-files-repo.ts';
-import { createGroupRepo } from '../../src/repo/group-repo.ts';
+import { createGroupRepo, type GroupRepo } from '../../src/repo/group-repo.ts';
 import { createGroupSeats } from '../../src/repo/group-seats.ts';
+import { createConfirmations } from '../../src/service/confirmations.ts';
 import { createGroupAssign } from '../../src/service/group-assign.ts';
 import { createGroupFiles } from '../../src/service/group-files.ts';
+import { createGroupPlace } from '../../src/service/group-place.ts';
 import { createGroupService } from '../../src/service/group-service.ts';
 import { createGroupTurns, type GroupTurns } from '../../src/service/group-turns.ts';
 import type { Profiles } from '../../src/service/profiles.ts';
@@ -70,7 +72,21 @@ export const groupFiles = (pool: pg.Pool, canvas = {} as ServiceClient, harness?
     handoverBytes: 10 * 1024 * 1024,
   });
 
-/** 群这份会话开一轮、插话、接着做：真的存储，开一轮前带上群文件 */
+/** 群在哪干活、点确认卡：真的存储 */
+export const groupPlaceOf = (
+  pool: pg.Pool,
+  deps: { repo: GroupRepo; store: ConversationRepo; modelGateway: ServiceClient },
+) =>
+  createGroupPlace({
+    repo: deps.repo,
+    store: deps.store,
+    seats: createGroupSeats(pool),
+    files: createGroupFilesRepo(pool),
+    confirmations: createConfirmations({ repo: deps.store, modelGateway: deps.modelGateway }),
+    logger: pino({ level: 'silent' }),
+  });
+
+/** 群里的 AI 开一轮、插话、接着做：真的存储，开一轮前带上群文件 */
 export const groupTurnsOf = (pool: pg.Pool, deps: { store: ConversationRepo; turns: Turns }) =>
   createGroupTurns({
     store: deps.store,

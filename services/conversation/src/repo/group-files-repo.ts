@@ -168,7 +168,13 @@ export function createGroupFilesRepo(pool: pg.Pool) {
         if (files.rowCount) await bump(db, groupId, await nextRev(db));
       });
     },
-    /** 群这份会话拿到群文件的第几版了（只往后挪） */
+    /** 群干活的地方换了：新的工作目录里一个群文件也没有，下一轮全部拷进去 */
+    async resetSeen(groupId: string) {
+      await pool.query("update conversations set options=options - 'filesSeen' where id=$1", [
+        groupId,
+      ]);
+    },
+    /** 群的工作目录拿到群文件的第几版了（只往后挪） */
     async setSeen(groupId: string, rev: number) {
       await pool.query(
         `update conversations set options=options || jsonb_build_object('filesSeen',
@@ -189,7 +195,7 @@ export function createGroupFilesRepo(pool: pg.Pool) {
         [groupId, rev],
       );
     },
-    /** 群里的人和 AI 叫什么（AI 的 key、用户 ID → 名字；退群的人、被移出的 AI 也算），和群正在做的那一轮 */
+    /** 群里的人和 AI 叫什么（AI 的 key、用户 ID → 名字；退群的人、被移出的 AI 也算），和群里 AI 正在做的那几轮 */
     async people(groupId: string) {
       const seats = await seatsOf(pool, groupId, true);
       const members = (
@@ -206,7 +212,7 @@ export function createGroupFilesRepo(pool: pg.Pool) {
         running: new Set(
           (
             await pool.query<{ run_id: string }>(
-              "select turn->>'runId' as run_id from conversations where id=$1 and turn is not null",
+              "select turn->>'runId' as run_id from conversations where parent_id=$1 and kind='seat' and turn is not null",
               [groupId],
             )
           ).rows.map((row) => row.run_id),

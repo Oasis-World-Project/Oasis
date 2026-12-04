@@ -145,17 +145,24 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('没人 @ 时谁接话', () => {
     const seat = (await createGroupSeats(pool).list(group.id)).find(
       (item) => item.model_key === 'claude',
     )!;
-    // 在群这份会话里开一轮
-    expect(fake.starts[0]).toMatchObject({ conversationId: group.id, scene: 'group' });
+    // 在它自己的会话里开一轮（干活在群的工作目录里）
+    expect(fake.starts[0]).toMatchObject({
+      conversationId: seat.id,
+      place: group.id,
+      scene: 'group',
+    });
     expect(Number(seat.options.warmth)).toBe(1);
-    // 群正有一轮在做：不判断（那时说的话作为插话送进去了）
+    // 它正在做：这时说的话作为插话送进它这一轮；只在闲着的 AI 里判断谁接话
     await say(group.id, '顺便问下场地');
-    await settled();
-    expect(judge.asked).toHaveLength(1);
+    await until(() => judge.asked.length === 2);
     expect(fake.interjections.at(-1)?.text).toContain('顺便问下场地');
+    expect(judge.asked[1]).toContain('key=glm');
+    expect(judge.asked[1]).not.toContain('key=claude');
+    await settled();
+    expect(fake.starts).toHaveLength(1);
     // 这句已经判断过：再看一遍不会重复问
     await speak.sweep(30_000);
-    expect(judge.asked).toHaveLength(1);
+    expect(judge.asked).toHaveLength(2);
 
     const quiet = await setup('auto');
     roll = 0.6;

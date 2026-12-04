@@ -10,17 +10,15 @@ import { conversations, messages, type Turn } from './schema.ts';
 
 export type Conversation = typeof conversations.$inferSelect;
 export type Message = typeof messages.$inferSelect;
-/** 这个会话的消息写在哪：私聊、群是它自己；私聊派到云端的任务写进那段私聊 */
+/** 这个会话的消息写在哪：私聊是它自己；群里一个 AI 的会话写进群；私聊早先派到云端的任务写进那段私聊 */
 export const roomOf = (conversation: Pick<Conversation, 'id' | 'parentId'>) =>
   conversation.parentId ?? conversation.id;
-/** 这份会话是不是群（一个群就是一份会话）：花群的金库、一轮可能是群里任何一个 AI 在做 */
-export const inGroup = (conversation: Pick<Conversation, 'kind'>) => conversation.kind === 'group';
-/** 这个会话花哪个账户的钱：私聊（连它派到云端的任务）花主人自己的；群花群的金库（账户号就是群的 ID） */
-export const accountOf = (conversation: Pick<Conversation, 'id' | 'kind' | 'ownerId'>) =>
-  inGroup(conversation) ? conversation.id : conversation.ownerId;
-/** 群这一行正有一轮在做时，它的 AI 就是做这一轮的那个（turn.key）；私聊就是它自己的 AI */
-const current = (row: Conversation | undefined): Conversation | undefined =>
-  row?.turn?.key ? { ...row, modelKey: row.turn.key } : row;
+/** 是不是群里一个 AI 的会话（名单上它那一行；每个 AI 一份、可以同时做，花群的金库，在群的工作目录里干活） */
+export const inGroup = (conversation: Pick<Conversation, 'kind'>) => conversation.kind === 'seat';
+/** 这个会话花哪个账户的钱：私聊（连它派到云端的任务）花主人自己的；群里的 AI 花群的金库（账户号是群的 ID） */
+export const accountOf = (
+  conversation: Pick<Conversation, 'id' | 'kind' | 'ownerId' | 'parentId'>,
+) => (inGroup(conversation) ? (conversation.parentId ?? conversation.id) : conversation.ownerId);
 type NewMessage = Pick<
   typeof messages.$inferInsert,
   'conversationId' | 'authorKind' | 'authorId' | 'content' | 'status' | 'kind' | 'data' | 'error'
@@ -29,9 +27,9 @@ type MessagePatch = Partial<Pick<Message, 'content' | 'status' | 'error' | 'data
 
 /**
  * 租约锁的用途：处理用户的操作（开一轮、插话、开新话题、删除）；跟进一轮（同一时间只有一个实例在跟）；
- * 改一个群的分工单（assign，名下是群的 id）
+ * 改一个群的分工单（assign，名下是群的 id）；改一张任务卡（task，名下是卡的 id：群里几个 AI 可以同时做一个任务）
  */
-type LockName = 'message' | 'follow' | 'assign';
+type LockName = 'message' | 'follow' | 'assign' | 'task';
 
 /** 画布上的一个任务：任务卡那条消息；群里的另带做它的席位和群的名字 */
 interface TaskRow {
@@ -81,6 +79,8 @@ export interface ConversationRepo {
   findDispatchCard(conversationId: string, from: string): Promise<Message | undefined>;
   /** 这段对话里最近的几张任务卡：在做的在前，其余按最后一次结束的先后 */
   recentTaskCards(conversationId: string, limit: number): Promise<Message[]>;
+  /** 正在做这个任务（卡是 cardId）的那几轮的运行 ID（群里几个 AI 可以同时做一个任务） */
+  runsOnCard(cardId: string): Promise<string[]>;
   /** AI 干活时用户发来、还排着队的话（这一轮做完接着开下一轮），按发的先后 */
   pendingMessages(conversationId: string): Promise<Message[]>;
   /** 排着队的话交给 AI 时挪到最后：聊天里按交给 AI 的先后排。消息不在了返回 undefined */
@@ -220,10 +220,7 @@ export function createConversationRepo(
       return row;
     },
 
-    async find(id) {
-      const [row] = await db.select().from(conversations).where(eq(conversations.id, id));
-      return current(row);
-    },
+    find: async (id) => (await db.select().from(conversations).where(eq(conversations.id, id)))[0],
     tasksOf: (roomId) =>
       db
         .select()
@@ -384,6 +381,14 @@ export function createConversationRepo(
         )
         .limit(1);
       return row;
+    },
+
+    async runsOnCard(cardId) {
+      const { rows } = await pool.query<{ run_id: string }>(
+        "select turn->>'runId' run_id from conversations where turn->>'cardId' = $1",
+        [cardId],
+      );
+      return rows.map((row) => row.run_id);
     },
 
     recentTaskCards: (conversationId, limit) =>

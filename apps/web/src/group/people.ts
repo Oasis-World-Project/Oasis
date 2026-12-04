@@ -21,7 +21,7 @@ export function aiLook(models: Map<string, ModelEntry>, key: string, fallback = 
   };
 }
 
-/** 这个 AI 现在在做的那一轮（群、私聊都一次只有一轮），没有就是空的 */
+/** 这个 AI 现在在做的那一轮（一个 AI 一次做一件事；群里几个 AI 可以同时做），没有就是空的 */
 export const runsOf = (ai: GroupAi) => (ai.runId ? [{ runId: ai.runId, callers: ai.callers }] : []);
 /** 这个 AI 在忙：有一轮在做 */
 export const working = (ai: GroupAi) => runsOf(ai).length > 0;

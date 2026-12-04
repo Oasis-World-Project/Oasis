@@ -1,4 +1,4 @@
-// 群的几种行，和几处都要用的查询：群、席位（群里的一个 AI）、云端任务的会话、成员和 AI 的家、消息。
+// 群的几种行，和几处都要用的查询：群、群里的一个 AI（名单上它那一行，也是它在群里的那份会话）、消息。
 import type pg from 'pg';
 import type { GroupMessage } from '@oasis/contracts/group';
 import type { Permissions, Workplace } from '@oasis/contracts/harness';
@@ -12,14 +12,20 @@ export type GroupRow = {
   owner_id: string;
   created_at: Date;
   options: Record<string, unknown>;
-  /** 下面几样是会话的（和 AI 的私聊、群：一个群就是一份会话）；群的 model_key 是空的，每一轮的 AI 记在 turn.key */
+  /** 下面几样是和 AI 的私聊这份会话的；群这一行没有（群里每个 AI 一份会话，在它那一行上），在哪干活和权限是群的 */
   model_key: string | null;
   turn: Turn | null;
   heard_seq: string;
   workplace: Workplace | null;
   permissions: Permissions | null;
 };
-/** 群里的一个 AI（名单上的一行，不是会话） */
+/** 排在一个 AI 手上那件后面的事：因为群里第几条话、谁说的；told：当时已经作为插话送给它看过、回过了 */
+export interface Queued {
+  seq: number;
+  by: string;
+  told?: boolean;
+}
+/** 群里的一个 AI：名单上它那一行，也是它在群里的那份会话（正在做的一轮记在 turn 上） */
 export interface SeatRow {
   id: string;
   model_key: string;
@@ -27,14 +33,16 @@ export interface SeatRow {
   title: string;
   /**
    * role：在群里负责什么；removedAt：什么时候被移出的；warmth：判断出来它平时有多爱说话（0 到 1）；
-   * assignedSeq：最近一次被派活时群里到第几条了（它的「越聊越低」从那里重新算）
+   * assignedSeq：最近一次被派活时群里到第几条了（它的「越聊越低」从那里重新算）；queue：排在它手上那件后面的事
    */
   options: {
     role?: string;
     removedAt?: string;
     warmth?: number;
     assignedSeq?: number;
+    queue?: Queued[];
   };
+  turn: Turn | null;
 }
 export type MessageRow = {
   id: string;
@@ -50,8 +58,8 @@ export type MessageRow = {
 };
 export const MESSAGE_COLUMNS =
   'id,seq,author_kind,author_id,content,status,error,kind,data,created_at';
-const SEAT_COLUMNS = 'id,model_key,title,options';
-/** 还在变的消息：AI 正在写的话、进行中的任务卡、没关上的分工单、私聊里排着队还没交给 AI 的话 */
+const SEAT_COLUMNS = 'id,model_key,title,options,turn';
+/** 还在变的消息：AI 正在写的话、进行中的任务卡、没关上的分工单、排着的话（AI 做完手上那件接着做） */
 export const IN_FLUX =
   "(status='streaming' or (kind='task' and data->>'status'='running') or (kind='assign' and data->>'status'='open') or data->>'pending'='true')";
 

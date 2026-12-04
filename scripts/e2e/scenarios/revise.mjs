@@ -169,8 +169,8 @@ export const revise = {
   },
 };
 
-// ---------- 5. 插话：AI 跑一条慢命令时用户说一句（先排队）、点「引导」，AI 做完那条命令就看到、
-// 按新要求做；还是同一轮，AI 看到之后说的话接在插话后面 ----------
+// ---------- 5. 插话：AI 跑一条慢命令时用户说一句，马上送进这一轮（不排队、不等它做完），AI 做完那条命令就看到、
+// 先回这句再按新要求做；还是同一轮，AI 看到之后说的话接在插话后面，记着回的是哪句 ----------
 export const interject = {
   says: {
     1: {
@@ -196,15 +196,10 @@ export const interject = {
       'AI 开始跑命令',
     );
     await sleep(2_000);
-    const queued = (await t.user.say(id, `改成冬日的 ${marker('interject', 2)}`)).messages[0];
+    const said = (await t.user.say(id, `改成冬日的 ${marker('interject', 2)}`)).messages[0];
     t.check(
-      queued?.data.pending === true,
-      `一轮进行中说的话应先排队：${JSON.stringify(queued?.data ?? null)}`,
-    );
-    const said = (await t.user.steer(id, queued.id)).messages[0];
-    t.check(
-      said?.data.interjection === true,
-      `点「引导」后应是插话：${JSON.stringify(said?.data ?? null)}`,
+      said?.data.interjection === true && !said.data.pending,
+      `一轮进行中说的话应马上作为插话送进去、不排队：${JSON.stringify(said?.data ?? null)}`,
     );
     const messages = await t.user.waitTurn(id, '插话后做完');
     const runs = runsOf(id);
@@ -224,7 +219,12 @@ export const interject = {
       `插话后 AI 的话应接在后面：${order.join('、')}`,
     );
     // AI 看到插话前跑完的慢命令留在插话前面那条，按插话改的那步在后面那条，都标成做完
-    const [before, after] = aiOf(messages, runs[0]?.id).map((m) =>
+    const segments = aiOf(messages, runs[0]?.id);
+    t.check(
+      segments[1]?.data.replyTo === said?.id,
+      `插话后面那段应记着回的是那句：${JSON.stringify(segments[1]?.data.replyTo ?? null)}`,
+    );
+    const [before, after] = segments.map((m) =>
       (m.data.parts ?? []).filter((p) => p.type === 'step'),
     );
     t.check(

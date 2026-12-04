@@ -169,8 +169,8 @@ export const TaskCard = z.object({
   /** 做过它的 AI（key），按先后；只有一个时就是这条消息的作者，不记 */
   ais: z.array(z.string()).optional(),
   /**
-   * 做它的那份会话：群里的是群（成果在画布里记在它名下）；更早的私聊云端任务、群里的席位是挂在下面的那一行。
-   * 私聊自己做的不记
+   * 做它的那份会话：群里是开这个任务的那个 AI 那一行（2026-12-05 起群里每个 AI 一份会话；12-01 到 12-05 是群）；
+   * 更早的私聊云端任务、群里的席位是挂在下面的那一行。私聊自己做的不记
    */
   seat: z.uuid().optional(),
   /** 主成果：files 里的一个路径，AI 收尾时自己写明的（oasis-deliver）；没写就没有 */
@@ -275,9 +275,12 @@ export const MessageBody = z.discriminatedUnion('kind', [
       artifacts: z.array(MessageArtifact).optional(),
       /** 属于哪一轮：用户的话开了这一轮或插话进这一轮；AI 的话是这一轮说的 */
       runId: z.uuid().optional(),
-      /** 用户：这句是插话，点「引导」送进了正在进行的一轮 */
+      /** 用户：这句是 AI 干活时说的，马上送进了它正在做的那一轮（它做完手上这一步就看到、先回这句） */
       interjection: z.boolean().optional(),
-      /** 用户：AI 干活时发的，还排着队（显示在输入框上面）；这一轮做完接着开下一轮 */
+      /**
+       * 用户：还排着，AI 手上这件做完接着单开一轮做它。带 interjection 的已经送给 AI 看过、回过了（新派的任务、
+       * 另一个任务箱里的事、让它改成果）；不带的是没送进去（那一轮正在交接或收尾），显示在输入框上面
+       */
       pending: z.boolean().optional(),
       /** 群里，用户：这句 @ 了谁 */
       mentions: z.array(Mention).optional(),
@@ -294,6 +297,11 @@ export const MessageBody = z.discriminatedUnion('kind', [
       refs: z.array(z.object({ path: z.string(), name: z.string() })).optional(),
       /** AI：这一轮的任务名（工作台的任务卡上用） */
       title: z.string().optional(),
+      /**
+       * AI：这一段是看到哪句插话后接着写的（那句用户消息的 ID）：它回的就是那句。那句在别的任务箱里（或在箱子外）
+       * 时，网页在那句旁边也显示这段回答
+       */
+      replyTo: z.uuid().optional(),
       /** AI：按顺序说的话和做的步骤 */
       parts: z.array(MessagePart).optional(),
       /** AI：最新的待办 */

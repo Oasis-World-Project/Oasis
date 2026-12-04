@@ -52,12 +52,19 @@ export function createRoomEditRepo(pool: pg.Pool) {
     /** 清空之前：核对这个人能清空它 */
     toClear: (userId: string, id: string) => claim(pool, userId, id, '清空群', true),
 
-    /** 正在做的一轮、排着等的 AI 从这段聊天上摘下来：跟进这一轮的那一头看到没有了就收手，不接着开下一轮 */
-    async detach(id: string) {
-      await pool.query(
-        "update conversations set turn=null, options=options - 'queue' where id=$1",
+    /**
+     * 正在做的一轮、排着的事从这段聊天上摘下来（群里是每个 AI 的）：跟进这一轮的那一头看到没有了就收手，不接着开
+     * 下一轮。返回摘下来的那几轮（由调用方取消）和它们记在哪一行上
+     */
+    async detach(id: string): Promise<{ id: string; turn: Turn }[]> {
+      const { rows } = await pool.query<{ id: string; turn: Turn | null }>(
+        `with old as (select id, turn from conversations
+                       where (id=$1 or (parent_id=$1 and kind='seat')) for update)
+         update conversations c set turn=null, options=c.options - 'queue'
+           from old where c.id=old.id returning old.id, old.turn`,
         [id],
       );
+      return rows.flatMap((row) => (row.turn ? [{ id: row.id, turn: row.turn }] : []));
     },
 
     /** 挂在它下面的每一行（群里 AI 的名单；早先的席位会话、成员的家、云端任务）：它们在别的服务里的东西要一起清 */
@@ -68,7 +75,7 @@ export function createRoomEditRepo(pool: pg.Pool) {
     },
 
     /**
-     * 清空：消息、群文件的记录、早先挂在它下面的会话（云端任务、成员的家）都删掉，下一轮开新会话；
+     * 清空：消息、群文件的记录、早先挂在它下面的会话（云端任务、成员的家）都删掉，群里每个 AI 下一轮开新会话；
      * 群里的人和 AI、群的设置、金库不动。记下清到第几条，开着的网页据此把手上的消息去掉
      */
     wipe(id: string) {
@@ -82,10 +89,16 @@ export function createRoomEditRepo(pool: pg.Pool) {
         await db.query(
           `update conversations
               set turn=null, last_run_id=null,
-                  options=(options - 'queue') || jsonb_build_object(
+                  options=(options - 'queue' - 'filesSeen') || jsonb_build_object(
                     'clearedSeq', next_message_seq,
                     'filesRev', nextval('group_files_rev'))
             where id=$1`,
+          [id],
+        );
+        await db.query(
+          `update conversations set turn=null, last_run_id=null, heard_seq=0,
+                  options=options - 'queue' - 'partial'
+            where parent_id=$1 and kind='seat'`,
           [id],
         );
       });

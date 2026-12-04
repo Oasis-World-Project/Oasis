@@ -39,6 +39,8 @@ export const fake = {
   events: new Map<string, ReturnType<typeof event>[]>(),
   interjections: [] as { runId: string; text: string }[],
   interjectStatus: 202,
+  /** 往正在做的一轮里放文件：不是 204 就是放不进去 */
+  materialsStatus: 204,
   /** 一轮进行中放进它工作目录的文件（群里人新传的） */
   pushed: [] as { runId: string; paths: string[] }[],
   stops: [] as string[],
@@ -54,6 +56,7 @@ export const run = (id: string, patch: Partial<RunBody> = {}): RunBody => ({
   payerId: OWNER,
   conversationId: randomUUID(),
   sessionId: SESSION,
+  workspaceId: SESSION,
   model: 'deepseek/deepseek-v4.1-flash',
   status: 'running',
   resumable: true,
@@ -82,7 +85,14 @@ harness.post('/internal/runs', async (request, reply) => {
       .code(fake.startError.status)
       .send(fail(fake.startError.status, fake.startError.code, fake.startError.message));
   const id = String(body.runId);
-  fake.runs.set(id, run(id, { conversationId: String(body.conversationId) }));
+  // 群里一个 AI 的一轮在群的那一个工作目录里做（place）
+  fake.runs.set(
+    id,
+    run(id, {
+      conversationId: String(body.conversationId),
+      ...(body.place ? { workspaceId: String(body.place) } : {}),
+    }),
+  );
   if (fake.startLost) return reply.code(502).send('bad gateway');
   return reply.code(202).send(fake.runs.get(id));
 });
@@ -114,6 +124,8 @@ harness.post('/internal/runs/:id/messages', async (request, reply) => {
   return reply.code(202).send();
 });
 harness.post('/internal/runs/:id/materials', async (request, reply) => {
+  if (fake.materialsStatus !== 204)
+    return reply.code(409).send(fail(409, 'run_not_active', '这一轮现在放不进文件'));
   const { materials } = request.body as { materials: { path: string }[] };
   fake.pushed.push({
     runId: (request.params as { id: string }).id,
@@ -387,6 +399,7 @@ beforeEach(async () => {
     events: new Map(),
     interjections: [],
     interjectStatus: 202,
+    materialsStatus: 204,
     pushed: [],
     stops: [],
     cancels: [],
@@ -443,15 +456,7 @@ export const userMessageId = (content: string) => {
   if (!message) throw new Error(`没有「${content}」这句`);
   return message.id;
 };
-/** 「引导」：把排着队的这句现在交给 AI */
-export const steer = (content: string) =>
-  dms.steer({
-    ownerId: OWNER,
-    conversationId: conversation.id,
-    messageId: userMessageId(content),
-    requestId: 'r',
-  });
-/** 删掉我说的这句（排着队的，或交给 AI 了的最后一句） */
+/** 删掉我说的这句（排着的，或交给 AI 了的最后一句） */
 export const remove = (content: string) =>
   dms.remove(OWNER, conversation.id, userMessageId(content), 'r');
 /** 等到条件成立（跟进在后台跑） */

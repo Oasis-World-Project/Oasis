@@ -1,22 +1,18 @@
 // 群：建群、成员（群主直接拉好友）、群里的 AI、发消息。两个好友的私聊读消息、发消息也走这里（它没有 AI）。
-// 一个群就是一份会话（用户 2026-12-01 定）：群这一行自己开一轮，一次一个 AI，所有过程全群看得到，都在建群的人
-// 定的地方做（group-turns.ts）。一句话进群后：@ 了 AI 的，群有空就由它开一轮，正忙就排着；没 @ 谁的，正有一轮
-// 在做就作为插话送进去，没有就看有没有 AI 想接话（group-speak.ts）。群里 AI 花的钱从群的金库出。
+// 群里每个 AI 一份自己的会话（用户 2026-12-05 定），可以同时做，所有过程全群看得到，都在建群的人定的地方做
+// （group-turns.ts）。一句话进群后：@ 了的 AI 闲着就开一轮，正忙就马上插话（它做完手上这一步就回）；没 @ 谁的，
+// 正在做的 AI 都听到，闲着的看有没有想接话的（group-speak.ts）。群里 AI 花的钱从群的金库出。
 import { randomUUID } from 'node:crypto';
 import { ModelRoute } from '@oasis/contracts/agent';
 import type { Dispatch, Mention, TaskCard } from '@oasis/contracts/conversation';
 import type { AssignEditBody, GroupOptions, GroupSnapshot } from '@oasis/contracts/group';
 import { HttpError, type Logger, type ServiceClient } from '@oasis/service-kit';
-import {
-  withMessageLock,
-  type Conversation,
-  type ConversationRepo,
-} from '../repo/conversation-repo.ts';
+import { withMessageLock, type ConversationRepo } from '../repo/conversation-repo.ts';
 import type { GroupRepo } from '../repo/group-repo.ts';
 import type { GroupSeats } from '../repo/group-seats.ts';
 import { toAttachment, type GroupFiles } from './group-files.ts';
 import { groupPersona } from './group-hearing.ts';
-import type { GroupTurns } from './group-turns.ts';
+import { seatOf, type GroupTurns } from './group-turns.ts';
 import type { Profiles } from './profiles.ts';
 import type { Purge } from './purge.ts';
 import type { Turns } from './turns.ts';
@@ -30,7 +26,7 @@ export function createGroupService(deps: {
   seats: GroupSeats;
   store: ConversationRepo;
   turns: Turns;
-  /** 群这份会话开一轮、插话、接着做（group-turns.ts） */
+  /** 群里的 AI 开一轮、插话、接着做（group-turns.ts） */
   groupTurns: GroupTurns;
   agent: ServiceClient;
   /** 账号的名字和头像（在 identity） */
@@ -38,7 +34,7 @@ export function createGroupService(deps: {
   /** 群文件：人发的文件进群文件，开一轮时带上新传的 */
   files: GroupFiles;
   /** 提前备好干活的地方时，人设后面接上群里各 AI 的型号（和开一轮时一字不差） */
-  brief?: { persona?(group: Conversation, base: string): Promise<string> };
+  brief?: { persona?(group: { id: string; ownerId: string }, base: string): Promise<string> };
   /**
    * 群里有了新的话：没人 @ 的时候谁接话；对全体说的话谁先出来负责（group-speak.ts）。
    * 没有 lead 时按进群先后挑第一个。
@@ -47,8 +43,9 @@ export function createGroupService(deps: {
   /** 分工单（group-assign.ts）：一轮结束时记下结果、收下这一轮发的分工单，再推进 */
   assign?: {
     settled(
-      group: Conversation,
-      turn: { runId: string; key?: string; callers?: string[] },
+      groupId: string,
+      seat: { modelKey: string | null; heardSeq: number },
+      turn: { runId: string; callers?: string[] },
     ): Promise<void>;
     schedule(groupId: string): void;
     setLead(groupId: string, seq: number, key: string): Promise<void>;
@@ -113,17 +110,28 @@ export function createGroupService(deps: {
     }
   }
 
-  /** 群空下来了：先记下分工单的结果，再接着做——排着的 AI、叫了 AI 还没听过的话；都没有就推进分工单、看谁想接话 */
-  turns.onGroupIdle(async (locked, group, turn) => {
-    await deps.assign?.settled(group, turn);
-    if (await groupTurns.next(locked, group, `group:${turn.runId}`)) return;
-    deps.assign?.schedule(group.id);
-    deps.speak.nudge(group.id);
+  /**
+   * 群里一个 AI 做完一轮、空下来了：先记下分工单的结果（拿分工单的锁），再拿它的锁接着做排在它后面的、叫了它
+   * 还没听过的话；都没有就推进分工单、看谁想接话
+   */
+  turns.onGroupIdle(async (seat, turn) => {
+    const groupId = seat.parentId;
+    if (!groupId) return;
+    await deps.assign?.settled(groupId, seat, turn);
+    const opened = await withMessageLock(store, seat.id, async (locked) => {
+      const [group, latest] = await Promise.all([locked.find(groupId), locked.find(seat.id)]);
+      return Boolean(
+        group && latest && (await groupTurns.next(locked, group, latest, `group:${turn.runId}`)),
+      );
+    });
+    if (opened) return;
+    deps.assign?.schedule(groupId);
+    deps.speak.nudge(groupId);
   });
 
   /**
-   * 对全体 AI 说的话（@ 了全体，或派到云端又没点名）谁先出来负责：判断模型挑最对口的那个；
-   * 挑不出来就按进群先后
+   * 对全体 AI 说的话（@ 了全体，或派送时没点名）谁先出来负责：判断模型在闲着的 AI 里挑最对口的那个，都在忙才在
+   * 所有 AI 里挑；挑不出来就按进群先后，闲着的在前
    */
   async function pickLead(groupId: string): Promise<string | undefined> {
     const all = await seats.list(groupId);
@@ -132,7 +140,7 @@ export function createGroupService(deps: {
       return undefined;
     });
     if (picked && all.some((seat) => seat.model_key === picked)) return picked;
-    return all[0]?.model_key;
+    return (all.find((seat) => !seat.turn) ?? all[0])?.model_key;
   }
 
   return {
@@ -196,14 +204,14 @@ export function createGroupService(deps: {
       seen(await repo.addAi(userId, id, key, await aiName(userId, key, requestId))),
 
     /**
-     * 群主把一个 AI 移出群：它不再接话、不再排着，它正在做的那一轮停下（已经做出来的存下）。它说过的话、
-     * 做过的东西还在群这份会话里。
+     * 群主把一个 AI 移出群：它不再接话，排在它后面的不做了，它正在做的那一轮停下（已经做出来的存下）。它说过的话、
+     * 做过的东西还在群里。
      */
     async removeAi(userId: string, id: string, key: string) {
-      await repo.removeAi(userId, id, key);
-      await seats.unqueue(id, key);
-      const group = await store.find(id);
-      if (group?.turn?.key === key) await turns.stop(group.turn);
+      const seat = await repo.removeAi(userId, id, key);
+      await seats.unqueue(seat.id);
+      const session = await store.find(seat.id);
+      if (session?.turn) await turns.stop(session.turn);
     },
 
     /**
@@ -212,11 +220,13 @@ export function createGroupService(deps: {
      */
     async destroy(userId: string, id: string, requestId: string) {
       const { children } = await repo.toPurge(userId, id);
-      const group = await store.find(id);
-      if (group) await deps.purge.cancelTurn(group);
-      await deps.purge.remote(id, userId, requestId, true);
-      // 2026-12-01 以前群里的 AI、成员的家、云端任务各有会话：一样删掉，成果留着
+      // 群里每个 AI 正在做的一轮都取消（等它们收尾），再删各自的会话，最后删群共用的工作目录
+      for (const child of children) {
+        const session = await store.find(child.id);
+        if (session) await deps.purge.cancelTurn(session);
+      }
       for (const child of children) await deps.purge.remote(child.id, userId, requestId, true);
+      await deps.purge.remote(id, userId, requestId, true);
       await deps.files.purge(id, requestId);
       // 金库里剩下的按各人存入的比例退回各自的钱包；退不成就先不删群（钱不能丢），可以再点一次
       const { refunds } = await deps.vault.dissolve(id);
@@ -239,8 +249,9 @@ export function createGroupService(deps: {
     },
 
     /**
-     * 发一句话，可以带文件、引用群文件、让 AI 改它做的成果。群里发的文件同时进群文件。@ 了 AI 的：群有空
-     * 就由它开一轮，正忙就排着；没 @ 谁的：正有一轮在做就作为插话送进去，没有就看有没有 AI 想接话。
+     * 发一句话，可以带文件、引用群文件、让 AI 改它做的成果。群里发的文件同时进群文件。@ 了的 AI 闲着就开一轮，
+     * 正忙就马上作为插话送进它这一轮（要单开一轮的再排在它后面）；没 @ 谁的：正在做的 AI 都听到，闲着的看有没有
+     * 想接话的。
      * dispatch：派送出去的才是任务，没点名就挑最对口的一个负责；box：在哪个任务箱里说的，没点名就交给
      * 最近做这个任务的那个 AI。返回这句话和刚开的那一轮里 AI 的消息。
      */
@@ -295,32 +306,29 @@ export function createGroupService(deps: {
         const lead = await pickLead(id);
         if (lead) await deps.assign?.setLead(id, sent.seq, lead);
       }
-      const handled = await withMessageLock(store, id, async (locked) => {
-        const group = await locked.find(id);
-        if (!group) return false;
-        return group.turn
-          ? groupTurns.during(locked, group, sent.seq)
-          : groupTurns.next(locked, group, requestId);
-      });
-      // 没叫到哪个 AI、也没送进正在做的一轮：等群里安静一会儿，看有没有 AI 想接话
-      if (!handled && !named && !dispatch && !card && !artifacts.length) deps.speak.nudge(id);
+      // 一句一句按先后交给各个 AI（拿着群的锁）
+      await withMessageLock(store, id, () => groupTurns.arrive(id, sent.seq, requestId));
+      // 没叫哪个 AI：等群里安静一会儿，看闲着的 AI 有没有想接话的（正在做的已经听到了）
+      const toAll = mentions.some((m) => m.kind === 'all');
+      if (!named && !toAll && !dispatch && !card && !artifacts.length) deps.speak.nudge(id);
       return seen(await repo.get(userId, id, { after: sent.seq - 1 }));
     },
 
     /**
-     * 打开群：群这份会话干活的地方现在就备好（turn-prepare），按上一轮的 AI（没有就是第一个 AI）的设定备；
-     * 下一轮换了 AI，harness 换一个 dsh 接着原会话。给 harness 的人设和开一轮时是同一份。备不成抛错
+     * 打开群：群干活的地方现在就备好（turn-prepare），连同最近开工的那个 AI（没有就是第一个 AI）的会话；
+     * 给 harness 的人设和开一轮时是同一份。备不成抛错
      */
     async prepare(userId: string, id: string, requestId: string) {
       await repo.get(userId, id, NO_MESSAGES);
       const group = await store.find(id);
       const ais = await seats.list(id);
       const last = typeof group?.options.lastKey === 'string' ? group.options.lastKey : undefined;
-      const key = ais.find((ai) => ai.model_key === last)?.model_key ?? ais[0]?.model_key;
-      const hearing = key && (await seats.hearing(id, 0));
-      if (!group || group.kind !== 'group' || !key || !hearing) return;
-      const base = groupPersona(key, hearing.roster);
-      await turns.prepare(store, { ...group, modelKey: key }, requestId, {
+      const row = ais.find((ai) => ai.model_key === last) ?? ais[0];
+      const seat = row && (await store.find(row.id));
+      const hearing = seat && (await seats.hearing(id, seat.id, 0));
+      if (!group || group.kind !== 'group' || !seat?.modelKey || !hearing) return;
+      const base = groupPersona(seat.modelKey, hearing.roster);
+      await turns.prepare(store, seatOf(group, seat), requestId, {
         persona: (await deps.brief?.persona?.(group, base)) ?? base,
         callers: [userId],
       });
@@ -345,13 +353,17 @@ export function createGroupService(deps: {
     },
 
     /**
-     * 停下正在做的一轮（已经做出来的会存下）：群这份会话的，和 AI 的私聊里是它自己的那一轮。
+     * 停下正在做的一轮（已经做出来的会存下）：群里一个 AI 的，和 AI 的私聊里是它自己的那一轮。
      * 群主（私聊的主人）和引来这一轮的人可以。
      */
     async stopRun(userId: string, id: string, runId: string) {
       const room = await repo.get(userId, id, NO_MESSAGES);
-      const session = await store.find(id);
-      if (session?.turn?.runId !== runId) return;
+      const sessions =
+        room.kind === 'group'
+          ? await Promise.all((await seats.list(id)).map((seat) => store.find(seat.id)))
+          : [await store.find(id)];
+      const session = sessions.find((row) => row?.turn?.runId === runId);
+      if (!session?.turn) return;
       if (room.ownerId !== userId && !(session.turn.callers ?? []).includes(userId))
         throw new HttpError(403, 'stop_not_allowed', '只有群主和叫它做这件事的人可以停下');
       await turns.stop(session.turn);
