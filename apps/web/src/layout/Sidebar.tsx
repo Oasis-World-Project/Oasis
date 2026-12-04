@@ -37,6 +37,8 @@ const MAIN_ENTRIES: NavEntry[] = [
 const GROUPS_ENTRY: NavEntry = { to: '/groups', label: '群聊', icon: MessagesSquare };
 const DMS_ENTRY: NavEntry = { to: '/dms', label: '私聊', icon: MessageCircle };
 
+/** 一级入口（首页、群聊、私聊…）：人在这一段里时只是很淡的一层，比正开着的那个聊天浅 */
+const ENTRY_ITEM = `${ITEM_BASE} aria-[current=page]:bg-nav-on`;
 const ROUND_BUTTON =
   'flex size-[42px] shrink-0 items-center justify-center rounded-full border-0 bg-glass-strong text-ink shadow-edge-strong disabled:cursor-not-allowed disabled:opacity-55';
 
@@ -48,7 +50,7 @@ function NavLink({ entry, open }: { entry: NavEntry; open: boolean }) {
       activeOptions={{ exact: entry.to === '/' }}
       aria-label={open ? undefined : entry.label}
       title={open ? undefined : entry.label}
-      className={open ? `${ITEM_BASE} gap-3 px-3` : `${ITEM_BASE} w-[44px] justify-center`}
+      className={open ? `${ENTRY_ITEM} gap-3 px-3` : `${ENTRY_ITEM} w-[44px] justify-center`}
     >
       <Icon size={19} strokeWidth={1.7} aria-hidden="true" />
       {open && <span>{entry.label}</span>}

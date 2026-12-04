@@ -32,6 +32,9 @@
   --oasis-glass: rgb(255 255 255 / 0.42);
   --oasis-glass-strong: rgb(255 255 255 / 0.6);
   --oasis-glass-active: rgb(255 255 255 / 0.9);
+  /* 侧栏里「选中」的两层：很淡的一层墨色，不用亮白和阴影。on 是一级入口（人在这一段里），here 是正开着的那个聊天，深一点 */
+  --oasis-nav-on: rgb(38 39 52 / 0.045);
+  --oasis-nav-here: rgb(38 39 52 / 0.09);
   --oasis-glass-blur: 30px;
   --oasis-glass-edge: inset 0 0 0 1px rgb(255 255 255 / 0.75);
   --oasis-glass-edge-strong: inset 0 0 0 1px rgb(255 255 255 / 0.9);

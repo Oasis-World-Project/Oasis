@@ -33,8 +33,10 @@ import { Dialog } from '../ui/Dialog.tsx';
 import { Popover } from '../ui/Popover.tsx';
 import type { SidebarSection } from './use-sidebar-state.ts';
 
+/** 侧栏里的一行。选中的底色两层各自加：一级入口用 nav-on，聊天列表里正开着的那个用 nav-here */
 export const ITEM_BASE =
-  'flex h-[42px] items-center rounded-item text-ink no-underline transition-colors hover:bg-glass-strong aria-[current=page]:bg-glass-active aria-[current=page]:font-medium aria-[current=page]:shadow-raised';
+  'flex h-[42px] items-center rounded-item text-ink no-underline transition-colors hover:bg-glass-strong aria-[current=page]:font-medium';
+const CHAT_ITEM = `${ITEM_BASE} aria-[current=page]:bg-nav-here`;
 
 /** 对一段聊天能做的一件事 */
 type Action =
@@ -287,8 +289,8 @@ function ChatRow({ chat, open, back }: { chat: Chat; open: boolean; back: '/grou
         title={open ? undefined : chat.name}
         className={
           open
-            ? `${ITEM_BASE} min-w-0 flex-1 gap-2.5 pl-2.5 pr-9`
-            : `${ITEM_BASE} w-[44px] justify-center`
+            ? `${CHAT_ITEM} min-w-0 flex-1 gap-2.5 pl-2.5 pr-9`
+            : `${CHAT_ITEM} w-[44px] justify-center`
         }
       >
         {chat.avatar}
