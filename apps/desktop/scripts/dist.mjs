@@ -72,8 +72,9 @@ if (!existsSync(path.join(nodeDir, 'node.exe'))) {
   }
   rmSync(dir('runtime'), { recursive: true, force: true });
   mkdirSync(dir('runtime'), { recursive: true });
-  // Windows 自带的 tar 能解 zip
-  run('tar', ['-xf', zip, '-C', dir('runtime')]);
+  // Windows 自带的 tar（bsdtar）能解 zip；指明路径，PATH 里先碰到 Git 带的 GNU tar 时它解不了 zip
+  const tar = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe');
+  run(tar, ['-xf', zip, '-C', dir('runtime')]);
   renameSync(dir('runtime', nodeName), nodeDir);
 }
 const dshRoot = dir('runtime', 'dsh');
@@ -103,14 +104,17 @@ if (!existsSync(dshMarker) || !existsSync(dshBin)) {
 step('打安装包');
 // 安装器会把自己另存一份到 %LOCALAPPDATA%\<包名>-updater：下次更新时按块比对，没变的块从这一份里取（增量下载）
 const electron = path.dirname(require.resolve('electron/package.json'));
+// Electron 的程序是第一次用时才下载的（pnpm-workspace.yaml 的 allowBuilds 关了它的安装脚本）：刚装好依赖的机器（CI）上还没有。
+// require('electron') 会先用它自己的安装脚本下好（认 ELECTRON_MIRROR），再给出程序的路径
+const electronExe = require('electron');
 await pack({
   targets: Platform.WINDOWS.createTarget('nsis', Arch.x64),
   config: {
     appId: 'space.elysiumgrid.oasis',
     productName: 'Oasis',
     directories: { app: dir('app'), output: path.join(root, 'release') },
-    // 用已经装在仓库里的 Electron，不另下载
-    electronDist: path.join(electron, 'dist'),
+    // 用仓库里这个版本的 Electron，electron-builder 不另下载
+    electronDist: path.dirname(electronExe),
     electronVersion: JSON.parse(readFileSync(path.join(electron, 'package.json'), 'utf8')).version,
     asar: true,
     npmRebuild: false,
