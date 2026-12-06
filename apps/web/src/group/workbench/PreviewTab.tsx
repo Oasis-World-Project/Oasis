@@ -57,8 +57,8 @@ export function PreviewTab({ bench }: { bench: Workbench }) {
               >
                 <span
                   aria-hidden="true"
-                  className="size-5 rounded-full bg-on-solid"
-                  style={{ boxShadow: `0 0 0 1.5px ${glow}, 0 0 10px ${glow}` }}
+                  className="size-5 rounded-full bg-glass-active"
+                  style={{ boxShadow: `0 0 0 1.5px ${glow}` }}
                 />
                 {item.name}
               </button>
@@ -76,11 +76,11 @@ export function PreviewTab({ bench }: { bench: Workbench }) {
       </div>
       <article
         aria-label={`预览 ${file.name}`}
-        className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-pop bg-bubble shadow-edge-bright"
+        className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-pop bg-glass-active shadow-edge-bright"
       >
         <header className="flex flex-wrap items-start gap-x-3 gap-y-2 px-[30px] pb-3 pt-7">
           <div className="flex min-w-0 flex-[1_1_200px] flex-col gap-1.5">
-            <h2 className="m-0 break-words text-[26px] font-light leading-[1.25] tracking-[0.01em]">
+            <h2 className="m-0 break-words text-[20px] font-semibold leading-[1.3] tracking-[-0.012em]">
               {file.name}
             </h2>
             <p className="m-0 text-[13px] text-ink-muted">

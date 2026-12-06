@@ -14,7 +14,7 @@ function Frame({ shape, faint = false }: { shape: AnnotationShape; faint?: boole
   return (
     <span
       aria-hidden="true"
-      className={`absolute rounded-[10px] border-2 border-solid border-accent bg-accent-tint ${faint ? 'opacity-70' : ''}`}
+      className={`absolute rounded-[10px] border-2 border-accent bg-accent-tint ${faint ? 'opacity-70' : ''}`}
       style={{
         left: `${shape.x * 100}%`,
         top: `${shape.y * 100}%`,

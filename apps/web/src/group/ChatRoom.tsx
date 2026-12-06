@@ -3,11 +3,13 @@
 // 任务交的文件弹出预览。照原型 ②。
 import type { Mention } from '@oasis/contracts/conversation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useCallback, useContext, useMemo, useRef, useState, type DragEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { meQuery } from '../api/queries.ts';
 import { useModelMap } from '../api/use-model-map.ts';
 import { FilePreview } from '../chat/FilePreview.tsx';
 import { useAttachments } from '../chat/use-attachments.ts';
+import { BackdropContext } from '../ui/backdrop.ts';
 import { ChatActionsContext } from '../chat/use-chat-actions.ts';
 import { actionsFor } from './ai-actions.ts';
 import { RoomComposer, type ComposerHandle } from './RoomComposer.tsx';
@@ -80,6 +82,7 @@ export function ChatRoom({
   /** 和 AI 的私聊里点开的文件：弹出预览 */
   const popup = workbench.current;
   const { vault, ...vaultWindow } = useVault(group);
+  const backdrop = useContext(BackdropContext);
   const myId = me.data?.id;
   const { online, busy, sending, act, send } = state;
   const input = useRef<HTMLTextAreaElement>(null);
@@ -186,7 +189,7 @@ export function ChatRoom({
     >
       <RoomHeader>{scene === 'group' && <Stage />}</RoomHeader>
       {error && (
-        <p role="alert" className="m-0 px-7 pb-1 text-[13px] text-accent">
+        <p role="alert" className="m-0 px-7 pb-1 text-[13px] text-danger">
           {error}
         </p>
       )}
@@ -197,7 +200,7 @@ export function ChatRoom({
         </p>
       )}
       {workplace.state.status === 'failed' && (
-        <p role="alert" className="m-0 flex items-center gap-2 px-7 pb-1 text-[13px] text-accent">
+        <p role="alert" className="m-0 flex items-center gap-2 px-7 pb-1 text-[13px] text-danger">
           沙盒没准备好：{workplace.state.reason}
           <button type="button" className="underline" onClick={workplace.retry}>
             重试
@@ -217,12 +220,16 @@ export function ChatRoom({
   );
   return (
     <div className="-mx-1 -mt-2 flex min-h-0 flex-1 gap-[18px]">
-      {/* 整屏换成这个群的光：铺在最底下，侧栏的玻璃透出来的也是它 */}
-      <div
-        aria-hidden="true"
-        data-light={group?.options.light ?? 'coral'}
-        className="oasis-room fixed inset-0 -z-10"
-      />
+      {/* 整屏换成这个群的光：挂在外壳最底下那一层，侧栏的玻璃透出来的也是它 */}
+      {backdrop &&
+        createPortal(
+          <div
+            aria-hidden="true"
+            data-light={group?.options.light ?? 'coral'}
+            className="oasis-room fixed inset-0"
+          />,
+          backdrop,
+        )}
       {room ? (
         <RoomContext.Provider value={room}>
           {dmActions ? (
@@ -253,7 +260,7 @@ export function ChatRoom({
           className={`${WINDOW} flex-1 items-center justify-center gap-3 p-8 text-sm text-ink-muted`}
         >
           {error ? (
-            <p role="alert" className="m-0 text-accent">
+            <p role="alert" className="m-0 text-danger">
               {error}
             </p>
           ) : (

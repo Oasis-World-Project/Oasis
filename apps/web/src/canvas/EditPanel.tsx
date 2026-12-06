@@ -116,8 +116,8 @@ export function EditPanel({
             .map((edit) => (
               <li
                 key={edit.id}
-                className={`flex items-start gap-1 rounded-2xl ${
-                  selected === edit.id ? 'bg-accent-tint' : 'bg-bubble shadow-edge-bright'
+                className={`flex items-start gap-1 rounded-item ${
+                  selected === edit.id ? 'bg-accent-tint' : 'bg-glass-active shadow-edge-bright'
                 }`}
               >
                 <button
@@ -171,7 +171,7 @@ export function EditPanel({
           value={overall}
           placeholder={overallHint}
           onChange={(event) => setOverall(event.target.value)}
-          className="resize-none rounded-2xl border-0 bg-bubble px-3 py-2 text-[13.5px] leading-relaxed text-ink shadow-edge-bright outline-none placeholder:text-ink-muted"
+          className="resize-none rounded-item border-0 bg-glass-active px-3 py-2 text-[13.5px] leading-relaxed text-ink shadow-edge-bright outline-none placeholder:text-ink-muted"
         />
       </label>
       <div className="flex items-center gap-2.5">
@@ -189,7 +189,7 @@ export function EditPanel({
         </span>
       </div>
       {send.isError && (
-        <p role="alert" className="m-0 text-[12.5px] text-accent">
+        <p role="alert" className="m-0 text-[12.5px] text-danger">
           {send.error instanceof ApiError ? send.error.message : '没发出去，请重试'}
         </p>
       )}

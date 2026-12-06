@@ -43,7 +43,7 @@ export function Popover({
         role={role}
         aria-label={label}
         style={at}
-        className={`glass-pop z-20 box-border flex flex-col ${at ? 'fixed' : 'absolute'} ${className}`}
+        className={`glass-pop z-20 box-border flex animate-[oasis-pop_220ms_var(--ease-out)] flex-col ${at ? 'fixed' : 'absolute'} ${className}`}
       >
         {children}
       </div>

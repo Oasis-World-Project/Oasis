@@ -72,7 +72,7 @@ export function LoginPage() {
           <span className="font-display text-[26px] font-medium leading-none tracking-[-0.02em]">
             oasis
           </span>
-          <h1 className="m-0 mt-3 text-[28px] font-light">登录 Oasis</h1>
+          <h1 className="m-0 mt-3 text-[26px] font-bold tracking-[-0.02em]">登录 Oasis</h1>
           <p className="m-0 text-sm text-ink-muted">
             {step === 'email'
               ? '用邮箱接收验证码登录。第一次登录会自动注册，并赠送 $30 额度。'
@@ -149,7 +149,7 @@ export function LoginPage() {
         )}
 
         {error && (
-          <p role="alert" className="m-0 text-sm text-accent">
+          <p role="alert" className="m-0 text-sm text-danger">
             {error}
           </p>
         )}

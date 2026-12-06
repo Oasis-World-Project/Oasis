@@ -6,7 +6,7 @@ import { GroupStreamEvent, inFlux, type GroupSnapshot } from '@oasis/contracts/g
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api/client.ts';
-import { groupSnapshot, sendGroupMessage, sendMessage } from '../api/queries.ts';
+import { groupSnapshot, roomSnapshotQuery, sendGroupMessage, sendMessage } from '../api/queries.ts';
 import type { SendFiles } from './room.ts';
 
 /** 推送连接彻底关了（EventSource.CLOSED）：浏览器不会再自己重连 */
@@ -40,19 +40,29 @@ function reconcile(current: GroupSnapshot, fetched: GroupSnapshot): GroupSnapsho
   };
 }
 
+/** 路由读好的快照多久之内还拿来先画（之后的推送会补上这段时间里的新消息） */
+const WARM_MS = 10_000;
+
 /** gone：这个群（或这个私聊）不在了时写在页面上的话 */
 export function useGroupRoom(id: string, gone = '这个群已解散，或你已不在群里。') {
-  const [group, setGroup] = useState<GroupSnapshot | null>(null);
+  const client = useQueryClient();
+  // 换页时路由刚读好的快照（几秒之内的）：先用它画出来，推送从它的最后一条之后接着要，页面不会先空一下再蹦出来
+  const [group, setGroup] = useState<GroupSnapshot | null>(() => {
+    const warm = client.getQueryState(roomSnapshotQuery(id).queryKey);
+    return warm?.data && Date.now() - warm.dataUpdatedAt < WARM_MS
+      ? mergeSnapshot(null, warm.data)
+      : null;
+  });
   const [error, setError] = useState('');
-  const [online, setOnline] = useState(false);
+  // 有刚读好的快照就先当连上了，页头不闪一下「连接中…」；推送真连不上会改回来
+  const [online, setOnline] = useState(() => group !== null);
   const [sending, setSending] = useState(false);
   const [busy, setBusy] = useState(false);
   const [older, setOlder] = useState(true);
   const revoked = useRef(false);
   const pending = useRef<{ draft: string; id: string } | null>(null);
   const checking = useRef(false);
-  const latest = useRef<GroupSnapshot | null>(null);
-  const client = useQueryClient();
+  const latest = useRef<GroupSnapshot | null>(group);
   useEffect(() => {
     latest.current = group;
   }, [group]);

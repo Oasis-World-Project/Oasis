@@ -66,7 +66,7 @@ function Bar({ bridge }: { bridge: OasisDesktop }) {
   return (
     <section
       aria-label="同步到电脑"
-      className="flex flex-wrap items-center gap-3 rounded-card bg-glass-strong px-4 py-3 shadow-edge-strong"
+      className="flex flex-wrap items-center gap-3 rounded-card bg-glass-strong px-4 py-3"
     >
       <FolderSync size={18} aria-hidden="true" className="shrink-0 text-ink-muted" />
       {status.folder ? (
@@ -76,7 +76,7 @@ function Bar({ bridge }: { bridge: OasisDesktop }) {
           </span>
           <span
             role="status"
-            className={progress.error && !progress.running ? 'text-accent' : 'text-ink-muted'}
+            className={progress.error && !progress.running ? 'text-danger' : 'text-ink-muted'}
           >
             {state}
           </span>

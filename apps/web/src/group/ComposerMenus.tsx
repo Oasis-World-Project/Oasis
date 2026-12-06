@@ -12,7 +12,7 @@ import { fileNote, useClock } from './workbench/files.tsx';
 export const ROUND =
   'flex size-10 cursor-pointer items-center justify-center rounded-full border-0 text-ink shadow-[inset_0_0_0_1px_var(--oasis-track)] disabled:cursor-not-allowed disabled:opacity-45';
 const MENU_ITEM =
-  'h-11 cursor-pointer rounded-[20px] border-0 bg-transparent px-3 text-left text-sm font-medium text-ink hover:bg-glass-active disabled:cursor-not-allowed disabled:opacity-45';
+  'h-11 cursor-pointer rounded-item border-0 bg-transparent px-3 text-left text-sm font-medium text-ink hover:bg-nav-here disabled:cursor-not-allowed disabled:opacity-45';
 
 /**
  * 「＋」弹出的菜单：本地派送、云端派送两个开关（选了，这句话发出去就是一个任务）、上传文件；群里还有引用
@@ -58,7 +58,7 @@ export function PlusMenu({
                 type="button"
                 role="menuitem"
                 onClick={() => onRef(file.path)}
-                className="flex cursor-pointer flex-col gap-px rounded-[20px] border-0 bg-transparent px-3 py-2 text-left text-ink hover:bg-glass-active"
+                className="flex cursor-pointer flex-col gap-px rounded-item border-0 bg-transparent px-3 py-2 text-left text-ink hover:bg-nav-here"
               >
                 <span className="truncate text-sm font-medium">{file.name}</span>
                 <span className="truncate text-xs text-ink-muted">{fileNote(room, file, now)}</span>
@@ -80,7 +80,7 @@ export function PlusMenu({
                 role="menuitemcheckbox"
                 aria-checked={on}
                 onClick={() => onDispatch(on ? null : via)}
-                className={`flex cursor-pointer items-center gap-2.5 rounded-[20px] border-0 px-3 py-2.5 text-left text-ink hover:bg-glass-active ${on ? 'bg-glass-active' : 'bg-transparent'}`}
+                className={`flex cursor-pointer items-center gap-2.5 rounded-item border-0 px-3 py-2.5 text-left text-ink hover:bg-nav-here ${on ? 'bg-glass-active' : 'bg-transparent'}`}
               >
                 <ViaBadge via={via} size={28} />
                 <span className="flex min-w-0 flex-1 flex-col">
@@ -95,10 +95,10 @@ export function PlusMenu({
                 </span>
                 <span
                   aria-hidden="true"
-                  className={`relative h-[22px] w-[38px] shrink-0 rounded-full ${on ? 'bg-accent' : 'bg-dot-idle'}`}
+                  className={`relative h-[22px] w-[38px] shrink-0 rounded-full ${on ? 'bg-positive' : 'bg-track'}`}
                 >
                   <span
-                    className={`absolute top-[3px] size-4 rounded-full bg-on-solid shadow-raised ${on ? 'left-[19px]' : 'left-[3px]'}`}
+                    className={`absolute top-[3px] size-4 rounded-full bg-on-accent shadow-raised transition-[left] duration-300 ease-[var(--ease-spring)] ${on ? 'left-[19px]' : 'left-[3px]'}`}
                   />
                 </span>
               </button>

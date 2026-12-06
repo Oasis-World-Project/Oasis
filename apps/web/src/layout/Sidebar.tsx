@@ -40,7 +40,7 @@ const DMS_ENTRY: NavEntry = { to: '/dms', label: '私聊', icon: MessageCircle }
 /** 一级入口（首页、群聊、私聊…）：人在这一段里时只是很淡的一层，比正开着的那个聊天浅 */
 const ENTRY_ITEM = `${ITEM_BASE} aria-[current=page]:bg-nav-on`;
 const ROUND_BUTTON =
-  'flex size-[42px] shrink-0 items-center justify-center rounded-full border-0 bg-glass-strong text-ink shadow-edge-strong disabled:cursor-not-allowed disabled:opacity-55';
+  'flex size-9 shrink-0 items-center justify-center rounded-item border-0 bg-transparent text-ink-muted hover:bg-nav-here hover:text-ink disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-transparent';
 
 function NavLink({ entry, open }: { entry: NavEntry; open: boolean }) {
   const Icon = entry.icon;
@@ -52,7 +52,7 @@ function NavLink({ entry, open }: { entry: NavEntry; open: boolean }) {
       title={open ? undefined : entry.label}
       className={open ? `${ENTRY_ITEM} gap-3 px-3` : `${ENTRY_ITEM} w-[44px] justify-center`}
     >
-      <Icon size={19} strokeWidth={1.7} aria-hidden="true" />
+      <Icon size={18} strokeWidth={1.8} aria-hidden="true" className="shrink-0 text-accent" />
       {open && <span>{entry.label}</span>}
     </Link>
   );
@@ -66,13 +66,13 @@ export function Sidebar() {
     <nav
       aria-label="主导航"
       data-state={open ? 'open' : 'closed'}
-      className={`glass flex min-h-0 shrink-0 flex-col rounded-panel ${
-        open ? 'w-[252px] px-[14px] pb-[14px] pt-[18px]' : 'w-[76px] items-center pb-[14px] pt-4'
+      className={`material flex min-h-0 shrink-0 flex-col rounded-panel ${
+        open ? 'w-[248px] px-2.5 pb-2.5 pt-3.5' : 'w-[64px] items-center pb-2.5 pt-3.5'
       }`}
     >
-      <div className={open ? 'flex items-center gap-2 pb-3 pl-2 pr-1' : 'pb-2'}>
+      <div className={open ? 'flex items-center gap-2 pb-3 pl-2.5 pr-0.5' : 'pb-2'}>
         {open && (
-          <span className="flex-1 font-display text-[21px] font-medium leading-none tracking-[-0.02em]">
+          <span className="flex-1 font-display text-[19px] font-bold leading-none tracking-[-0.03em]">
             oasis
           </span>
         )}
@@ -82,18 +82,18 @@ export function Sidebar() {
           aria-label={open ? '收起侧栏' : '展开侧栏'}
           className={`${ROUND_BUTTON} cursor-pointer`}
         >
-          <ToggleIcon size={18} strokeWidth={1.8} aria-hidden="true" />
+          <ToggleIcon size={18} strokeWidth={1.7} aria-hidden="true" />
         </button>
       </div>
 
-      <div className={open ? 'flex gap-1.5 pb-2.5' : 'flex flex-col items-center gap-2 pb-2'}>
+      <div className={open ? 'flex gap-1.5 px-0.5 pb-3' : 'flex flex-col items-center gap-2 pb-2'}>
         <Link
           to="/groups"
           hash="create-group"
           title="创建或加入群"
           aria-label={open ? undefined : '拉群'}
-          className={`flex h-[42px] items-center justify-center gap-1.5 rounded-item border-0 bg-solid text-on-solid no-underline ${
-            open ? 'flex-1 text-sm font-medium' : 'w-[44px]'
+          className={`flex h-9 items-center justify-center gap-1.5 rounded-item border-0 bg-accent text-on-accent no-underline shadow-accent hover:brightness-110 ${
+            open ? 'flex-1 text-[13.5px] font-semibold' : 'w-9'
           }`}
         >
           <Plus size={16} strokeWidth={2.2} aria-hidden="true" />
@@ -118,10 +118,10 @@ export function Sidebar() {
         ))}
       </div>
 
-      {!open && <span aria-hidden="true" className="my-2 h-px w-7 bg-hairline" />}
+      {!open && <span aria-hidden="true" className="my-2 h-px w-6 bg-hairline" />}
 
       {/* 两段各自能收起；多了各在自己那一段里滚，两段一起也不会把「我」挤出侧栏 */}
-      <div className={`flex min-h-0 flex-1 flex-col pb-3 ${open ? 'mt-4 gap-0.5' : 'gap-1'}`}>
+      <div className={`flex min-h-0 flex-1 flex-col pb-3 ${open ? 'mt-3 gap-0.5' : 'gap-1'}`}>
         <ChatSection
           section="group"
           open={open}
@@ -151,11 +151,12 @@ function MeCard({ open }: { open: boolean }) {
   return (
     <Link
       to="/me"
-      aria-label={open ? undefined : '我'}
+      // 名字固定是「我」：额度读到之前、之后都一样（里面的额度条另有自己的说明）
+      aria-label="我"
       title={open ? undefined : '我'}
-      className={`flex items-center text-ink no-underline aria-[current=page]:shadow-raised ${
+      className={`flex items-center text-ink no-underline ${
         open
-          ? 'gap-2.5 rounded-[22px] bg-glass-strong p-2.5 shadow-edge-strong aria-[current=page]:bg-glass-active'
+          ? 'gap-2.5 rounded-card p-2 hover:bg-nav-on aria-[current=page]:bg-nav-here'
           : 'justify-center rounded-full'
       }`}
     >
@@ -163,9 +164,9 @@ function MeCard({ open }: { open: boolean }) {
       {open && (
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex items-baseline justify-between gap-2">
-            <span className="text-[13.5px] font-medium">我</span>
+            <span className="text-[13.5px] font-semibold">我</span>
             {wallet && (
-              <span className="font-display text-[11px] text-ink-muted">
+              <span className="font-display text-[11.5px] tabular-nums text-ink-muted">
                 {formatUsd(wallet.availableMicro)}
               </span>
             )}
@@ -174,7 +175,7 @@ function MeCard({ open }: { open: boolean }) {
             <span
               role="img"
               aria-label={`额度已用 ${used}%，剩余 ${formatUsd(wallet.availableMicro)}`}
-              className="h-1 overflow-hidden rounded-full bg-hairline"
+              className="h-1 overflow-hidden rounded-full bg-track"
             >
               <span className="block h-full rounded-full bg-accent" style={{ width: `${used}%` }} />
             </span>

@@ -14,9 +14,10 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
+  type IpcMainInvokeEvent,
+  nativeTheme,
   session,
   shell,
-  type IpcMainInvokeEvent,
 } from 'electron';
 import { createDeviceClient, type DeviceClient } from './device.ts';
 import { createDshRuntime } from './dsh-runtime.ts';
@@ -75,7 +76,8 @@ function createWindow(): BrowserWindow {
     minWidth: 1280,
     minHeight: 720,
     title: 'Oasis',
-    backgroundColor: '#DEDDE7',
+    // 打开窗口、页面还没画出来时的底色：和网页的窗口底色一致，跟着系统的浅色、深色外观
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#161617' : '#F5F5F7',
     autoHideMenuBar: true,
     webPreferences: {
       contextIsolation: true,

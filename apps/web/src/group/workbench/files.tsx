@@ -129,7 +129,7 @@ export function FilePill({ path, name }: { path: string; name?: string }) {
     >
       <span
         aria-hidden="true"
-        className="flex size-[30px] shrink-0 items-center justify-center rounded-full bg-solid font-display text-[9px] font-medium text-on-solid"
+        className="flex size-[30px] shrink-0 items-center justify-center rounded-full bg-well font-display text-[9px] font-semibold text-ink-muted"
       >
         {badgeOf(path)}
       </span>

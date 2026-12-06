@@ -21,10 +21,10 @@ export function TaskTile({ group, maker, now }: { group: TaskGroup; maker?: Make
       to="/canvas/tasks/$runId"
       params={{ runId: group.runId }}
       aria-label={`打开任务 ${group.title}`}
-      className="glass flex min-w-0 flex-col gap-3 rounded-[30px] p-2.5 pb-3.5 text-ink no-underline"
+      className="glass lift flex min-w-0 flex-col gap-3 rounded-panel p-2.5 pb-3.5 text-ink no-underline"
     >
       <span
-        className={`relative grid h-[150px] gap-1 overflow-hidden rounded-[22px] bg-glass-strong oasis-dots ${
+        className={`relative grid h-[150px] gap-1 overflow-hidden rounded-card bg-glass-strong oasis-dots ${
           covers.length > 1 ? 'grid-cols-2' : 'grid-cols-1'
         } ${covers.length > 2 ? 'grid-rows-2' : 'grid-rows-1'}`}
       >

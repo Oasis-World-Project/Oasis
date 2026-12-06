@@ -113,7 +113,7 @@ export function TaskPanel({ group, maker, now }: { group: TaskGroup; maker?: Mak
             {from && <span>· 来自群：{from.title}</span>}
           </p>
           {remove.isError && (
-            <p role="alert" className="m-0 text-[12.5px] text-accent">
+            <p role="alert" className="m-0 text-[12.5px] text-danger">
               {remove.error instanceof ApiError ? remove.error.message : '没删掉，稍后再试。'}
             </p>
           )}

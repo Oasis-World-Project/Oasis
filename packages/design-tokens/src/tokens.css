@@ -1,151 +1,253 @@
 /*
- * Oasis 设计令牌，取值来自原型 v6。
- * 应用主体是「珍珠雾面」：浅灰丁香底 + 柔光 + 磨砂玻璃 + 唯一点睛色珊瑚；
- * 广场和游戏是「午夜蓝 + 金线」。这里只定义 CSS 变量，Tailwind 映射见 theme.css。
+ * Oasis 设计令牌：苹果设计风（Apple Human Interface Guidelines 的桌面端做法，用 CSS 变量落地）。
+ *
+ * 两层：内容层（页面、卡片、聊天窗、气泡）是不透明的平面，靠留白、细线和很轻的投影分层；
+ * 功能层（侧栏、弹层、弹窗）浮在内容上面，才用半透明磨砂材质。颜色按用途起名，浅色、深色各一套，
+ * 跟着系统外观走（prefers-color-scheme），应用里不另设外观开关。
+ * 唯一的强调色是系统蓝：可以点的、主操作、我说的话；群的光（珊瑚、薄荷、天蓝、蜂蜜）是每个群的签名，只放在内容层。
+ * 这里只定义 CSS 变量，Tailwind 映射见 theme.css。
  */
-:root {
-  /* 文字 */
-  --oasis-ink: #262734;
-  --oasis-ink-muted: #545767;
-  --oasis-hairline: rgb(38 39 52 / 0.12);
-  /* 进度环、进度条的底轨 */
-  --oasis-track: rgb(38 39 52 / 0.08);
-  /* 弹层（预览窗）后面压暗的那一层 */
-  --oasis-scrim: rgb(38 39 52 / 0.38);
+:root,
+[data-theme='site'] {
+  color-scheme: light;
 
-  /* 唯一点睛色：发送、@、进度环、开关 */
-  --oasis-accent: #ee5d43;
+  /* 文字：主文字、次要文字（白底 5.1:1）；细线；进度环、进度条的底轨；弹窗后面压暗的那一层 */
+  --oasis-ink: #1d1d1f;
+  --oasis-ink-muted: #6e6e73;
+  --oasis-hairline: rgb(0 0 0 / 0.1);
+  --oasis-track: rgb(120 120 128 / 0.16);
+  --oasis-scrim: rgb(0 0 0 / 0.32);
+
+  /* 强调色（系统蓝，白字 4.7:1）：发送、链接、开关之外的选中、主操作 */
+  --oasis-accent: #0071e3;
   --oasis-on-accent: #ffffff;
-
-  /* 主操作按钮（拉群等）用墨色实底 */
-  --oasis-solid: #262734;
+  /* 「开」：开关打开时的绿；出错、删除这类危险的事用红（白底 5.9:1） */
+  --oasis-positive: #34c759;
+  --oasis-danger: #d70015;
+  --oasis-danger-tint: rgb(215 0 21 / 0.09);
+  /* 实底的主按钮、选中的那一项：和强调色同一个蓝，上面的字永远是白的 */
+  --oasis-solid: var(--oasis-accent);
   --oasis-on-solid: #ffffff;
 
-  /* 底色：浅灰丁香上叠四团柔光 */
-  --oasis-ground: #dedde7;
-  --oasis-glow-1: rgb(255 150 128 / 0.42);
-  --oasis-glow-2: rgb(140 182 250 / 0.4);
-  --oasis-glow-3: rgb(246 200 120 / 0.34);
-  --oasis-glow-4: rgb(190 182 232 / 0.55);
+  /* 窗口底色：很浅的系统灰；上面两团几乎看不出的冷光，让浮在上面的磨砂侧栏有东西可透 */
+  --oasis-ground: #f5f5f7;
+  --oasis-ground-wash-1: rgb(0 113 227 / 0.06);
+  --oasis-ground-wash-2: rgb(175 82 222 / 0.045);
+  /* 两种备用的 AI 光色（真正的光色来自模型目录数据 lineup.ts，这两个给测试和没配光色的 AI 用） */
+  --oasis-glow-1: #ff8a70;
+  --oasis-glow-2: #6fa8ff;
 
-  /* 磨砂玻璃：所有窗口、弹层、气泡共用一种材质 */
-  --oasis-glass: rgb(255 255 255 / 0.42);
-  --oasis-glass-strong: rgb(255 255 255 / 0.6);
-  --oasis-glass-active: rgb(255 255 255 / 0.9);
-  /* 侧栏里「选中」的两层：很淡的一层墨色，不用亮白和阴影。on 是一级入口（人在这一段里），here 是正开着的那个聊天，深一点 */
-  --oasis-nav-on: rgb(38 39 52 / 0.045);
-  --oasis-nav-here: rgb(38 39 52 / 0.09);
+  /* 内容层的面：卡片、窗口（不透明白）；面里一层浅灰的填充（空状态、次要按钮）；最上面的面（弹窗、输入框、分段的滑块） */
+  --oasis-glass: #ffffff;
+  --oasis-glass-strong: rgb(118 118 128 / 0.1);
+  --oasis-glass-active: #ffffff;
+  /* 侧栏里「选中」的两层：一级入口（人在这一段里）很淡，正开着的那个聊天深一点 */
+  --oasis-nav-on: rgb(0 0 0 / 0.045);
+  --oasis-nav-here: rgb(0 0 0 / 0.085);
+  /* 功能层的磨砂材质（侧栏、弹层）：半透明 + 模糊 + 提一点饱和度 */
+  --oasis-material: rgb(246 246 248 / 0.78);
   --oasis-glass-blur: 30px;
-  --oasis-glass-edge: inset 0 0 0 1px rgb(255 255 255 / 0.75);
-  --oasis-glass-edge-strong: inset 0 0 0 1px rgb(255 255 255 / 0.9);
-  --oasis-shadow-panel: 0 24px 60px rgb(70 64 90 / 0.1);
-  --oasis-shadow-raised: 0 4px 14px rgb(70 64 90 / 0.12);
+  /* 描边：面的一圈细线；控件（白底按钮、输入框）的细线加一点点投影，像 macOS 的按钮 */
+  --oasis-glass-edge: inset 0 0 0 1px rgb(0 0 0 / 0.06);
+  --oasis-glass-edge-strong: inset 0 0 0 1px rgb(0 0 0 / 0.1), 0 1px 1.5px rgb(0 0 0 / 0.05);
+  --oasis-shadow-panel:
+    0 0.5px 1px rgb(0 0 0 / 0.03), 0 1px 3px rgb(0 0 0 / 0.03), 0 10px 30px -12px rgb(0 0 0 / 0.08);
+  --oasis-shadow-raised:
+    0 0 0 0.5px rgb(0 0 0 / 0.05), 0 1px 2px rgb(0 0 0 / 0.06), 0 3px 10px rgb(0 0 0 / 0.06);
+  /* 卡片浮起时的影子：更远、更散 */
+  --oasis-shadow-lift:
+    0 1px 2px rgb(0 0 0 / 0.04), 0 8px 18px -6px rgb(0 0 0 / 0.1),
+    0 24px 48px -18px rgb(0 0 0 / 0.14);
+  /* 实底按钮顶上那一道高光 */
+  --oasis-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0) 60%);
 
-  /* 圆角：窗口 / 卡片 / 一行可点的条目（高 42px 的胶囊） */
-  --oasis-radius-panel: 32px;
-  --oasis-radius-card: 26px;
-  --oasis-radius-item: 21px;
+  /* 圆角：窗口 / 卡片 / 一行可点的条目 */
+  --oasis-radius-panel: 22px;
+  --oasis-radius-card: 16px;
+  --oasis-radius-item: 10px;
 
-  /* 字体：正文和标题用 Noto Sans SC（标题 300 细体），数字和 oasis 字标用 Unbounded */
-  --oasis-font-sans: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  --oasis-font-display: 'Unbounded Variable', 'Unbounded', var(--oasis-font-sans);
+  /* 字体：系统字体（苹果电脑上是 SF Pro / 苹方）；Windows 上用随应用打包的 Inter 和思源黑体，长得最接近 */
+  --oasis-font-sans:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter Variable', 'Inter', 'PingFang SC',
+    'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+  /* 数字和 oasis 字标：同一套字体的展示字号，数字等宽 */
+  --oasis-font-display:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter Variable', 'Inter', 'PingFang SC',
+    'Noto Sans SC', sans-serif;
 
-  /* 群页（原型 ②）：聊天窗和工作台是更透的玻璃、圆角更大；弹层是更实的玻璃 */
-  --oasis-glass-window: rgb(255 255 255 / 0.38);
-  --oasis-glass-pop: rgb(250 250 253 / 0.86);
-  --oasis-glass-pop-blur: 36px;
-  --oasis-glass-edge-bright: inset 0 0 0 1px rgb(255 255 255 / 0.95);
-  --oasis-shadow-pop: 0 24px 60px rgb(60 54 84 / 0.18);
-  --oasis-shadow-dialog: 0 40px 90px rgb(60 54 84 / 0.22);
-  --oasis-veil: rgb(214 212 226 / 0.45);
-  --oasis-radius-window: 36px;
-  --oasis-radius-pop: 28px;
-  --oasis-radius-dialog: 40px;
+  /* 群页：聊天窗和工作台是内容层的面；弹层、弹窗是功能层 */
+  --oasis-glass-window: #ffffff;
+  --oasis-glass-pop: rgb(250 250 252 / 0.82);
+  --oasis-glass-pop-blur: 40px;
+  --oasis-glass-edge-bright: inset 0 0 0 1px rgb(0 0 0 / 0.08);
+  --oasis-shadow-pop: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 10px 36px rgb(0 0 0 / 0.16);
+  --oasis-shadow-dialog: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 24px 70px rgb(0 0 0 / 0.24);
+  --oasis-veil: rgb(0 0 0 / 0.22);
+  --oasis-radius-window: 22px;
+  --oasis-radius-pop: 16px;
+  --oasis-radius-dialog: 26px;
 
-  /* 气泡：别人的话是白玻璃，圆角 22、靠头像的一角 8；AI 的气泡带它的光色；我的话是墨色实底 */
-  --oasis-bubble: rgb(255 255 255 / 0.72);
-  --oasis-bubble-edge: inset 0 0 0 1px rgb(255 255 255 / 0.85);
-  --oasis-radius-bubble: 22px;
-  --oasis-radius-tail: 8px;
+  /* 气泡：别人的话是浅灰，AI 的在浅灰上染它的光色，我的话是强调蓝白字；靠头像的那一角小一点 */
+  --oasis-bubble: #e9e9eb;
+  --oasis-bubble-edge: inset 0 0 0 0.5px rgb(0 0 0 / 0.04);
+  --oasis-radius-bubble: 18px;
+  --oasis-radius-tail: 6px;
 
-  /* 输入框的投影、发送钮的投影 */
-  --oasis-shadow-composer: 0 10px 30px rgb(70 64 90 / 0.08);
-  --oasis-shadow-accent: 0 8px 22px rgb(238 93 67 / 0.38);
+  /* 输入框的投影、主按钮的投影 */
+  --oasis-shadow-composer: 0 1px 2px rgb(0 0 0 / 0.05), 0 4px 18px rgb(0 0 0 / 0.05);
+  --oasis-shadow-accent: 0 1px 2px rgb(0 113 227 / 0.25), 0 4px 12px rgb(0 113 227 / 0.22);
 
-  /* @：胶囊的底和字；墨色气泡里的 @ */
-  --oasis-accent-tint: rgb(238 93 67 / 0.12);
-  --oasis-accent-ink: #b5321c;
-  --oasis-accent-soft: #ff9a84;
+  /* @：胶囊的底和字 */
+  --oasis-accent-tint: rgb(0 113 227 / 0.1);
+  --oasis-accent-ink: #0058b0;
 
-  /* 任务箱：本地派送是暖的砂色，云端派送是冷的雾蓝。底色是很淡的一层平色，标记是同色系、字深一点 */
-  --oasis-box-local: rgb(252 247 238 / 0.92);
-  --oasis-box-local-badge: #f1e4ce;
-  --oasis-box-local-ink: #6e4f1f;
-  --oasis-box-cloud: rgb(240 246 253 / 0.92);
-  --oasis-box-cloud-badge: #d9e7f8;
-  --oasis-box-cloud-ink: #274f86;
+  /* 任务箱：本地派送是暖橙，云端派送是蓝。底色是很淡的一层，标记同色系、字深一点 */
+  --oasis-box-local: #fdf6ec;
+  --oasis-box-local-badge: #fde7c8;
+  --oasis-box-local-ink: #8a4b00;
+  --oasis-box-cloud: #f0f6fe;
+  --oasis-box-cloud-badge: #d6e7fc;
+  --oasis-box-cloud-ink: #0058b0;
 
   /* 分段选择的底槽；舞台上有空的 AI 名字前的点 */
-  --oasis-well: rgb(38 39 52 / 0.06);
-  --oasis-dot-idle: rgb(38 39 52 / 0.25);
+  --oasis-well: rgb(118 118 128 / 0.12);
+  --oasis-dot-idle: rgb(60 60 67 / 0.3);
 
-  /* 群页的光（没选时是珊瑚）：主光在聊天窗上方，另两团在右下和左下 */
-  --oasis-room-ground: #dddce6;
-  --oasis-room-1: rgb(255 150 128 / 0.5);
-  --oasis-room-2: rgb(255 128 160 / 0.32);
-  --oasis-room-3: rgb(190 182 232 / 0.6);
+  /* 群页的底：窗口底色 + 顶上一层很淡的群光（随 [data-light] 换） */
+  --oasis-room-ground: var(--oasis-ground);
+  --oasis-light: #ff8a70;
+  --oasis-room-1: color-mix(in srgb, var(--oasis-light) 16%, transparent);
 
-  /* 真人头像：柔色圆形 + 首字，外圈一道白描边；群里按人分几种柔色 */
-  --oasis-person-2: #c9d8ee;
-  --oasis-person-3: #f1d5c2;
-  --oasis-person-4: #d3e3cb;
-  --oasis-person-me: #f2c6d4;
-  --oasis-avatar-ring: 0 0 0 2px rgb(255 255 255 / 0.9);
+  /* 真人头像：像通讯录的字母头像，上浅下深的一种颜色 + 白色首字；群里按人分几种 */
+  --oasis-person-2: #6f97d8;
+  --oasis-person-3: #e0956a;
+  --oasis-person-4: #6fae86;
+  --oasis-person-me: #d97f9f;
+  --oasis-avatar-ring: 0 0 0 0.5px rgb(0 0 0 / 0.08);
+  --oasis-monogram-sheen: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.28),
+    rgb(255 255 255 / 0) 70%
+  );
 
-  /* AI 头像：珍珠白立体形状 + 各自光色（光色来自模型目录数据） */
-  --oasis-pearl: linear-gradient(150deg, #ffffff 20%, #ececf3);
-  --oasis-pearl-ring: inset 0 0 0 1px rgb(255 255 255 / 0.95), 0 2px 8px rgb(70 64 90 / 0.14);
+  /* AI 头像：浅色的圆角方块 + 各自光色描边 */
+  --oasis-pearl: linear-gradient(180deg, #ffffff, #f1f1f4);
+  --oasis-pearl-ring: inset 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 1px 3px rgb(0 0 0 / 0.1);
 }
 
-/* 群主题光：每个群一种光，切群时整屏换光（PRD G-05） */
+/* 深色外观：跟着系统走。官网页（site）有自己的一套浅色，广场本来就是深色，都不跟 */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --oasis-ink: #f5f5f7;
+    --oasis-ink-muted: #98989d;
+    --oasis-hairline: rgb(255 255 255 / 0.12);
+    --oasis-track: rgb(120 120 128 / 0.34);
+    --oasis-scrim: rgb(0 0 0 / 0.5);
+    --oasis-accent: #0a84ff;
+    --oasis-on-accent: #ffffff;
+    --oasis-positive: #30d158;
+    --oasis-danger: #ff453a;
+    --oasis-danger-tint: rgb(255 69 58 / 0.18);
+    --oasis-ground: #161617;
+    --oasis-ground-wash-1: rgb(10 132 255 / 0.08);
+    --oasis-ground-wash-2: rgb(191 90 242 / 0.06);
+    --oasis-glow-1: #ff8e75;
+    --oasis-glow-2: #6aa6ff;
+    --oasis-glass: #1c1c1e;
+    --oasis-glass-strong: rgb(118 118 128 / 0.24);
+    --oasis-glass-active: #2c2c2e;
+    --oasis-nav-on: rgb(255 255 255 / 0.06);
+    --oasis-nav-here: rgb(255 255 255 / 0.11);
+    --oasis-material: rgb(30 30 32 / 0.74);
+    --oasis-glass-edge: inset 0 0 0 1px rgb(255 255 255 / 0.07);
+    --oasis-glass-edge-strong: inset 0 0 0 1px rgb(255 255 255 / 0.1), 0 1px 1.5px rgb(0 0 0 / 0.3);
+    --oasis-shadow-panel: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 30px -12px rgb(0 0 0 / 0.5);
+    --oasis-shadow-raised: 0 0 0 0.5px rgb(255 255 255 / 0.08), 0 2px 10px rgb(0 0 0 / 0.4);
+    --oasis-shadow-lift: 0 1px 2px rgb(0 0 0 / 0.3), 0 16px 40px -12px rgb(0 0 0 / 0.7);
+    --oasis-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.12), rgb(255 255 255 / 0) 60%);
+    --oasis-glass-window: #1c1c1e;
+    --oasis-glass-pop: rgb(40 40 43 / 0.82);
+    --oasis-glass-edge-bright: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+    --oasis-shadow-pop: 0 0 0 0.5px rgb(255 255 255 / 0.12), 0 12px 40px rgb(0 0 0 / 0.5);
+    --oasis-shadow-dialog: 0 0 0 0.5px rgb(255 255 255 / 0.12), 0 24px 70px rgb(0 0 0 / 0.6);
+    --oasis-veil: rgb(0 0 0 / 0.45);
+    --oasis-bubble: #2c2c2e;
+    --oasis-bubble-edge: inset 0 0 0 0.5px rgb(255 255 255 / 0.05);
+    --oasis-shadow-composer: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 18px rgb(0 0 0 / 0.25);
+    --oasis-shadow-accent: 0 1px 2px rgb(10 132 255 / 0.3), 0 4px 12px rgb(10 132 255 / 0.25);
+    --oasis-accent-tint: rgb(10 132 255 / 0.2);
+    --oasis-accent-ink: #64a8ff;
+    --oasis-box-local: #2a2219;
+    --oasis-box-local-badge: #4a3518;
+    --oasis-box-local-ink: #ffb340;
+    --oasis-box-cloud: #18212d;
+    --oasis-box-cloud-badge: #1d3757;
+    --oasis-box-cloud-ink: #64a8ff;
+    --oasis-well: rgb(118 118 128 / 0.24);
+    --oasis-dot-idle: rgb(235 235 245 / 0.3);
+    --oasis-room-1: color-mix(in srgb, var(--oasis-light) 12%, transparent);
+    --oasis-person-2: #5a7fbd;
+    --oasis-person-3: #c07a52;
+    --oasis-person-4: #579270;
+    --oasis-person-me: #b86685;
+    --oasis-avatar-ring: 0 0 0 1px rgb(255 255 255 / 0.1);
+    --oasis-pearl: linear-gradient(180deg, #3a3a3c, #2c2c2e);
+    --oasis-pearl-ring: inset 0 0 0 0.5px rgb(255 255 255 / 0.12), 0 1px 3px rgb(0 0 0 / 0.4);
+  }
+}
+
+/* 增强对比度：次要文字、细线、描边都加深 */
+@media (prefers-contrast: more) {
+  :root {
+    --oasis-ink-muted: #4a4a4f;
+    --oasis-hairline: rgb(0 0 0 / 0.3);
+    --oasis-glass-edge: inset 0 0 0 1px rgb(0 0 0 / 0.3);
+    --oasis-glass-edge-strong: inset 0 0 0 1px rgb(0 0 0 / 0.4);
+    --oasis-glass-edge-bright: inset 0 0 0 1px rgb(0 0 0 / 0.4);
+  }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root {
+    --oasis-ink-muted: #c7c7cc;
+    --oasis-hairline: rgb(255 255 255 / 0.35);
+    --oasis-glass-edge: inset 0 0 0 1px rgb(255 255 255 / 0.35);
+    --oasis-glass-edge-strong: inset 0 0 0 1px rgb(255 255 255 / 0.45);
+    --oasis-glass-edge-bright: inset 0 0 0 1px rgb(255 255 255 / 0.45);
+  }
+}
+
+/* 减少透明度：功能层的磨砂换成不透明 */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --oasis-material: var(--oasis-glass);
+    --oasis-glass-pop: var(--oasis-glass-active);
+  }
+}
+
+/* 群主题光：每个群一种光，切群时顶上那层光跟着换（PRD G-05）；也用在侧栏的光点、AI 气泡之外的群标记 */
 [data-light='coral'] {
-  --oasis-light: #ff9680;
-  --oasis-light-tint: rgb(255 150 128 / 0.22);
-  --oasis-room-ground: #dddce6;
-  --oasis-room-1: rgb(255 150 128 / 0.5);
-  --oasis-room-2: rgb(255 128 160 / 0.32);
-  --oasis-room-3: rgb(190 182 232 / 0.6);
+  --oasis-light: #ff8a70;
 }
 [data-light='mint'] {
-  --oasis-light: #78d6ba;
-  --oasis-light-tint: rgb(120 214 186 / 0.22);
-  --oasis-room-ground: #dce1e2;
-  --oasis-room-1: rgb(120 214 186 / 0.48);
-  --oasis-room-2: rgb(150 200 230 / 0.38);
-  --oasis-room-3: rgb(200 214 190 / 0.6);
+  --oasis-light: #4fcfa8;
 }
 [data-light='sky'] {
-  --oasis-light: #8cb6fa;
-  --oasis-light-tint: rgb(140 182 250 / 0.22);
-  --oasis-room-ground: #dcdde8;
-  --oasis-room-1: rgb(140 182 250 / 0.48);
-  --oasis-room-2: rgb(255 186 150 / 0.34);
-  --oasis-room-3: rgb(186 190 240 / 0.58);
+  --oasis-light: #6fa8ff;
 }
 [data-light='honey'] {
-  --oasis-light: #f6c878;
-  --oasis-light-tint: rgb(246 200 120 / 0.24);
-  --oasis-room-ground: #e0dde4;
-  --oasis-room-1: rgb(246 200 120 / 0.48);
-  --oasis-room-2: rgb(222 150 190 / 0.34);
-  --oasis-room-3: rgb(206 192 226 / 0.58);
+  --oasis-light: #f5b84a;
 }
 [data-light] {
-  --oasis-glow-1: color-mix(in srgb, var(--oasis-light) 46%, transparent);
-  --oasis-glow-2: color-mix(in srgb, var(--oasis-light) 30%, transparent);
+  --oasis-room-1: color-mix(in srgb, var(--oasis-light) 16%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  [data-light] {
+    --oasis-room-1: color-mix(in srgb, var(--oasis-light) 12%, transparent);
+  }
 }
 
-/* 广场与游戏：午夜蓝 + 金线 */
+/* 广场与游戏：午夜蓝 + 金线（自成一体的场景，不跟系统外观） */
 [data-theme='plaza'] {
   --oasis-plaza-night: #0d0c1e;
   --oasis-plaza-gold: #d8b46a;
@@ -155,8 +257,7 @@
   --oasis-font-serif: 'Cinzel', 'Noto Serif SC', 'Songti SC', serif;
 }
 
-/* 官网页（/welcome）：清晨的芦苇灰绿底 + 湖水深青。产品本身的样子（珍珠雾面、各家 AI 的光）
-   只出现在首屏那扇群聊窗口里，整页其余部分保持安静 */
+/* 官网页（/welcome）：清晨的芦苇灰绿底 + 湖水深青。产品本身的样子只出现在首屏那扇群聊窗口里，整页其余部分保持安静 */
 [data-theme='site'] {
   --oasis-site-ground: #edf1ee;
   --oasis-site-ink: #15302e;

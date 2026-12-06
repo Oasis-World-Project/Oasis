@@ -37,7 +37,7 @@ const CATEGORIES: { id: Category; label: string; note: string }[] = [
   { id: 'other', label: '其他模型', note: '只能查看。决策模型 Jev 在幕后帮 AI 们做判断。' },
 ];
 
-const chip = 'rounded-full bg-glass-active px-2.5 py-0.5 text-xs text-ink-muted';
+const chip = 'rounded-full bg-well px-2 py-0.5 text-[11.5px] text-ink-muted';
 const pill =
   'inline-flex h-[34px] items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium no-underline';
 
@@ -52,7 +52,7 @@ function ChatCard({
 }) {
   const named = model.profile.name;
   return (
-    <article className="flex flex-col gap-3 rounded-card bg-glass-strong p-4 shadow-edge-strong">
+    <article className="glass lift flex flex-col gap-3 rounded-card p-4">
       <div className="flex items-center gap-3">
         <AiAvatar mono={model.mono} glow={model.glow} size={44} glowing={!!named} />
         <div className="flex min-w-0 flex-col">
@@ -101,7 +101,7 @@ function ChatCard({
 
 function ToolCard({ model }: { model: ModelEntry }) {
   return (
-    <article className="flex flex-col gap-3 rounded-card bg-glass-strong p-4 shadow-edge-strong">
+    <article className="glass lift flex flex-col gap-3 rounded-card p-4">
       <div className="flex items-center gap-3">
         <AiAvatar mono={model.mono} glow={model.glow} size={44} />
         <div className="flex min-w-0 flex-col">
@@ -150,12 +150,12 @@ export function AisPage() {
     <>
       <header className="flex flex-wrap items-end gap-3.5 px-1.5 pt-1">
         <div className="min-w-0 flex-[1_1_420px]">
-          <h1 className="m-0 text-[38px] font-light leading-[1.15] tracking-[0.02em]">AI 们</h1>
+          <h1 className="m-0 text-[34px] font-bold leading-[1.15] tracking-[-0.028em]">AI 们</h1>
           <p className="mb-0 mt-2 max-w-[640px] text-sm text-ink-muted">
             大语言模型能私聊，你可以给它们换档位、改名字、定人格，设定会带进每一次对话。其他几类模型是它们的工具，干活时由它们调用。
           </p>
         </div>
-        <label className="flex h-11 w-[240px] max-w-full items-center gap-2 rounded-full bg-glass-strong px-4 shadow-edge-strong">
+        <label className="flex h-9 w-[240px] max-w-full items-center gap-2 rounded-item bg-glass-active px-3 shadow-edge-strong focus-within:outline-3 focus-within:outline-accent/50">
           <Search size={16} aria-hidden="true" className="shrink-0 text-ink-muted" />
           <input
             type="search"
@@ -181,7 +181,7 @@ export function AisPage() {
       <div
         role="tablist"
         aria-label="模型类别"
-        className="glass flex max-w-full gap-0.5 self-start overflow-x-auto rounded-full p-1"
+        className="flex max-w-full gap-0.5 self-start overflow-x-auto rounded-item bg-well p-[3px]"
       >
         {CATEGORIES.map((c) => {
           const on = c.id === category;
@@ -192,8 +192,10 @@ export function AisPage() {
               role="tab"
               aria-selected={on}
               onClick={() => setCategory(c.id)}
-              className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border-0 px-4 text-[13.5px] text-ink ${
-                on ? 'bg-glass-active font-medium shadow-raised' : 'bg-transparent'
+              className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[7px] border-0 px-3.5 text-[13px] text-ink ${
+                on
+                  ? 'bg-glass-active font-semibold shadow-raised'
+                  : 'bg-transparent hover:bg-nav-on'
               }`}
             >
               {c.label}
@@ -213,7 +215,7 @@ export function AisPage() {
         </EmptyHint>
       )}
       {start.error && (
-        <p role="alert" className="m-0 px-1 text-sm text-accent">
+        <p role="alert" className="m-0 px-1 text-sm text-danger">
           {start.error instanceof ApiError ? start.error.message : '没能开始私聊，请重试'}
         </p>
       )}

@@ -101,7 +101,7 @@ export function Dashboard({ data }: { data: DashboardData }) {
         </label>
       </div>
       {failed ? (
-        <p className="text-sm text-accent">图表没能打开，请查看下方数据。</p>
+        <p className="text-sm text-danger">图表没能打开，请查看下方数据。</p>
       ) : (
         <div
           ref={host}

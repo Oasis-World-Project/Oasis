@@ -124,7 +124,7 @@ export function AiBody({
       {steps === 0 && todos && todos.length > 0 && <Todos items={todos} live={live} />}
       {said(after, before.length + process.length)}
       {message.status === 'failed' && (
-        <p role="alert" className="m-0 text-[13px] text-accent">
+        <p role="alert" className="m-0 text-[13px] text-danger">
           {message.error ?? '这一轮出错了'}
         </p>
       )}

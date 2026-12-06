@@ -127,7 +127,7 @@ export function HomeBar({
         <div
           role="radiogroup"
           aria-label="动手前问不问"
-          className="flex gap-0.5 rounded-full bg-track p-[3px]"
+          className="flex gap-0.5 rounded-[8px] bg-well p-[2px]"
         >
           {MODES.map((mode) => {
             const on = setup.permissions.mode === mode.value;
@@ -146,7 +146,7 @@ export function HomeBar({
                     permissions: { ...setup.permissions, mode: mode.value },
                   })
                 }
-                className={`h-[26px] rounded-full border-0 px-3 text-[12.5px] ${on ? 'bg-glass-active font-medium text-ink shadow-edge' : 'bg-transparent text-ink-muted'}`}
+                className={`h-[24px] rounded-[6px] border-0 px-3 text-[12.5px] ${on ? 'bg-glass-active font-semibold text-ink shadow-raised' : 'bg-transparent text-ink-muted'}`}
               >
                 {mode.label}
               </button>
@@ -220,7 +220,7 @@ function HomePanel({
       <div
         role="dialog"
         aria-label="这段对话在哪干活"
-        className="absolute bottom-full left-0 z-20 mb-2 flex w-[340px] flex-col gap-2 rounded-card bg-glass-active p-4 text-left text-xs text-ink-muted shadow-raised backdrop-blur-md"
+        className="absolute bottom-full left-0 z-20 mb-2 flex w-[340px] flex-col gap-2 glass-pop rounded-card p-4 text-left text-xs text-ink-muted"
       >
         {place.kind === 'device' && (
           <span className="break-all text-[12.5px] text-ink">{place.folder}</span>
@@ -236,7 +236,7 @@ function HomePanel({
     <div
       role="dialog"
       aria-label="这段对话在哪干活"
-      className="absolute bottom-full left-0 z-20 mb-2 flex w-[340px] flex-col gap-2 rounded-card bg-glass-active p-4 text-left text-xs text-ink-muted shadow-raised backdrop-blur-md"
+      className="absolute bottom-full left-0 z-20 mb-2 flex w-[340px] flex-col gap-2 glass-pop rounded-card p-4 text-left text-xs text-ink-muted"
     >
       {place.kind === 'device' ? (
         <>
@@ -272,7 +272,7 @@ function HomePanel({
         </>
       )}
       {(pickError !== null || error !== null) && (
-        <p role="alert" className="m-0 text-xs text-accent">
+        <p role="alert" className="m-0 text-xs text-danger">
           {pickError ?? (error instanceof ApiError ? error.message : '没存上，请重试')}
         </p>
       )}
@@ -294,7 +294,7 @@ function DeviceNote({
     return <span>在那台电脑上开着 Oasis 桌面版（登录同一个账号）才能干活。</span>;
   if (device.deviceId !== deviceId)
     return <span>这个文件夹在另一台电脑上：那台电脑要开着 Oasis 桌面版。</span>;
-  if (device.problem) return <span className="text-accent">{device.problem}</span>;
+  if (device.problem) return <span className="text-danger">{device.problem}</span>;
   return (
     <span>
       {device.connected ? '这台电脑已连上，可以干活。' : '这台电脑还没连上 Oasis，正在重连…'}

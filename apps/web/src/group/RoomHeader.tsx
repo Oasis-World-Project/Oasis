@@ -43,8 +43,8 @@ function RoomMenu({ onClose }: { onClose: () => void }) {
             onClick={() =>
               void act(() => setGroupOptions(group.id, { speak: option.id })).then(onClose)
             }
-            className={`flex items-center gap-2.5 rounded-[20px] border-0 px-3 py-2.5 text-left text-ink disabled:cursor-default ${
-              on ? 'bg-glass-active' : 'bg-transparent'
+            className={`flex items-center gap-2.5 rounded-item border-0 px-3 py-2.5 text-left text-ink disabled:cursor-default ${
+              on ? 'bg-nav-here' : 'bg-transparent hover:bg-nav-on'
             }`}
           >
             <span className="flex flex-1 flex-col gap-px">
@@ -113,7 +113,7 @@ function DirectHeader() {
     <header className="flex items-center gap-3.5 px-7 pb-3 pt-6">
       {peer && <MemberAvatar member={peer} size={46} />}
       <div className="min-w-0 flex-1">
-        <h1 className="m-0 truncate text-[26px] font-light leading-[1.2] tracking-[0.02em]">
+        <h1 className="m-0 truncate text-[20px] font-semibold leading-[1.25] tracking-[-0.012em]">
           {peer?.displayName ?? '好友'}
         </h1>
         <p className="mb-0 mt-0.5 text-[13px] text-ink-muted">好友{!online && ' · 连接中…'}</p>
@@ -137,7 +137,7 @@ function DmHeader() {
     <header className="flex items-center gap-3.5 px-7 pb-3 pt-6">
       <AiAvatar mono={look.mono} glow={look.glow} size={46} glowing={working} />
       <div className="min-w-0 flex-1">
-        <h1 className="m-0 truncate text-[26px] font-light leading-[1.2] tracking-[0.02em]">
+        <h1 className="m-0 truncate text-[20px] font-semibold leading-[1.25] tracking-[-0.012em]">
           {group.customTitle ?? look.name}
         </h1>
         <p className="mb-0 mt-0.5 truncate text-[13px] text-ink-muted" title={place}>
@@ -164,7 +164,7 @@ function GroupHeader({ children }: { children: ReactNode }) {
     <header className="relative px-7 pt-6">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <h1 className="m-0 truncate text-[30px] font-light leading-[1.2] tracking-[0.02em]">
+          <h1 className="m-0 truncate text-[22px] font-semibold leading-[1.25] tracking-[-0.015em]">
             {group.title}
           </h1>
           <p className="mb-0 mt-1 text-[13px] text-ink-muted">
@@ -192,7 +192,7 @@ function GroupHeader({ children }: { children: ReactNode }) {
           aria-label="群设置"
           aria-expanded={open === 'menu'}
           onClick={() => setOpen(open === 'menu' ? null : 'menu')}
-          className="flex size-[42px] shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-glass-strong text-ink shadow-edge-strong"
+          className="flex size-[42px] shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-glass-active hover:bg-nav-on text-ink shadow-edge-strong"
         >
           <Ellipsis size={18} aria-hidden="true" />
         </button>

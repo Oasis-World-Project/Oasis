@@ -88,7 +88,7 @@ export function DesktopUpdatePrompt({ pollMs }: { pollMs?: number }) {
         <button
           type="button"
           onClick={postpone}
-          className="h-10 rounded-full border-0 bg-glass-strong px-5 text-sm text-ink shadow-edge-strong"
+          className="h-10 rounded-full border-0 bg-glass-active hover:bg-nav-on px-5 text-sm text-ink shadow-edge-strong"
         >
           下次再说
         </button>

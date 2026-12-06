@@ -10,7 +10,7 @@ export type TaskState =
   'wait' | 'doing' | 'fixing' | 'asking' | 'confirm' | 'paused' | 'failed' | 'done';
 export const TASK_STATE: Record<
   TaskState,
-  { label: string; tone: 'muted' | 'accent' | 'solid' | 'alert' }
+  { label: string; tone: 'muted' | 'accent' | 'solid' | 'alert' | 'danger' }
 > = {
   wait: { label: '待开始', tone: 'muted' },
   doing: { label: '进行中', tone: 'accent' },
@@ -18,7 +18,7 @@ export const TASK_STATE: Record<
   asking: { label: '等你回答', tone: 'alert' },
   confirm: { label: '等你确认', tone: 'alert' },
   paused: { label: '停下了', tone: 'muted' },
-  failed: { label: '出错了', tone: 'accent' },
+  failed: { label: '出错了', tone: 'danger' },
   done: { label: '已完成', tone: 'solid' },
 };
 /** 只看任务卡能定的状态（聊天消息没读全时用；读全了的见 workbench/tasks.ts） */
@@ -47,8 +47,9 @@ export const taskStatus = (card: Pick<TaskData, 'status' | 'fixing' | 'open' | '
 export const STATE_TONE: Record<(typeof TASK_STATE)[TaskState]['tone'], string> = {
   muted: 'bg-well text-ink-muted',
   accent: 'bg-accent-tint text-accent-ink',
-  alert: 'bg-accent-ink text-on-accent',
+  alert: 'bg-accent text-on-accent',
   solid: 'bg-well text-ink',
+  danger: 'bg-danger-tint text-danger',
 };
 
 /** 用时：几小时几分、几分几秒 */

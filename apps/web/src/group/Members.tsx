@@ -33,7 +33,7 @@ export function PullFriends() {
   const inside = new Set(group.members.map((member) => member.userId));
   const friends = (data?.friends ?? []).filter((friend) => !inside.has(friend.profile.id));
   return (
-    <div className="flex flex-col gap-2 border-0 border-t border-solid border-hairline pt-3">
+    <div className="flex flex-col gap-2 border-0 border-t border-hairline pt-3">
       <span className="text-[13px] font-medium">拉好友进群</span>
       {friends.length === 0 ? (
         <span className="text-xs text-ink-muted">
@@ -76,10 +76,7 @@ export function MyNickname() {
     void act(() => setGroupNickname(group.id, value.trim()));
   };
   return (
-    <form
-      onSubmit={save}
-      className="flex items-end gap-2 border-0 border-t border-solid border-hairline pt-3"
-    >
+    <form onSubmit={save} className="flex items-end gap-2 border-0 border-t border-hairline pt-3">
       <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-ink-muted">
         我在本群的昵称
         <input

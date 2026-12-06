@@ -57,7 +57,7 @@ export function AddFriendDialog({ me, onClose }: { me: string; onClose: () => vo
     >
       <div className="flex items-start gap-3">
         <div className="flex-1">
-          <h2 className="m-0 text-2xl font-light">加好友</h2>
+          <h2 className="m-0 text-[22px] font-semibold tracking-[-0.015em]">加好友</h2>
           <p className="mb-0 mt-1 text-[13px] text-ink-muted">
             输入对方的账号 ID（8 位数字，在「我」页里能看到自己的）。
           </p>
@@ -87,7 +87,7 @@ export function AddFriendDialog({ me, onClose }: { me: string; onClose: () => vo
         </button>
       </form>
       {found && (
-        <div className="flex flex-col gap-3 rounded-card bg-glass-strong p-4 shadow-edge-strong">
+        <div className="flex flex-col gap-3 rounded-card bg-glass-strong p-4">
           <div className="flex items-center gap-3">
             <PersonAvatar
               label={found.name}
@@ -130,7 +130,7 @@ export function AddFriendDialog({ me, onClose }: { me: string; onClose: () => vo
         </div>
       )}
       {error && (
-        <p role="alert" className="m-0 text-[13px] text-accent">
+        <p role="alert" className="m-0 text-[13px] text-danger">
           {error}
         </p>
       )}

@@ -126,8 +126,8 @@ export function ArtifactCard({
 }) {
   return (
     <article
-      className={`glass flex min-w-0 flex-col ${
-        compact ? 'gap-2 rounded-[22px] p-2 pb-2.5' : 'gap-3 rounded-[30px] p-2.5 pb-3.5'
+      className={`glass lift flex min-w-0 flex-col ${
+        compact ? 'gap-2 rounded-card p-2 pb-2.5' : 'gap-3 rounded-panel p-2.5 pb-3.5'
       }`}
     >
       <Link
@@ -135,7 +135,7 @@ export function ArtifactCard({
         params={{ artifactId: artifact.id }}
         aria-label={`打开 ${artifact.application ? artifact.application.root : artifact.name}`}
         className={`relative block overflow-hidden bg-glass-strong oasis-dots ${
-          compact ? 'h-[112px] rounded-[16px]' : 'h-[168px] rounded-[22px]'
+          compact ? 'h-[112px] rounded-card' : 'h-[168px] rounded-card'
         }`}
       >
         <Thumb artifact={artifact} />

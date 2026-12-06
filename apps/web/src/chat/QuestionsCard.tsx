@@ -80,7 +80,7 @@ export function QuestionsCard({
                 value={custom[question.id] ?? ''}
                 onChange={(e) => setCustom((old) => ({ ...old, [question.id]: e.target.value }))}
                 disabled={busy}
-                className="min-h-9 rounded-full bg-glass-strong px-3.5 text-[13.5px] text-ink shadow-edge-strong outline-none placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-accent"
+                className="min-h-9 rounded-full bg-glass-active px-3.5 text-[13.5px] text-ink shadow-edge-strong outline-none placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-accent"
               />
             )}
           </fieldset>

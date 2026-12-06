@@ -35,7 +35,7 @@ import type { SidebarSection } from './use-sidebar-state.ts';
 
 /** 侧栏里的一行。选中的底色两层各自加：一级入口用 nav-on，聊天列表里正开着的那个用 nav-here */
 export const ITEM_BASE =
-  'flex h-[42px] items-center rounded-item text-ink no-underline transition-colors hover:bg-glass-strong aria-[current=page]:font-medium';
+  'flex h-9 items-center rounded-item text-[13.5px] text-ink no-underline hover:bg-nav-on aria-[current=page]:font-semibold';
 const CHAT_ITEM = `${ITEM_BASE} aria-[current=page]:bg-nav-here`;
 
 /** 对一段聊天能做的一件事 */
@@ -234,7 +234,7 @@ function RenameDialog({
           className="h-11 min-w-0 rounded-full border-0 bg-glass-active px-[18px] text-[15px] text-ink shadow-edge-strong"
         />
         {error && (
-          <p role="alert" className="m-0 text-[13px] text-accent">
+          <p role="alert" className="m-0 text-[13px] text-danger">
             {error}
           </p>
         )}
@@ -253,7 +253,7 @@ function RenameDialog({
 }
 
 const MENU_ITEM =
-  'flex h-10 cursor-pointer items-center gap-2.5 rounded-[14px] border-0 bg-transparent px-3 text-left text-sm hover:bg-glass-active';
+  'flex h-10 cursor-pointer items-center gap-2.5 rounded-[14px] border-0 bg-transparent px-3 text-left text-sm hover:bg-nav-here';
 /** 菜单一项的高度和上下的留白：算菜单放在按钮下面还是上面 */
 const MENU_ROW = 42;
 const MENU_PAD = 16;
@@ -303,7 +303,7 @@ function ChatRow({ chat, open, back }: { chat: Chat; open: boolean; back: '/grou
           aria-haspopup="menu"
           aria-expanded={menu !== null}
           onClick={(event) => openMenu(event.currentTarget)}
-          className="absolute right-1.5 top-1/2 flex size-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-ink-muted opacity-0 hover:bg-glass-active hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 aria-expanded:bg-glass-active aria-expanded:opacity-100"
+          className="absolute right-1.5 top-1/2 flex size-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-ink-muted opacity-0 hover:bg-nav-here hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 aria-expanded:bg-glass-active aria-expanded:opacity-100"
         >
           <Ellipsis size={16} aria-hidden="true" />
         </button>
@@ -314,7 +314,7 @@ function ChatRow({ chat, open, back }: { chat: Chat; open: boolean; back: '/grou
           role="menu"
           at={menu}
           onClose={() => setMenu(null)}
-          className="w-[168px] gap-0.5 rounded-[20px] p-2"
+          className="w-[168px] gap-0.5 rounded-item p-2"
         >
           {chat.actions.map((action) => {
             const Icon = action.kind === 'rename' ? Pencil : action.icon;
@@ -327,7 +327,7 @@ function ChatRow({ chat, open, back }: { chat: Chat; open: boolean; back: '/grou
                   setMenu(null);
                   setDoing(action);
                 }}
-                className={`${MENU_ITEM} ${action.kind === 'confirm' && action.danger ? 'text-accent' : 'text-ink'}`}
+                className={`${MENU_ITEM} ${action.kind === 'confirm' && action.danger ? 'text-danger' : 'text-ink'}`}
               >
                 <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
                 {action.kind === 'rename' ? '重命名' : action.label}
@@ -403,7 +403,7 @@ export function ChatSection({
         (chats.length > 0 ? (
           // 多了在这里面滚：最多露出 6 行，窗口矮的时候跟着再缩
           <ul
-            className={`scroll-rail m-0 flex max-h-[262px] min-h-0 list-none flex-col overflow-y-auto p-0 ${
+            className={`scroll-rail m-0 flex max-h-[226px] min-h-0 list-none flex-col overflow-y-auto p-0 ${
               open ? 'gap-0.5 pr-1' : 'items-center gap-1'
             }`}
           >

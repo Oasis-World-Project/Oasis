@@ -13,7 +13,19 @@ import {
   type RouterHistory,
 } from '@tanstack/react-router';
 import { ApiError, isConnectionError } from './api/client.ts';
-import { meQuery } from './api/queries.ts';
+import {
+  aiSettingsQuery,
+  artifactQuery,
+  artifactsQuery,
+  dmsQuery,
+  friendsQuery,
+  groupsQuery,
+  meQuery,
+  modelsQuery,
+  roomSnapshotQuery,
+  tasksQuery,
+  walletQuery,
+} from './api/queries.ts';
 import { desktop } from './desktop/sync.ts';
 import { AppShell, PAGE_SCROLL_ID } from './layout/AppShell.tsx';
 import { AiSettingsPage } from './pages/AiSettingsPage.tsx';
@@ -110,6 +122,19 @@ function safeRedirect(value: unknown): string | undefined {
   return typeof value === 'string' && /^\/(?![/\\])/.test(value) ? value : undefined;
 }
 
+/**
+ * 换页前先把新页面要的数据备好，页面一画出来就是完整的，换页的淡入里不会先空一下再蹦出内容。
+ * 鼠标移到链接上就开始（defaultPreload: 'intent'）；点下去最多再等 180ms（比 pendingMs 短，不会出现「加载中」），
+ * 没读完的照旧由页面自己接着读。读失败不拦换页，页面自己会报
+ */
+const WARM_WAIT_MS = 180;
+function warm(...loads: Promise<unknown>[]) {
+  return Promise.race([
+    Promise.allSettled(loads),
+    new Promise((done) => setTimeout(done, WARM_WAIT_MS)),
+  ]).then(() => undefined);
+}
+
 const rootRoute = createRootRouteWithContext<RouterContext>()({
   component: Outlet,
   errorComponent: ConnectionFailure,
@@ -141,16 +166,29 @@ const shellRoute = createRoute({
   component: AppShell,
 });
 
-const homeRoute = createRoute({ getParentRoute: () => shellRoute, path: '/', component: HomePage });
+const homeRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: '/',
+  loader: ({ context: { queryClient: q } }) =>
+    warm(
+      q.ensureQueryData(dmsQuery),
+      q.ensureQueryData(walletQuery),
+      q.ensureQueryData(modelsQuery),
+    ),
+  component: HomePage,
+});
 const aisRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: '/ais',
+  loader: ({ context: { queryClient: q } }) =>
+    warm(q.ensureQueryData(modelsQuery), q.ensureQueryData(aiSettingsQuery)),
   component: AisPage,
 });
 /** 一个 AI 的设置页：档位、名字、人格…… */
 const aiSettingsRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: '/ais/$key',
+  loader: ({ context: { queryClient: q } }) => warm(q.ensureQueryData(modelsQuery)),
   component: AiSettingsPage,
 });
 const canvasRoute = createRoute({
@@ -160,12 +198,26 @@ const canvasRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): { conversation?: string | undefined } => ({
     conversation: typeof search.conversation === 'string' ? search.conversation : undefined,
   }),
+  loader: ({ context: { queryClient: q } }) =>
+    warm(
+      q.ensureQueryData(tasksQuery),
+      q.ensureQueryData(artifactsQuery()),
+      q.ensureQueryData(dmsQuery),
+      q.ensureQueryData(modelsQuery),
+    ),
   component: CanvasPage,
 });
 /** 画布上点开一个任务：它的成品和素材 */
 const taskRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: '/canvas/tasks/$runId',
+  loader: ({ context: { queryClient: q } }) =>
+    warm(
+      q.ensureQueryData(tasksQuery),
+      q.ensureQueryData(artifactsQuery()),
+      q.ensureQueryData(dmsQuery),
+      q.ensureQueryData(modelsQuery),
+    ),
   component: TaskPage,
 });
 /** 在画布里打开一个成果 */
@@ -173,6 +225,13 @@ const artifactRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: '/canvas/artifacts/$artifactId',
   staticData: { fixedHeight: true },
+  loader: ({ context: { queryClient: q }, params }) =>
+    warm(
+      q.ensureQueryData(artifactQuery(params.artifactId)),
+      q.ensureQueryData(tasksQuery),
+      q.ensureQueryData(dmsQuery),
+      q.ensureQueryData(modelsQuery),
+    ),
   component: ArtifactPage,
 });
 const taskSearch = (search: Record<string, unknown>): { task?: string | undefined } => ({
@@ -181,6 +240,7 @@ const taskSearch = (search: Record<string, unknown>): { task?: string | undefine
 const groupsRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: '/groups',
+  loader: ({ context: { queryClient: q } }) => warm(q.ensureQueryData(groupsQuery)),
   component: GroupsPage,
 });
 const groupRoute = createRoute({
@@ -189,11 +249,19 @@ const groupRoute = createRoute({
   // ?task= 进来就弹出这个任务的窗（画布里群任务的「看过程」）
   validateSearch: taskSearch,
   staticData: { fixedHeight: true },
+  loader: ({ context: { queryClient: q }, params }) =>
+    warm(q.ensureQueryData(roomSnapshotQuery(params.groupId)), q.ensureQueryData(modelsQuery)),
   component: ChatPage,
 });
 const dmsRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: '/dms',
+  loader: ({ context: { queryClient: q } }) =>
+    warm(
+      q.ensureQueryData(dmsQuery),
+      q.ensureQueryData(friendsQuery),
+      q.ensureQueryData(modelsQuery),
+    ),
   component: DmsPage,
 });
 const dmRoute = createRoute({
@@ -202,6 +270,11 @@ const dmRoute = createRoute({
   // ?task= 进来就弹出这个任务的窗（画布里任务的「看过程」）
   validateSearch: taskSearch,
   staticData: { fixedHeight: true },
+  loader: ({ context: { queryClient: q }, params }) =>
+    warm(
+      q.ensureQueryData(roomSnapshotQuery(params.conversationId)),
+      q.ensureQueryData(modelsQuery),
+    ),
   component: ChatPage,
 });
 /** 和一个好友的私聊：和群、和 AI 的私聊是同一页（两个人、没有 AI） */
@@ -209,9 +282,17 @@ const chatRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: '/chats/$chatId',
   staticData: { fixedHeight: true },
+  loader: ({ context: { queryClient: q }, params }) =>
+    warm(q.ensureQueryData(roomSnapshotQuery(params.chatId))),
   component: ChatPage,
 });
-const meRoute = createRoute({ getParentRoute: () => shellRoute, path: '/me', component: MePage });
+const meRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: '/me',
+  loader: ({ context: { queryClient: q } }) =>
+    warm(q.ensureQueryData(meQuery), q.ensureQueryData(walletQuery)),
+  component: MePage,
+});
 const plazaRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/plaza',
@@ -245,6 +326,11 @@ export function createAppRouter(options: { queryClient: QueryClient; history?: R
     history: options.history,
     context: { queryClient: options.queryClient },
     defaultPreload: 'intent',
+    // 数据的新旧由 React Query 管（loader 里的 ensureQueryData 有缓存就不再读）：每次换页都跑一遍 loader，
+    // 聊天页才拿得到刚读的房间快照
+    defaultPreloadStaleTime: 0,
+    // 换页用浏览器的 View Transitions 做淡入（样式在 styles.css；系统要求减弱动态效果时不动）
+    defaultViewTransition: true,
     defaultPendingComponent: ConnectionFailure,
     defaultPendingMs: 200,
     // 换页时外壳里滚动的那一块回到顶上（整页不滚了，路由自带的回顶管不到它）

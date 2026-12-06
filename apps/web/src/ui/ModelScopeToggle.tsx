@@ -20,9 +20,9 @@ export function ModelScopeToggle() {
       aria-checked={on}
       disabled={!settings.data || change.isPending}
       onClick={() => change.mutate({ domesticOnly: !on })}
-      className="flex w-full items-center gap-3 rounded-card border-0 bg-glass-strong px-4 py-3 text-left text-ink shadow-edge-strong disabled:opacity-60"
+      className="glass flex w-full items-center gap-3 rounded-card border-0 px-4 py-3 text-left text-ink active:scale-[0.99] disabled:opacity-60"
     >
-      <MapPin size={18} aria-hidden="true" />
+      <MapPin size={18} aria-hidden="true" className="text-accent" />
       <span className="flex flex-1 flex-col">
         <span className="text-[14px] font-medium">只用国内模型</span>
         <span className="text-[12px] text-ink-muted">
@@ -35,9 +35,11 @@ export function ModelScopeToggle() {
       </span>
       <span
         aria-hidden="true"
-        className={`flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 shadow-edge-strong ${on ? 'justify-end bg-accent' : 'justify-start bg-glass-active'}`}
+        className={`flex h-[22px] w-[38px] shrink-0 items-center rounded-full p-[2px] transition-colors duration-300 ${on ? 'bg-positive' : 'bg-track'}`}
       >
-        <span className={`size-4 rounded-full ${on ? 'bg-on-accent' : 'bg-solid'}`} />
+        <span
+          className={`size-[18px] rounded-full bg-on-accent shadow-raised transition-[translate] duration-300 ease-[var(--ease-spring)] ${on ? 'translate-x-4' : ''}`}
+        />
       </span>
     </button>
   );

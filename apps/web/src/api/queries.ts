@@ -150,6 +150,17 @@ export const groupSnapshot = (id: string, before?: number) =>
     `/conversation/v1/groups/${id}${before === undefined ? '' : `?before=${before}`}`,
     GroupSnapshot,
   );
+/**
+ * 换页前先读好的那一份房间快照（路由的 loader 在鼠标移到链接上时就开始读）：聊天页一打开就用它画出来，
+ * 不用等推送连上。只认刚读的（见 use-group-room.ts 的 WARM_MS），旧的不用，免得画出过时的消息
+ */
+export const roomSnapshotQuery = (id: string) =>
+  queryOptions({
+    queryKey: ['room-snapshot', id],
+    queryFn: () => groupSnapshot(id),
+    staleTime: 5_000,
+    gcTime: 30_000,
+  });
 export const removeGroupMember = (id: string, userId: string) =>
   apiVoid(`/conversation/v1/groups/${id}/members/${userId}`, { method: 'DELETE' });
 /** 群的金库：现在有多少、每个人存了多少、叫 AI 花了多少 */

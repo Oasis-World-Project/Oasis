@@ -53,8 +53,8 @@
 11. **服务骨架**：每个服务都用 `@oasis/service-kit` 的 `startService` 启动，不自己写监听、探针、信号处理。统一接口：`/health`、`/ready`、`/v1/meta`；业务接口放 `/v1/*`，服务间接口放 `/internal/*`（gateway 不转发）。端口：gateway 8080，其余 4101–4109（见 README）。唯一例外：model-gateway 另开 4118 的数字人入口（同样用 service-kit 的 `createHttpServer`），只有一条路径，给 LiveAvatar 回调大模型；不和主端口合并，因为主端口的 `/internal/*` 只认请求头里的付费人。Node 服务的镜像统一用 `infra/images/node-service/Dockerfile` 按 `SERVICE` 参数构建。相对导入写 `.ts` 后缀，只用可擦除的 TS 语法（不用 enum、namespace、参数属性）。
 12. **前端约定**：
     - **以桌面端为准（用户 2026-11-07）**：产品面向 Electron 桌面窗口；功能设计、实现和验收都以桌面端为准。用浏览器直接打开只需能用，不为浏览器单独做降级、兼容或专门功能，也不把「浏览器里做不到」当成限制。
-    - 颜色、阴影、圆角、字体一律来自 `@oasis/design-tokens`（CSS 变量 + Tailwind 主题），`apps/web/src` 里不写裸色值（`#xxx`、`rgb()` 等）；缺少的令牌先加进 `packages/design-tokens`。`pnpm check:engineering` 的 tokens 检查和 pre-commit 钩子会拦截。
-    - 应用主体是「珍珠雾面」，广场和游戏是「午夜蓝 + 金线」（`data-theme="plaza"`），官网页是「清晨湖水」（`data-theme="site"`），群主题光用 `data-light="coral|mint|sky|honey"`。
+    - 颜色、阴影、圆角、字体一律来自 `@oasis/design-tokens`（CSS 变量 + Tailwind 主题），`apps/web/src` 里不写裸色值（`#xxx`、`rgb()` 等）；缺少的令牌先加进 `packages/design-tokens`。不写 `border-solid`（令牌里有 `--color-solid`，Tailwind v4 会把它当成边框颜色，细线就成了蓝色；边框默认就是实线）。`pnpm check:engineering` 的 tokens 检查和 pre-commit 钩子会拦截这两条。
+    - 应用主体是苹果设计风（2026-12-06）：系统字体（Windows 上是打包的 Inter + 思源黑体）；内容层（页面、卡片、聊天窗、气泡）是不透明的面，只有功能层（侧栏、弹层、弹窗）用磨砂材质；强调色是系统蓝，危险的事用 `danger` 红，开关打开是 `positive` 绿；浅色、深色跟着系统外观（`prefers-color-scheme`），应用里不另设开关。广场和游戏是「午夜蓝 + 金线」（`data-theme="plaza"`），官网页是「清晨湖水」（`data-theme="site"`），群主题光用 `data-light="coral|mint|sky|honey"`。
     - 侧栏 7 个入口就是全部一级页面；群聊、私聊不显示未读数字或红点（PRD G-02）。
     - **确认一律弹窗（用户 2026-12-04）**：删除、移出、清空这类要再问一句的事，用 `chat/parts.tsx` 的 `ConfirmDialog`（带按钮的 `ConfirmButton`）弹出确认弹窗，不在原地换成一行说明加「确定」「取消」。所有弹窗都建在 `ui/Dialog.tsx` 这一个外壳上，不另写遮罩。对一段聊天的重命名、清空、删除（解散、退出）在侧栏列表每一行的「⋯」里，不放在聊天页头。
     - 外壳（`layout/AppShell.tsx`）固定一屏高、整页不滚：页面不按窗口高度给自己定高（`100vh`、`h-screen`），不用 `sr-only`（给读屏的说明写 `aria-label`）；占满一屏的页面在路由上标 `fixedHeight`，其余的在外壳右侧那一块里滚。`pnpm check:engineering` 的 layout 检查和 pre-commit 钩子会拦截。

@@ -564,7 +564,7 @@ function ModelPreviewSession({ file }: { file: PreviewFile }) {
       </div>
       <div className="border-t border-hairline px-4 py-2 text-xs leading-relaxed text-ink-muted">
         {descriptor && error && (
-          <p role="status" className="m-0 text-accent">
+          <p role="status" className="m-0 text-danger">
             {error}
           </p>
         )}

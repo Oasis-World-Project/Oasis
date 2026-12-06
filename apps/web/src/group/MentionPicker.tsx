@@ -23,7 +23,7 @@ export function MentionPicker({
       label="召唤谁"
       role="listbox"
       onClose={onClose}
-      className={`${anchor} left-[18px] w-[500px] max-w-[calc(100%-36px)] gap-3.5 rounded-[30px] p-4`}
+      className={`${anchor} left-[18px] w-[500px] max-w-[calc(100%-36px)] gap-3.5 rounded-panel p-4`}
     >
       <div className="flex items-center justify-between">
         <span className="text-[15px] font-medium">召唤谁来回答</span>
@@ -50,7 +50,7 @@ export function MentionPicker({
                 role="option"
                 aria-selected="false"
                 onClick={() => onPick({ kind: 'ai', key: ai.key })}
-                className="flex w-[86px] cursor-pointer flex-col items-center gap-1.5 rounded-[22px] border-0 bg-bubble pb-2.5 pt-3 text-ink shadow-edge-bright"
+                className="flex w-[86px] cursor-pointer flex-col items-center gap-1.5 rounded-card border-0 bg-glass-active pb-2.5 pt-3 text-ink shadow-edge-bright"
               >
                 <AiAvatar mono={look.mono} glow={look.glow} size={40} glowing={working(ai)} />
                 <span className="max-w-full truncate px-1 text-[13px] font-medium">
@@ -74,7 +74,7 @@ export function MentionPicker({
               role="option"
               aria-selected="false"
               onClick={() => onPick({ kind: 'user', userId: member.userId })}
-              className="flex h-[34px] cursor-pointer items-center gap-1.5 rounded-full border-0 bg-bubble py-0 pl-1 pr-3 text-[13px] text-ink"
+              className="flex h-[34px] cursor-pointer items-center gap-1.5 rounded-full border-0 bg-glass-strong py-0 pl-1 pr-3 text-[13px] text-ink"
             >
               <MemberAvatar member={member} size={26} />
               {member.displayName}

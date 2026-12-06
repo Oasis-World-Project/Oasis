@@ -16,7 +16,7 @@ export function FileChip({ file, onOpen }: { file: PreviewFile; onOpen: () => vo
       >
         <span
           aria-hidden="true"
-          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-solid font-display text-[8.5px] font-medium text-on-solid"
+          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-well font-display text-[8.5px] font-semibold text-ink-muted"
         >
           {badgeOf(file.path)}
         </span>

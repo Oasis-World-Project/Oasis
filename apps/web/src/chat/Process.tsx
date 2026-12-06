@@ -10,7 +10,7 @@ function StepIcon({ status, label }: { status: StepPart['status']; label?: strin
   const named = label ? ({ role: 'img', 'aria-label': label } as const) : { 'aria-hidden': true };
   if (status === 'running')
     return <LoaderCircle size={13} {...named} className="animate-spin text-accent" />;
-  if (status === 'failed') return <X size={13} {...named} className="text-accent" />;
+  if (status === 'failed') return <X size={13} {...named} className="text-danger" />;
   return <Check size={13} {...named} className="text-ink-muted" />;
 }
 
@@ -91,7 +91,7 @@ export function ProcessBody({
                 <span className="min-w-0 break-words">{part.label}</span>
               </span>
               {part.detail && (
-                <span className="whitespace-pre-wrap break-words pl-5 text-[12px] text-accent">
+                <span className="whitespace-pre-wrap break-words pl-5 text-[12px] text-danger">
                   {part.detail}
                 </span>
               )}

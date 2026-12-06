@@ -76,7 +76,7 @@ function Composer({
       aria-label="这里要怎么改"
       onSubmit={submit}
       onKeyDown={(event) => event.key === 'Escape' && onCancel()}
-      className="flex flex-col gap-2.5 rounded-[22px] bg-bubble p-3.5 text-left shadow-panel"
+      className="flex flex-col gap-2.5 rounded-card bg-glass-active p-3.5 text-left shadow-panel"
     >
       <span className="text-xs text-ink-muted">
         选中了：<span className="font-medium text-ink">{where}</span>
@@ -175,7 +175,7 @@ export function ArtifactPage() {
         <Link to="/canvas" aria-label="回到画布" className={ROUND}>
           <ArrowLeft size={17} aria-hidden="true" />
         </Link>
-        <p className={`m-0 pt-6 text-sm ${isError ? 'text-accent' : 'text-ink-muted'}`}>
+        <p className={`m-0 pt-6 text-sm ${isError ? 'text-danger' : 'text-ink-muted'}`}>
           {isError ? '没找到这个成果。' : '正在打开…'}
         </p>
       </section>
@@ -395,7 +395,7 @@ export function ArtifactPage() {
               <div
                 role="radiogroup"
                 aria-label="点一下是操作还是选取"
-                className="flex gap-0.5 rounded-full bg-well p-[3px]"
+                className="flex gap-0.5 rounded-item bg-well p-[3px]"
               >
                 {[
                   { on: !picking, label: '操作', set: false },
@@ -407,7 +407,7 @@ export function ArtifactPage() {
                     role="radio"
                     aria-checked={mode.on}
                     onClick={() => setPicking(mode.set)}
-                    className={`h-8 cursor-pointer rounded-full border-0 px-3.5 text-[13px] text-ink ${mode.on ? 'bg-on-solid font-medium shadow-raised' : 'bg-transparent'}`}
+                    className={`h-7 cursor-pointer rounded-[7px] border-0 px-3.5 text-[13px] text-ink ${mode.on ? 'bg-glass-active font-semibold shadow-raised' : 'bg-transparent'}`}
                   >
                     {mode.label}
                   </button>
@@ -422,7 +422,7 @@ export function ArtifactPage() {
                 : made}
             </span>
             {(notice ?? save.isError) && (
-              <span role="alert" className="text-[12.5px] text-accent">
+              <span role="alert" className="text-[12.5px] text-danger">
                 {notice ?? (save.error instanceof ApiError ? save.error.message : '没存上，请重试')}
               </span>
             )}

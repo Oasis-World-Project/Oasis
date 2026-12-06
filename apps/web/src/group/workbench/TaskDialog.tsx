@@ -183,7 +183,9 @@ export function TaskDialog({
         <AiStack keys={task.ais} size={48} glowing={task.live} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="m-0 break-words text-[28px] font-light leading-[1.2]">{task.title}</h2>
+            <h2 className="m-0 break-words text-[22px] font-semibold leading-[1.25] tracking-[-0.015em]">
+              {task.title}
+            </h2>
             <StateTag state={task.state} />
           </div>
           <p className="m-0 mt-1.5 flex flex-wrap items-center gap-2 text-[13px] text-ink-muted">

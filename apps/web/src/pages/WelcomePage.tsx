@@ -105,7 +105,7 @@ export function WelcomePage() {
       <header className="mx-auto grid max-w-[1240px] items-center gap-12 px-6 pb-12 pt-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:px-10 lg:pt-10">
         <div className="flex flex-col gap-7">
           {/* 两行各自不断开（「方」单独掉到下一行很难看），字号随窗口宽度在 40–60px 之间变 */}
-          <h1 className="m-0 flex flex-col text-[clamp(40px,4.2vw,60px)] font-light leading-[1.15] tracking-[-0.02em]">
+          <h1 className="m-0 flex flex-col text-[clamp(40px,4.2vw,60px)] font-bold leading-[1.1] tracking-[-0.03em]">
             <span className="whitespace-nowrap">人和 AI</span>
             <span className="whitespace-nowrap">待在一起的地方</span>
           </h1>
@@ -141,7 +141,7 @@ export function WelcomePage() {
       </section>
 
       <section id="scenes" className="mx-auto max-w-[1240px] scroll-mt-6 px-6 pb-28 lg:px-10">
-        <h2 className="m-0 text-[34px] font-light tracking-[-0.01em] lg:text-[40px]">
+        <h2 className="m-0 text-[34px] font-bold tracking-[-0.025em] lg:text-[40px]">
           可以拿它做什么
         </h2>
         <p className="m-0 mt-3 text-[16px] text-site-muted">
@@ -153,7 +153,7 @@ export function WelcomePage() {
               key={s.name}
               className="grid gap-4 border-t border-site-line py-8 md:grid-cols-[180px_minmax(0,1fr)_minmax(0,1fr)] md:items-center md:gap-10"
             >
-              <h3 className="m-0 flex items-baseline gap-3 text-[28px] font-light">
+              <h3 className="m-0 flex items-baseline gap-3 text-[26px] font-bold tracking-[-0.02em]">
                 {s.name}
                 {s.soon && (
                   <span className="rounded-full border border-site-line px-2.5 py-0.5 text-[12px] font-normal text-site-muted">
@@ -173,7 +173,7 @@ export function WelcomePage() {
       <section id="desktop" className="scroll-mt-6 bg-site-deep text-site-on-deep">
         <div className="mx-auto grid max-w-[1240px] gap-14 px-6 py-24 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:px-10">
           <div className="flex flex-col gap-6">
-            <h2 className="m-0 text-[34px] font-light leading-[1.25] lg:text-[40px]">
+            <h2 className="m-0 text-[34px] font-bold leading-[1.2] tracking-[-0.025em] lg:text-[40px]">
               下载桌面版，
               <br />
               功能更全

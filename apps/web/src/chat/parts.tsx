@@ -16,7 +16,7 @@ export function CardHeading({
     <header className="flex items-start gap-3">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-[12px] text-ink-muted">{kind}</span>
-        {title && <h3 className="m-0 text-[16px] font-medium leading-snug">{title}</h3>}
+        {title && <h3 className="m-0 text-[15px] font-semibold leading-snug">{title}</h3>}
       </div>
       {status}
     </header>
@@ -28,29 +28,31 @@ export function StatusTag({
   tone = 'muted',
 }: {
   children: ReactNode;
-  tone?: 'muted' | 'accent' | 'solid';
+  tone?: 'muted' | 'accent' | 'solid' | 'danger';
 }) {
   const toneClass = {
-    muted: 'bg-glass-active text-ink-muted',
-    accent: 'bg-accent text-on-accent',
-    solid: 'bg-solid text-on-solid',
+    muted: 'bg-well text-ink-muted',
+    accent: 'bg-accent-tint text-accent-ink',
+    solid: 'bg-well text-ink',
+    danger: 'bg-danger-tint text-danger',
   }[tone];
   return (
     <span
-      className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-medium leading-none ${toneClass}`}
+      className={`shrink-0 rounded-full px-2 py-[5px] text-[11.5px] font-semibold leading-none ${toneClass}`}
     >
       {children}
     </span>
   );
 }
 
-type ButtonTone = 'accent' | 'solid' | 'plain' | 'text';
+type ButtonTone = 'accent' | 'solid' | 'plain' | 'text' | 'danger';
 
 const BUTTON: Record<ButtonTone, string> = {
-  accent: 'h-10 px-4 bg-accent text-on-accent font-medium',
-  solid: 'h-10 px-4 bg-solid text-on-solid font-medium',
-  plain: 'h-10 px-4 bg-glass-active text-ink shadow-edge-strong',
-  text: 'h-10 px-2 bg-transparent text-ink-muted hover:text-ink',
+  accent: 'h-9 px-4 bg-accent text-on-accent font-medium hover:brightness-110',
+  solid: 'h-9 px-4 bg-solid text-on-solid font-medium',
+  plain: 'h-9 px-4 bg-glass-active text-ink shadow-edge-strong hover:bg-nav-on',
+  text: 'h-9 px-2 bg-transparent text-ink-muted hover:text-ink',
+  danger: 'h-9 px-4 bg-danger text-on-accent font-medium hover:brightness-110',
 };
 
 export function CardButton({
@@ -114,12 +116,12 @@ export function ConfirmDialog({
       label={title}
       place="center"
       onClose={onClose}
-      className="glass-pop w-[400px] gap-2 p-6"
+      className="glass-pop w-[380px] gap-2 p-6"
     >
-      <h2 className="m-0 text-[17px] font-medium leading-snug">{title}</h2>
+      <h2 className="m-0 text-[16px] font-semibold leading-snug">{title}</h2>
       {body && <p className="m-0 text-[13.5px] leading-relaxed text-ink-muted">{body}</p>}
       {error && (
-        <p role="alert" className="m-0 text-[13px] text-accent">
+        <p role="alert" className="m-0 text-[13px] text-danger">
           {error}
         </p>
       )}
@@ -127,7 +129,7 @@ export function ConfirmDialog({
         <CardButton onClick={onClose} autoFocus>
           取消
         </CardButton>
-        <CardButton tone="accent" onClick={confirm} disabled={busy}>
+        <CardButton tone="danger" onClick={confirm} disabled={busy}>
           {confirmLabel}
         </CardButton>
       </div>
@@ -196,7 +198,7 @@ export function Choice({
     <label
       // relative：看不见的单选框铺满这一格，位置跟着这一格走
       className={`relative inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[13.5px] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${
-        checked ? 'bg-solid text-on-solid' : 'bg-glass-active text-ink shadow-edge-strong'
+        checked ? 'bg-accent text-on-accent' : 'bg-glass-active text-ink shadow-edge-strong'
       } ${disabled ? 'cursor-not-allowed opacity-60' : ''}`}
     >
       <input

@@ -349,7 +349,7 @@ export function AvatarPreview({ artifactId, spec }: { artifactId: string; spec: 
           </p>
         )}
         {error && (
-          <p role="alert" className="m-0 text-sm text-accent">
+          <p role="alert" className="m-0 text-sm text-danger">
             {error}
           </p>
         )}

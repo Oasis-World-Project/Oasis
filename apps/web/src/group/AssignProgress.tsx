@@ -33,7 +33,7 @@ export function AssignProgress({
   return (
     <section
       aria-label="任务进度"
-      className="flex flex-wrap items-center gap-[18px] rounded-pop bg-glass-strong px-[18px] py-4 shadow-edge-strong"
+      className="flex flex-wrap items-center gap-[18px] rounded-pop bg-glass-strong px-[18px] py-4"
     >
       <div className="flex items-baseline gap-2.5">
         <span className="font-display text-[30px] leading-none tracking-[-0.03em]">

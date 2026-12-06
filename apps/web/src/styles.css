@@ -1,11 +1,14 @@
 @import 'tailwindcss';
 @import '@oasis/design-tokens/theme.css';
 
-/* 字体打包进应用（不走 Google Fonts），桌面端离线也能正常显示 */
-@import '@fontsource/noto-sans-sc/300.css';
+/* 字体打包进应用（不走 Google Fonts），桌面端离线也能正常显示。苹果电脑上先用系统的 SF Pro 和苹方，
+   Windows 上用 Inter（西文、数字）和思源黑体（中文），见设计令牌的 --oasis-font-sans */
+/* 带光学尺寸（opsz）的那一份：大标题自动用展示字形，正文用正文字形，和 SF Pro 一样 */
+@import '@fontsource-variable/inter/opsz.css';
 @import '@fontsource/noto-sans-sc/400.css';
 @import '@fontsource/noto-sans-sc/500.css';
-@import '@fontsource-variable/unbounded';
+@import '@fontsource/noto-sans-sc/600.css';
+@import '@fontsource/noto-sans-sc/700.css';
 
 @layer base {
   html,
@@ -13,16 +16,194 @@
   #root {
     min-height: 100%;
   }
+  :root {
+    /* 动效曲线：出场快、收尾慢（ease-out）；带一点回弹的弹簧（开关、按下松开）；苹果弹窗那种「先快后稳」 */
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  }
   body {
     margin: 0;
     font-family: var(--oasis-font-sans);
     font-size: 14px;
     line-height: 1.5;
+    letter-spacing: -0.003em;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
+  /* 系统的焦点环：一圈半透明的强调蓝，贴着控件的外沿 */
   :focus-visible {
-    outline: 2px solid var(--oasis-accent);
-    outline-offset: 2px;
+    outline: 3px solid color-mix(in srgb, var(--oasis-accent) 55%, transparent);
+    outline-offset: 1px;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--oasis-accent) 28%, transparent);
+  }
+  /* 可以点的东西：指针变手（按钮默认不变），关掉的不变 */
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  summary {
+    cursor: pointer;
+  }
+
+  /* 所有能点、能填的东西：颜色、底色、阴影、缩放都平滑过渡（组件自己写了 transition-* 的以组件为准） */
+  button,
+  a,
+  summary,
+  input,
+  textarea,
+  select,
+  [role='button'],
+  [role='tab'],
+  [role='switch'],
+  [role='radio'],
+  [role='menuitem'],
+  [role='menuitemradio'],
+  [role='option'] {
+    transition-property:
+      color, background-color, border-color, box-shadow, opacity, scale, translate, filter,
+      outline-color, outline-offset;
+    transition-duration: 200ms;
+    transition-timing-function: var(--ease-out);
+  }
+  /* 按下去的手感：按钮微微缩小、压暗一点，松手时带一点回弹弹回来（链接、整块卡片缩得更少） */
+  button:not(:disabled):active,
+  [role='button']:not([aria-disabled='true']):active,
+  [role='tab']:active,
+  [role='radio']:active,
+  [role='switch']:not(:disabled):active {
+    scale: 0.96;
+    filter: brightness(0.94);
+    transition-duration: 90ms;
+    transition-timing-function: var(--ease-out);
+  }
+  a:active {
+    scale: 0.985;
+    transition-duration: 90ms;
+  }
+  /* 松手：缩放、位移用弹簧回弹，其余照常 */
+  button:not(:active),
+  [role='button']:not(:active),
+  a:not(:active) {
+    transition-timing-function:
+      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-out),
+      var(--ease-spring), var(--ease-spring), var(--ease-out), var(--ease-out), var(--ease-out);
+  }
+  @media (prefers-color-scheme: dark) {
+    button:not(:disabled):active,
+    [role='button']:not([aria-disabled='true']):active,
+    [role='tab']:active,
+    [role='radio']:active,
+    [role='switch']:not(:disabled):active {
+      filter: brightness(1.15);
+    }
+  }
+  /* 数字一律等宽，跳动时不左右晃 */
+  .font-display {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+  /* 苹果风的滚动条：细、圆、半透明，不带轨道 */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background: var(--oasis-dot-idle) padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--oasis-ink-muted);
+  }
+}
+
+/* 实底的按钮（主操作、危险操作）：顶上一道极淡的高光，像苹果按钮那样有一点体积感，不是一块平涂 */
+@layer components {
+  .bg-accent,
+  .bg-solid,
+  .bg-danger,
+  .bg-positive {
+    background-image: var(--oasis-sheen);
+  }
+}
+
+/* 能点开的卡片（画布的任务、AI 卡片、群文件）：鼠标移上去轻轻浮起一点 */
+@utility lift {
+  transition-property: translate, box-shadow, scale, background-color;
+  transition-duration: 320ms;
+  transition-timing-function: var(--ease-out);
+  &:hover {
+    translate: 0 -2px;
+    box-shadow: var(--oasis-glass-edge), var(--oasis-shadow-lift);
+  }
+}
+
+/* 弹窗：底下那层压暗慢慢浮现；窗从稍小一点、稍低一点弹出来 */
+@keyframes oasis-fade {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes oasis-sheet {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 换页：侧栏不动，右边的页面交叉淡化——旧的淡出、新的淡入用同一条曲线、同样长，两张叠起来（plus-lighter）
+   亮度一直是满的，中间不会透出底色闪一下；新的另外从下面 8px 浮上来，比淡入慢一点收尾。
+   （Chromium 的 View Transitions，路由里开着） */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+::view-transition-group(oasis-page) {
+  animation-duration: 0s;
+}
+::view-transition-old(oasis-page) {
+  animation: oasis-fade 260ms cubic-bezier(0.4, 0, 0.2, 1) reverse both;
+}
+::view-transition-new(oasis-page) {
+  animation:
+    oasis-fade 260ms cubic-bezier(0.4, 0, 0.2, 1) both,
+    oasis-page-in 460ms var(--ease-out) both;
+}
+@keyframes oasis-page-in {
+  0% {
+    transform: translateY(8px);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+/* 减弱动态效果：动画、过渡一律几乎瞬间完成，不来回走 */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -30,7 +211,7 @@
 @keyframes oasis-pop {
   0% {
     opacity: 0;
-    transform: translateY(-4px) scale(0.97);
+    transform: translateY(-2px) scale(0.98);
   }
   100% {
     opacity: 1;

@@ -253,7 +253,7 @@ function PdfView(props: Props) {
     if (jump?.page != null) setPage(jump.page);
   }
   if (error)
-    return <p className="m-0 p-6 text-sm text-accent">这份 PDF 没能画出来，请下载后查看。</p>;
+    return <p className="m-0 p-6 text-sm text-danger">这份 PDF 没能画出来，请下载后查看。</p>;
   const total = doc?.numPages ?? 0;
   return (
     <div ref={holder} className="flex h-full flex-col items-center gap-3 overflow-auto p-6">

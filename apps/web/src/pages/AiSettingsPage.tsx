@@ -20,7 +20,7 @@ const NAME_MAX = 20;
 const TEXT_MAX = 2000;
 
 const field =
-  'w-full rounded-[22px] border-0 bg-glass-active px-4 text-[14.5px] text-ink shadow-edge-strong outline-none';
+  'w-full rounded-card border-0 bg-glass-active px-4 text-[14.5px] text-ink shadow-edge-strong outline-none';
 const soon = 'rounded-full bg-glass-active px-2.5 py-0.5 text-[11.5px] text-ink-muted';
 
 function Section({
@@ -124,7 +124,7 @@ function Form({ model }: { model: ModelEntry }) {
         <Link
           to="/ais"
           aria-label="回到 AI 们"
-          className="flex size-[42px] items-center justify-center rounded-full bg-glass-strong text-ink shadow-edge-strong"
+          className="flex size-[42px] items-center justify-center rounded-full bg-glass-active hover:bg-nav-on text-ink shadow-edge-strong"
         >
           <ChevronLeft size={18} aria-hidden="true" />
         </Link>
@@ -140,14 +140,16 @@ function Form({ model }: { model: ModelEntry }) {
         >
           <AiAvatar mono={model.mono} glow={model.glow} size={96} glowing />
           <div>
-            <div className="text-[32px] font-light leading-tight">{shownName}</div>
+            <div className="text-[24px] font-semibold leading-tight tracking-[-0.018em]">
+              {shownName}
+            </div>
             <div className="mt-1.5 flex flex-wrap justify-center gap-1.5">
               <span className={soon}>{option?.label}</span>
               <span className={soon}>{voice}</span>
             </div>
           </div>
           {profile.persona && (
-            <p className="m-0 rounded-[20px] bg-glass-active px-3.5 py-3 text-left text-[13px] leading-relaxed">
+            <p className="m-0 rounded-item bg-glass-active px-3.5 py-3 text-left text-[13px] leading-relaxed">
               “我是{shownName}。{profile.persona.split(/[。！？\n]/)[0]}。”
             </p>
           )}
@@ -197,13 +199,13 @@ function Form({ model }: { model: ModelEntry }) {
                     role="radio"
                     aria-checked={on}
                     onClick={() => setTier(o.tier)}
-                    className={`flex items-center gap-3 rounded-[20px] border-0 px-3.5 py-3 text-left text-ink ${
+                    className={`flex items-center gap-3 rounded-item border-0 px-3.5 py-3 text-left text-ink ${
                       on ? 'bg-glass-active shadow-raised' : 'bg-glass-strong'
                     }`}
                   >
                     <span
                       aria-hidden="true"
-                      className={`size-[18px] shrink-0 rounded-full ${on ? 'border-[5px] border-accent' : 'border-[1.5px] border-ink-muted'} border-solid`}
+                      className={`size-[18px] shrink-0 rounded-full ${on ? 'border-[5px] border-accent' : 'border-[1.5px] border-ink-muted'}`}
                     />
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="font-medium">{o.label}</span>
@@ -216,7 +218,7 @@ function Form({ model }: { model: ModelEntry }) {
                   </button>
                 );
               })}
-              <div className="flex items-center gap-3 rounded-[20px] bg-glass-strong px-3.5 py-3 text-ink-muted">
+              <div className="flex items-center gap-3 rounded-item bg-glass-strong px-3.5 py-3 text-ink-muted">
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="font-medium">用你自己的 Key 接入别的版本</span>
                   <span className="text-xs">费用由你自己的账户承担</span>
@@ -234,7 +236,7 @@ function Form({ model }: { model: ModelEntry }) {
             <div
               role="radiogroup"
               aria-labelledby="s-thinking"
-              className="flex gap-0.5 rounded-full bg-glass-active p-1"
+              className="flex gap-0.5 rounded-item bg-well p-[3px]"
             >
               {THINKING.map(([level, label]) => (
                 <button
@@ -243,9 +245,9 @@ function Form({ model }: { model: ModelEntry }) {
                   role="radio"
                   aria-checked={draft.thinking === level}
                   onClick={() => set('thinking')(draft.thinking === level ? '' : level)}
-                  className={`h-[38px] flex-1 rounded-full border-0 text-[14px] text-ink ${
+                  className={`h-8 flex-1 rounded-[7px] border-0 text-[13px] text-ink ${
                     draft.thinking === level
-                      ? 'bg-glass-strong font-medium shadow-raised'
+                      ? 'bg-glass-active font-semibold shadow-raised'
                       : 'bg-transparent'
                   }`}
                 >
@@ -273,7 +275,7 @@ function Form({ model }: { model: ModelEntry }) {
                 <div
                   role="radiogroup"
                   aria-labelledby="s-gender"
-                  className="flex gap-0.5 rounded-full bg-glass-active p-1"
+                  className="flex gap-0.5 rounded-item bg-well p-[3px]"
                 >
                   {(['male', 'female'] as const).map((g) => (
                     <button
@@ -282,9 +284,9 @@ function Form({ model }: { model: ModelEntry }) {
                       role="radio"
                       aria-checked={draft.gender === g}
                       onClick={() => set('gender')(draft.gender === g ? '' : g)}
-                      className={`h-[38px] flex-1 rounded-full border-0 text-[14px] text-ink ${
+                      className={`h-8 flex-1 rounded-[7px] border-0 text-[13px] text-ink ${
                         draft.gender === g
-                          ? 'bg-glass-strong font-medium shadow-raised'
+                          ? 'bg-glass-active font-semibold shadow-raised'
                           : 'bg-transparent'
                       }`}
                     >
@@ -324,7 +326,7 @@ function Form({ model }: { model: ModelEntry }) {
             <div
               role="tablist"
               aria-label="能力类型"
-              className="flex gap-0.5 self-start rounded-full bg-glass-active p-1"
+              className="flex gap-0.5 self-start rounded-item bg-well p-[3px]"
             >
               {SKILL_TABS.map(([label], index) => (
                 <button
@@ -333,9 +335,9 @@ function Form({ model }: { model: ModelEntry }) {
                   role="tab"
                   aria-selected={index === skillTab}
                   onClick={() => setSkillTab(index)}
-                  className={`h-[34px] rounded-full border-0 px-3.5 text-[13px] text-ink ${
+                  className={`h-8 rounded-[7px] border-0 px-3.5 text-[13px] text-ink ${
                     index === skillTab
-                      ? 'bg-glass-strong font-medium shadow-raised'
+                      ? 'bg-glass-active font-semibold shadow-raised'
                       : 'bg-transparent'
                   }`}
                 >
@@ -360,7 +362,7 @@ function Form({ model }: { model: ModelEntry }) {
             hint="它回答前会先翻这里的资料。只有它能看到。"
             badge="即将开放"
           >
-            <div className="flex flex-col items-center gap-1.5 rounded-[22px] bg-glass-strong p-5 text-ink-muted shadow-edge-strong">
+            <div className="flex flex-col items-center gap-1.5 rounded-card bg-glass-strong p-5 text-ink-muted">
               <Upload size={22} aria-hidden="true" />
               <span className="font-medium">拖进来，或点这里上传</span>
               <span className="text-xs">PDF、Word、Markdown、表格、网页链接都可以</span>
@@ -382,7 +384,7 @@ function Form({ model }: { model: ModelEntry }) {
                     role="radio"
                     aria-checked={on}
                     onClick={() => set('gender')(g)}
-                    className={`flex items-center gap-3 rounded-[20px] border-0 p-3 text-left text-ink ${
+                    className={`flex items-center gap-3 rounded-item border-0 p-3 text-left text-ink ${
                       on ? 'bg-glass-active shadow-raised' : 'bg-glass-strong'
                     }`}
                   >
@@ -400,7 +402,7 @@ function Form({ model }: { model: ModelEntry }) {
                 );
               })}
             </div>
-            <div className="flex items-center gap-3 rounded-[20px] bg-glass-strong px-4 py-3.5 text-ink-muted">
+            <div className="flex items-center gap-3 rounded-item bg-glass-strong px-4 py-3.5 text-ink-muted">
               <Mic size={20} aria-hidden="true" />
               <span className="flex flex-1 flex-col">
                 <span className="font-medium">上传自己的音源</span>
@@ -424,7 +426,7 @@ function Form({ model }: { model: ModelEntry }) {
         </div>
       </div>
 
-      <div className="sticky bottom-4 z-10 flex items-center gap-2.5 self-end rounded-full bg-glass-strong py-2 pl-5 pr-2 shadow-raised backdrop-blur-xl">
+      <div className="glass-pop sticky bottom-4 z-10 flex items-center gap-2.5 self-end rounded-full py-2 pl-5 pr-2">
         <span role="status" className="text-[13px] text-ink-muted">
           {save.isError && changes
             ? save.error instanceof ApiError

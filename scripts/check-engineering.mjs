@@ -17,6 +17,8 @@ const COMPOSE_FILE = /(^|\/)(docker-)?compose[^/]*\.ya?ml$/;
 const DOCKER_BUILD = /docker\s+(?:buildx\s+)?build\b[^\n]*/g;
 // AGENTS.md B.12：前端颜色只来自设计令牌，应用代码里不写裸色值
 const RAW_COLOR = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch)\(/;
+// 令牌里有 --color-solid，Tailwind v4 把 border-solid 当成「边框用 solid 这个颜色」，细线会变成强调蓝（2026-12-06 查明）
+const SOLID_BORDER = /\bborder-solid\b/;
 const TOKEN_CHECKED = /^apps\/web\/src\/.+\.(tsx?|css)$/;
 // 应用外壳固定一屏高、自己不滚（layout/AppShell.tsx）。两种写法会让整页多出一根滚动条，都出过事：
 // 页面按窗口高度给自己定高（100vh、h-screen）；sr-only（绝对定位的隐藏元素，会逃出它所在的滚动区）。
@@ -121,6 +123,10 @@ function checkTokens() {
       .forEach((line, i) => {
         if (RAW_COLOR.test(line))
           problems.push(`${file}:${i + 1}：请改用设计令牌 → ${line.trim()}`);
+        if (SOLID_BORDER.test(line))
+          problems.push(
+            `${file}:${i + 1}：不写 border-solid（会被当成颜色），边框默认就是实线 → ${line.trim()}`,
+          );
       });
   }
   for (const p of problems) console.error(`  ${p}`);

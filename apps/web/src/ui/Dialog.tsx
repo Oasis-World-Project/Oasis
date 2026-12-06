@@ -1,5 +1,5 @@
 // 弹窗的外壳，所有弹窗共用：盖住整页的一层，上面一块窗；点窗外、按 Esc 关掉。
-// 放到页面最外层：聊天窗、工作台是毛玻璃，fixed 的东西在它们里面会被框住。
+// 放到页面最外层：外壳里有的地方带模糊或裁切，fixed 的东西在它们里面会被框住。
 import { useEffect, useRef, type HTMLAttributes, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -47,7 +47,7 @@ export function Dialog({
   }, []);
   return createPortal(
     <div
-      className={`fixed inset-0 z-40 box-border flex justify-center overflow-y-auto bg-veil backdrop-blur-[14px] ${
+      className={`fixed inset-0 z-40 box-border flex justify-center overflow-y-auto bg-veil animate-[oasis-fade_220ms_var(--ease-out)] ${
         place === 'top' ? 'items-start px-4 py-9' : 'items-center p-6'
       }`}
       onPointerDown={(event) => closeOnOutside && event.target === event.currentTarget && onClose()}
@@ -56,7 +56,7 @@ export function Dialog({
         role="dialog"
         aria-modal="true"
         aria-label={label}
-        className={`box-border flex max-w-full flex-col rounded-dialog shadow-dialog ${className}`}
+        className={`box-border flex max-w-full animate-[oasis-sheet_420ms_var(--ease-sheet)] flex-col rounded-dialog shadow-dialog ${className}`}
         {...panel}
       >
         {children}

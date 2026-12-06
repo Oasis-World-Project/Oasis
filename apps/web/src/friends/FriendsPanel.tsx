@@ -115,7 +115,7 @@ export function FriendsPanel() {
           <EmptyHint>还没有好友。点右上角「加好友」，输入对方的账号 ID。</EmptyHint>
         )}
         {error && (
-          <p role="alert" className="m-0 text-[13px] text-accent">
+          <p role="alert" className="m-0 text-[13px] text-danger">
             {error}
           </p>
         )}

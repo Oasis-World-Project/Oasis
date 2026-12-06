@@ -45,7 +45,7 @@ export function GroupsPage() {
               <Link
                 to="/groups/$groupId"
                 params={{ groupId: group.id }}
-                className="flex items-center justify-between rounded-card bg-glass-strong p-4 text-ink no-underline hover:bg-glass-active"
+                className="flex items-center justify-between rounded-card bg-glass-strong p-4 text-ink no-underline hover:bg-nav-here"
               >
                 <span>{group.title}</span>
                 <span className="text-xs text-ink-muted">{group.memberCount} 位成员</span>

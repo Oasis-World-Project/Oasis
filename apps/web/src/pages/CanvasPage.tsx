@@ -59,12 +59,12 @@ export function CanvasPage() {
     <>
       <header className="flex flex-wrap items-end gap-4 px-1.5 pt-1">
         <div className="min-w-0 flex-1">
-          <h1 className="m-0 text-[38px] font-light leading-[1.15] tracking-[0.02em]">画布</h1>
+          <h1 className="m-0 text-[34px] font-bold leading-[1.15] tracking-[-0.028em]">画布</h1>
           <p className="mb-0 mt-2 text-sm text-ink-muted">
             AI 们做的成果，按任务放在一起。点开能预览，指出要改的地方让 AI 接着改。
           </p>
         </div>
-        <label className="flex h-11 w-[260px] max-w-full items-center gap-2 rounded-full bg-glass-strong px-4 shadow-edge-strong">
+        <label className="flex h-9 w-[260px] max-w-full items-center gap-2 rounded-item bg-glass-active px-3 shadow-edge-strong focus-within:outline-3 focus-within:outline-accent/50">
           <Search size={16} aria-hidden="true" className="shrink-0 text-ink-muted" />
           <input
             type="search"
@@ -79,33 +79,41 @@ export function CanvasPage() {
 
       <DesktopSyncBar />
 
-      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="成果类别">
-        {CATEGORIES.map(([value, label]) => {
-          const count =
-            value === 'all' ? matching.length : matching.filter((a) => a.category === value).length;
-          const on = category === value;
-          return (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={on}
-              onClick={() => setCategory(value)}
-              className={`inline-flex h-10 items-center gap-1.5 rounded-full border-0 px-4 text-[13.5px] text-ink ${
-                on
-                  ? 'bg-glass-active font-medium shadow-raised'
-                  : 'bg-transparent hover:bg-glass-strong'
-              }`}
-            >
-              {label}
-              <span className="font-display text-[11px] text-ink-muted">{count}</span>
-            </button>
-          );
-        })}
+      <div className="flex flex-wrap items-center gap-2">
+        <div
+          className="flex flex-wrap items-center gap-0.5 rounded-item bg-well p-[3px]"
+          role="group"
+          aria-label="成果类别"
+        >
+          {CATEGORIES.map(([value, label]) => {
+            const count =
+              value === 'all'
+                ? matching.length
+                : matching.filter((a) => a.category === value).length;
+            const on = category === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setCategory(value)}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-[7px] border-0 px-3.5 text-[13px] text-ink ${
+                  on
+                    ? 'bg-glass-active font-semibold shadow-raised'
+                    : 'bg-transparent hover:bg-nav-on'
+                }`}
+              >
+                {label}
+                <span className="font-display text-[11px] text-ink-muted">{count}</span>
+              </button>
+            );
+          })}
+        </div>
         {conversation && (
           <Link
             to="/canvas"
             search={{}}
-            className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-full bg-solid px-3.5 text-[13px] text-on-solid no-underline"
+            className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-full bg-accent-tint px-3.5 text-[13px] font-medium text-accent-ink no-underline"
           >
             只看「{conversationTitle ?? '这个私聊'}」
             <X size={14} aria-label="看全部" />
@@ -114,7 +122,7 @@ export function CanvasPage() {
       </div>
 
       {isPending && <p className="m-0 px-1 text-sm text-ink-muted">正在加载成果…</p>}
-      {isError && <p className="m-0 px-1 text-sm text-accent">成果没能加载，稍后再试。</p>}
+      {isError && <p className="m-0 px-1 text-sm text-danger">成果没能加载，稍后再试。</p>}
       {artifacts && groups.length === 0 && (
         <EmptyHint>
           {artifacts.length === 0 && tasks.length === 0

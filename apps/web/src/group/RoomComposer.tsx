@@ -288,7 +288,7 @@ export function RoomComposer({
           <div className="flex flex-col gap-1.5">
             <PendingFiles files={attachments.files} onRemove={attachments.remove} />
             {attachments.notice && (
-              <p role="alert" className="m-0 text-xs text-accent">
+              <p role="alert" className="m-0 text-xs text-danger">
                 {attachments.notice}
               </p>
             )}
@@ -297,11 +297,11 @@ export function RoomComposer({
                 {refs.map((path) => (
                   <li
                     key={path}
-                    className="flex h-9 max-w-[240px] items-center gap-2 rounded-full bg-glass-strong pl-1.5 pr-1 shadow-edge-strong"
+                    className="flex h-9 max-w-[240px] items-center gap-2 rounded-full bg-glass-strong pl-1.5 pr-1"
                   >
                     <span
                       aria-hidden="true"
-                      className="flex size-6 shrink-0 items-center justify-center rounded-full bg-solid font-display text-[7.5px] font-medium text-on-solid"
+                      className="flex size-6 shrink-0 items-center justify-center rounded-full bg-well font-display text-[7.5px] font-semibold text-ink-muted"
                     >
                       {badgeOf(path)}
                     </span>

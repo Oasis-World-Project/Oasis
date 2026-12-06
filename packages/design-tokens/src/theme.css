@@ -1,5 +1,5 @@
 /*
- * 把 tokens.css 的变量映射成 Tailwind v4 主题，并提供两种材质工具类。
+ * 把 tokens.css 的变量映射成 Tailwind v4 主题，并提供内容层的面和功能层的磨砂材质这几个工具类。
  * 用法：在应用的 CSS 里先 @import 'tailwindcss'，再 @import 本文件。
  */
 @import './tokens.css';
@@ -14,6 +14,9 @@
   --color-on-accent: var(--oasis-on-accent);
   --color-solid: var(--oasis-solid);
   --color-on-solid: var(--oasis-on-solid);
+  --color-positive: var(--oasis-positive);
+  --color-danger: var(--oasis-danger);
+  --color-danger-tint: var(--oasis-danger-tint);
   --color-ground: var(--oasis-ground);
   --color-glass: var(--oasis-glass);
   --color-glass-strong: var(--oasis-glass-strong);
@@ -33,7 +36,6 @@
   --color-bubble: var(--oasis-bubble);
   --color-accent-tint: var(--oasis-accent-tint);
   --color-accent-ink: var(--oasis-accent-ink);
-  --color-accent-soft: var(--oasis-accent-soft);
   --color-well: var(--oasis-well);
   --color-dot-idle: var(--oasis-dot-idle);
   --color-veil: var(--oasis-veil);
@@ -62,6 +64,7 @@
 
   --shadow-panel: var(--oasis-shadow-panel);
   --shadow-raised: var(--oasis-shadow-raised);
+  --shadow-lift: var(--oasis-shadow-lift);
   --shadow-edge: var(--oasis-glass-edge);
   --shadow-edge-strong: var(--oasis-glass-edge-strong);
   --shadow-avatar-ring: var(--oasis-avatar-ring);
@@ -74,46 +77,62 @@
   --shadow-site: var(--oasis-site-shadow);
 }
 
-/* 应用底色：浅灰丁香 + 四团柔光；在 [data-light] 下随群换光 */
+/* 应用底色：浅灰的窗口底（深色外观下是近黑） */
 @utility oasis-ground {
   background:
-    radial-gradient(40% 45% at 30% 6%, var(--oasis-glow-1), transparent 72%),
-    radial-gradient(38% 50% at 98% 30%, var(--oasis-glow-2), transparent 70%),
-    radial-gradient(45% 50% at 60% 100%, var(--oasis-glow-3), transparent 70%),
-    radial-gradient(40% 50% at 0% 90%, var(--oasis-glow-4), transparent 70%), var(--oasis-ground);
+    radial-gradient(60% 55% at 0% 0%, var(--oasis-ground-wash-1), transparent 70%),
+    radial-gradient(55% 60% at 100% 100%, var(--oasis-ground-wash-2), transparent 70%),
+    var(--oasis-ground);
   color: var(--oasis-ink);
 }
 
-/* 群页的底：三团光，随 [data-light] 换色；主光在聊天窗上方 */
+/* 群页的底：窗口底色，顶上一层很淡的群光，随 [data-light] 换色 */
 @utility oasis-room {
   background:
-    radial-gradient(42% 48% at 42% 30%, var(--oasis-room-1), transparent 72%),
-    radial-gradient(40% 50% at 96% 92%, var(--oasis-room-2), transparent 70%),
-    radial-gradient(50% 55% at 2% 98%, var(--oasis-room-3), transparent 70%),
+    radial-gradient(70% 42% at 50% 0%, var(--oasis-room-1), transparent 72%),
     var(--oasis-room-ground);
 }
 
-/* 群页的窗口（聊天窗、工作台）：比侧栏更透一点的磨砂玻璃 */
+/* 群页的窗口（聊天窗、工作台）：内容层，不透明的面 + 一圈细线 + 很轻的投影 */
 @utility glass-window {
   background: var(--oasis-glass-window);
-  backdrop-filter: blur(var(--oasis-glass-blur)) saturate(160%);
   box-shadow: var(--oasis-glass-edge), var(--oasis-shadow-panel);
 }
 
-/* 弹层（菜单、卡片、召唤谁）：更实的磨砂玻璃 */
+/* 弹层（菜单、卡片、召唤谁）：功能层的磨砂材质 */
 @utility glass-pop {
   background: var(--oasis-glass-pop);
-  backdrop-filter: blur(var(--oasis-glass-pop-blur)) saturate(160%);
-  box-shadow: var(--oasis-glass-edge-strong), var(--oasis-shadow-pop);
+  backdrop-filter: blur(var(--oasis-glass-pop-blur)) saturate(180%);
+  box-shadow: var(--oasis-shadow-pop);
 }
 
-/* 输入框：白玻璃 + 一圈亮边 + 轻投影 */
+/* 输入框：最上面的面 + 一圈细线 + 轻投影；在里面打字时外面亮起一圈淡淡的强调蓝 */
 @utility glass-composer {
-  background: var(--oasis-bubble);
+  background: var(--oasis-glass-active);
   box-shadow: var(--oasis-glass-edge-bright), var(--oasis-shadow-composer);
+  transition: box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  &:focus-within {
+    box-shadow:
+      var(--oasis-glass-edge-bright),
+      0 0 0 4px color-mix(in srgb, var(--oasis-accent) 18%, transparent),
+      var(--oasis-shadow-composer);
+  }
 }
 
-/* 气泡的圆角：尖的那个角朝着头像（头像在话的上角）——别人的话在左上，我的话在右上 */
+/* 真人的字母头像：底色上再叠一层上亮下暗 */
+@utility monogram {
+  background-image: var(--oasis-monogram-sheen);
+  box-shadow: var(--oasis-avatar-ring);
+}
+
+/* 侧栏：功能层的磨砂材质，浮在窗口底上 */
+@utility material {
+  background: var(--oasis-material);
+  backdrop-filter: blur(var(--oasis-glass-blur)) saturate(180%);
+  box-shadow: var(--oasis-glass-edge), var(--oasis-shadow-panel);
+}
+
+/* 气泡的圆角：小的那个角朝着头像（头像在话的上角）——别人的话在左上，我的话在右上 */
 @utility bubble-in {
   border-radius: var(--oasis-radius-tail) var(--oasis-radius-bubble) var(--oasis-radius-bubble)
     var(--oasis-radius-bubble);
@@ -126,10 +145,10 @@
 /* 群的光：侧栏里的光点、拉群时挑光的色块（放在带 data-light 的元素上） */
 @utility light-dot {
   background: var(--oasis-light);
-  box-shadow: 0 0 10px var(--oasis-light);
 }
 @utility light-swatch {
-  background: radial-gradient(circle at 35% 30%, var(--oasis-on-solid), var(--oasis-light) 75%);
+  background: var(--oasis-light);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
 }
 
 /* 消息区顶上渐隐 */
@@ -140,10 +159,10 @@
 /* 不抢眼的滚动条：细、淡，没有轨道 */
 @utility scroll-quiet {
   scrollbar-width: thin;
-  scrollbar-color: var(--oasis-hairline) transparent;
+  scrollbar-color: var(--oasis-dot-idle) transparent;
 }
 
-/* 看得见的竖向滚动条（侧栏的群聊、私聊列表）：一条浅轨道，上面一段深一点的滑块，像进度条。
+/* 看得见的竖向滚动条（侧栏的群聊、私聊列表）：一条浅轨道，上面一段深一点的滑块。
    内容放得下时不出现。桌面端是 Chromium，用它的滚动条样式 */
 @utility scroll-rail {
   &::-webkit-scrollbar {
@@ -159,15 +178,14 @@
   }
 }
 
-/* AI 头像的珍珠白材质 */
+/* AI 头像的底 */
 @utility pearl {
   background: var(--oasis-pearl);
   box-shadow: var(--oasis-pearl-ring);
 }
 
-/* 磨砂玻璃窗口 */
+/* 内容层的面（卡片、分区、页面里的窗口）：不透明，一圈细线，很轻的投影。名字沿用旧的 glass */
 @utility glass {
   background: var(--oasis-glass);
-  backdrop-filter: blur(var(--oasis-glass-blur)) saturate(160%);
   box-shadow: var(--oasis-glass-edge), var(--oasis-shadow-panel);
 }

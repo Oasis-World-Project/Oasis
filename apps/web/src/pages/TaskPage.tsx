@@ -37,7 +37,7 @@ export function TaskPage() {
           to="/canvas"
           search={{}}
           aria-label="回到画布"
-          className="flex size-[42px] items-center justify-center rounded-full bg-glass-strong text-ink shadow-edge-strong"
+          className="flex size-[42px] items-center justify-center rounded-full bg-glass-active hover:bg-nav-on text-ink shadow-edge-strong"
         >
           <ChevronLeft size={18} aria-hidden="true" />
         </Link>

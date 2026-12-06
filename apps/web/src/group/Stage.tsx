@@ -175,7 +175,7 @@ function AddAi({ onClose }: { onClose: () => void }) {
             type="button"
             disabled={busy}
             onClick={() => void act(() => addGroupAi(group.id, model.key)).then(onClose)}
-            className="flex h-10 cursor-pointer items-center gap-2 rounded-full border-0 bg-bubble py-0 pl-[5px] pr-3.5 text-[13px] text-ink shadow-edge-bright disabled:opacity-45"
+            className="flex h-10 cursor-pointer items-center gap-2 rounded-full border-0 bg-glass-active py-0 pl-[5px] pr-3.5 text-[13px] text-ink shadow-edge-bright disabled:opacity-45"
           >
             <AiAvatar mono={model.mono} glow={model.glow} size={30} />
             {model.profile.name ?? model.name}
@@ -232,7 +232,7 @@ export function Stage() {
               onClick={() => setOpen(open === '+' ? null : '+')}
               className="flex cursor-pointer flex-col items-center gap-2 border-0 bg-transparent p-0 text-ink-muted"
             >
-              <span className="flex size-14 items-center justify-center rounded-[17px] border border-dashed border-hairline bg-glass-strong">
+              <span className="flex size-14 items-center justify-center rounded-card border border-dashed border-hairline bg-glass-strong">
                 <Plus size={18} aria-hidden="true" />
               </span>
               <span className="text-xs">叫 AI</span>

@@ -14,7 +14,7 @@ import { useRoom, type Room } from './room.ts';
 
 /** 一次存多少（美元） */
 const AMOUNTS = [5, 10, 20];
-const CARD = 'flex flex-col rounded-[28px] bg-glass-strong p-[18px] shadow-edge-strong';
+const CARD = 'flex flex-col rounded-panel bg-glass-strong p-[18px]';
 const ALERT = 'shadow-[inset_0_0_0_1.5px_var(--oasis-accent)]';
 
 /** 这个群的金库现在有多少（只有群有；有 AI 开工、做完都重新读一遍），和打开金库的窗 */
@@ -63,7 +63,7 @@ export function VaultEmpty() {
   return (
     <div
       role="status"
-      className={`mb-2 flex flex-wrap items-center gap-3 rounded-[22px] bg-glass-active py-2.5 pl-4 pr-2.5 ${ALERT}`}
+      className={`mb-2 flex flex-wrap items-center gap-3 rounded-card bg-glass-active py-2.5 pl-4 pr-2.5 ${ALERT}`}
     >
       <span className="flex-[1_1_200px] text-[13.5px]">
         <span className="font-medium">金库空了。</span>存入后群里的 AI 才能用。
@@ -132,7 +132,7 @@ export function VaultDialog({ onClose }: { onClose: () => void }) {
     <Dialog label="金库" onClose={onClose} className="w-[720px] gap-5 bg-glass-active p-[26px]">
       <header className="flex items-start gap-3.5">
         <div className="min-w-0 flex-1">
-          <h2 className="m-0 text-[30px] font-light leading-[1.2]">金库</h2>
+          <h2 className="m-0 text-[22px] font-semibold leading-[1.25] tracking-[-0.015em]">金库</h2>
           <p className="m-0 mt-1.5 text-[13px] text-ink-muted">
             群里的 AI
             花的钱都从这里出，包括云端沙箱。存进来就是群的；解散时剩下的按各人存入的比例退回。
@@ -142,7 +142,7 @@ export function VaultDialog({ onClose }: { onClose: () => void }) {
           type="button"
           aria-label="关闭"
           onClick={onClose}
-          className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-glass-strong text-ink shadow-edge-strong"
+          className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-glass-active hover:bg-nav-on text-ink shadow-edge-strong"
         >
           <X size={18} aria-hidden="true" />
         </button>
@@ -182,7 +182,7 @@ export function VaultDialog({ onClose }: { onClose: () => void }) {
                 onClick={() => setAmount(value)}
                 className={`h-11 min-w-16 cursor-pointer rounded-full border-0 px-3.5 font-display text-sm text-ink ${
                   amount === value
-                    ? 'bg-on-solid font-medium shadow-[0_0_0_1.5px_var(--oasis-ink)]'
+                    ? 'bg-glass-active font-medium shadow-[0_0_0_2px_var(--oasis-accent)]'
                     : 'bg-well'
                 }`}
               >
@@ -201,7 +201,7 @@ export function VaultDialog({ onClose }: { onClose: () => void }) {
             <span className="text-[12.5px] text-ink-muted">钱包里不够存这么多。</span>
           )}
           {error && (
-            <span role="alert" className="text-[12.5px] text-accent">
+            <span role="alert" className="text-[12.5px] text-danger">
               {error}
             </span>
           )}
@@ -219,7 +219,7 @@ export function VaultDialog({ onClose }: { onClose: () => void }) {
             <div
               key={member.userId}
               role="row"
-              className="flex items-center gap-3 rounded-[18px] bg-well px-3 py-2"
+              className="flex items-center gap-3 rounded-card bg-well px-3 py-2"
             >
               <MemberAvatar member={member} size={30} />
               <span role="cell" className="min-w-0 flex-1 truncate font-medium">

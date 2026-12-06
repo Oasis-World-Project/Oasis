@@ -5,7 +5,7 @@ import { CornerDownRight, Pencil, Trash2 } from 'lucide-react';
 import { useChatActions } from './use-chat-actions.ts';
 
 const ICON_BUTTON =
-  'flex size-8 shrink-0 items-center justify-center rounded-full border-0 bg-transparent text-ink-muted hover:bg-glass-active hover:text-ink disabled:opacity-45';
+  'flex size-8 shrink-0 items-center justify-center rounded-full border-0 bg-transparent text-ink-muted hover:bg-nav-here hover:text-ink disabled:opacity-45';
 
 /** 按钮的名字里只放这句的开头 */
 const short = (text: string) => (text.length > 30 ? `${text.slice(0, 30)}…` : text);
@@ -28,7 +28,7 @@ export function QueuedMessages({
   return (
     <section
       aria-label="排着的话"
-      className="flex flex-col gap-0.5 rounded-card bg-glass-strong px-2 py-1.5 shadow-edge-strong"
+      className="flex flex-col gap-0.5 rounded-card bg-glass-strong px-2 py-1.5"
     >
       <p className="m-0 px-2 pt-0.5 text-[11.5px] text-ink-muted">
         {actions.turnActive ? '排着 · 这一轮正在收尾，做完马上接着做' : '排着 · 马上接着做'}

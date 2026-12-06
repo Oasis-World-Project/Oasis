@@ -8,7 +8,7 @@ function HtmlPreview({ source, name }: { source: string; name: string }) {
   const result = safeHtml(source);
   return (
     <div className="flex min-h-full flex-col">
-      {result.warning && <p className="px-6 text-sm text-accent">{result.warning}</p>}
+      {result.warning && <p className="px-6 text-sm text-danger">{result.warning}</p>}
       {result.dashboard && <Dashboard data={result.dashboard} />}
       <iframe
         title={name}
@@ -67,7 +67,7 @@ function TablePreview({ data }: { data: Extract<FilePreviewBody, { kind: 'table'
       )}
       {data.warning && <p className="text-sm text-ink-muted">{data.warning}</p>}
       {sheet?.truncated && (
-        <p className="text-sm text-accent">仅显示前 1000 行，完整内容请下载。</p>
+        <p className="text-sm text-danger">仅显示前 1000 行，完整内容请下载。</p>
       )}
       {!sheet?.rows.length ? (
         <p className="text-sm text-ink-muted">此表没有数据。</p>
@@ -128,7 +128,7 @@ export function DocumentPreview({
   }, [url, name, html]);
   if (state.url !== url || (!state.data && !state.error))
     return <p className="m-0 p-6 text-sm text-ink-muted">正在打开…</p>;
-  if (state.error) return <p className="m-0 p-6 text-sm text-accent">{state.error}</p>;
+  if (state.error) return <p className="m-0 p-6 text-sm text-danger">{state.error}</p>;
   const data = state.data!;
   return data.kind === 'html' ? (
     <>

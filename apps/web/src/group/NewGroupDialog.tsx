@@ -67,7 +67,9 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
       <form onSubmit={(event) => void create(event)} className="flex flex-col gap-4">
         <div className="flex items-start gap-3.5">
           <div className="flex-1">
-            <h2 className="m-0 text-[32px] font-light leading-[1.2]">拉个新群</h2>
+            <h2 className="m-0 text-[22px] font-semibold leading-[1.25] tracking-[-0.015em]">
+              拉个新群
+            </h2>
             <p className="mb-0 mt-1.5 text-[13.5px] text-ink-muted">
               挑一种光，叫上几个 AI。AI 进群后保持你给它的设定。
             </p>
@@ -76,7 +78,7 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
             type="button"
             aria-label="关闭"
             onClick={onClose}
-            className="flex size-[42px] cursor-pointer items-center justify-center rounded-full border-0 bg-bubble text-ink shadow-edge-bright"
+            className="flex size-[42px] cursor-pointer items-center justify-center rounded-full border-0 bg-glass-active text-ink shadow-edge-bright"
           >
             <X size={15} strokeWidth={2.2} aria-hidden="true" />
           </button>
@@ -89,7 +91,7 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
           {!perch.length && <span className="text-[13px] text-ink-muted">还没叫 AI</span>}
         </div>
 
-        <div className="flex flex-col gap-4 rounded-[30px] bg-glass-strong p-5 shadow-edge-bright">
+        <div className="flex flex-col gap-4 rounded-panel bg-glass-strong p-5">
           <div className="flex flex-wrap items-end gap-3">
             <label className="flex flex-[1_1_240px] flex-col gap-1.5 text-[12.5px] text-ink-muted">
               群名
@@ -105,7 +107,7 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
             <div
               role="radiogroup"
               aria-label="群的光"
-              className="flex gap-2 rounded-[26px] bg-bubble p-1.5"
+              className="flex gap-2 rounded-panel bg-well p-1.5"
             >
               {LIGHTS.map((option) => (
                 <button
@@ -118,7 +120,7 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
                   onClick={() => setLight(option.id)}
                   className={`light-swatch size-[34px] cursor-pointer rounded-full border-0 ${
                     light === option.id
-                      ? 'shadow-[0_0_0_2px_var(--oasis-on-solid),0_0_0_3.5px_var(--oasis-ink)]'
+                      ? 'shadow-[0_0_0_2px_var(--oasis-glass-active),0_0_0_4px_var(--oasis-accent)]'
                       : 'shadow-edge'
                   }`}
                 />
@@ -201,7 +203,7 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
         </div>
 
         {error && (
-          <p role="alert" className="m-0 text-[13px] text-accent">
+          <p role="alert" className="m-0 text-[13px] text-danger">
             {error}
           </p>
         )}

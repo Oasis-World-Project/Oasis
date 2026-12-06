@@ -63,7 +63,7 @@ export function TaskRef({ task, onOpen }: { task: RoomTask; onOpen: () => void }
       type="button"
       aria-label={`打开任务 ${task.title}，${TASK_STATE[task.state].label}`}
       onClick={onOpen}
-      className="inline-flex h-[34px] max-w-full cursor-pointer items-center gap-2 rounded-full border-0 bg-bubble pl-1.5 pr-3 text-[12.5px] text-ink shadow-edge-strong [font:inherit]"
+      className="inline-flex h-[34px] max-w-full cursor-pointer items-center gap-2 rounded-full border-0 bg-glass-active pl-1.5 pr-3 text-[12.5px] text-ink shadow-edge-strong [font:inherit]"
     >
       <ViaBadge via={task.via} size={22} />
       <span className="min-w-0 truncate font-medium">{task.title}</span>
@@ -84,7 +84,7 @@ export function TaskBox({ task, onOpen }: { task: RoomTask; onOpen: () => void }
       type="button"
       aria-label={`${via.label}的任务：${task.title}，${names}，${TASK_STATE[task.state].label}，点开看全部`}
       onClick={onOpen}
-      className={`relative flex min-h-[72px] w-full max-w-[480px] cursor-pointer items-center gap-3 overflow-hidden rounded-[22px] border-0 py-3 pl-3 pr-3.5 text-left text-ink shadow-edge-strong [font:inherit] ${via.box}`}
+      className={`relative flex min-h-[72px] w-full max-w-[480px] cursor-pointer items-center gap-3 overflow-hidden rounded-card border-0 py-3 pl-3 pr-3.5 text-left text-ink shadow-edge-strong [font:inherit] hover:shadow-raised active:scale-[0.985] ${via.box}`}
     >
       <ViaBadge via={task.via} />
       <span className="flex min-w-0 flex-1 flex-col gap-1">

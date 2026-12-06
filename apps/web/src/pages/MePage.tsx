@@ -10,7 +10,7 @@ import { EmptyHint, Panel } from '../ui/Panel.tsx';
 
 function Stat({ label, value, text = false }: { label: string; value: string; text?: boolean }) {
   return (
-    <div className="flex flex-col gap-1 rounded-card bg-glass-strong px-4 py-3 shadow-edge-strong">
+    <div className="flex flex-col gap-1 rounded-card bg-glass-strong px-4 py-3">
       <dt className="text-xs text-ink-muted">{label}</dt>
       <dd className={`m-0 font-medium ${text ? 'break-all text-[15px]' : 'font-display text-xl'}`}>
         {value}

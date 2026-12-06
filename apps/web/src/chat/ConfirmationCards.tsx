@@ -62,10 +62,7 @@ export function ConfirmationCards({
         const command = card.kind === 'command' ? stepOf(messages, card.callId) : undefined;
         const Icon = card.kind === 'tool' ? Coins : ShieldAlert;
         return (
-          <div
-            key={card.id}
-            className="flex flex-col gap-2 rounded-card bg-glass-strong px-4 py-3 shadow-edge-strong"
-          >
+          <div key={card.id} className="flex flex-col gap-2 rounded-card bg-glass-strong px-4 py-3">
             <p className="m-0 flex items-center gap-2 text-[13.5px] font-medium text-ink">
               <Icon size={16} aria-hidden="true" />
               {card.kind === 'tool' ? '要用花钱的工具，可以吗？' : 'AI 要做超出权限的事，可以吗？'}
@@ -104,7 +101,7 @@ export function ConfirmationCards({
         );
       })}
       {decide.isError && (
-        <p role="alert" className="m-0 text-[13px] text-accent">
+        <p role="alert" className="m-0 text-[13px] text-danger">
           {decide.error instanceof ApiError ? decide.error.message : '没点上，请重试'}
         </p>
       )}

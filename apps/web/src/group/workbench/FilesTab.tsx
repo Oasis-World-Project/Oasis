@@ -33,7 +33,7 @@ export function FilesTab({ bench }: { bench: Workbench }) {
                 aria-label={`${file.path}，${note}，${formatBytes(file.size)}`}
                 title={`${file.path} · ${formatBytes(file.size)}`}
                 onClick={() => bench.openFile(file.path)}
-                className="relative box-border flex h-[148px] w-full cursor-pointer flex-col justify-between rounded-card border-0 bg-bubble p-4 text-left text-ink shadow-edge-bright"
+                className="relative box-border flex h-[148px] w-full cursor-pointer flex-col justify-between lift rounded-card border-0 bg-glass-active p-4 text-left text-ink shadow-edge-bright active:scale-[0.985]"
               >
                 <span className="flex items-start justify-between">
                   <span className="font-display text-[18px] leading-none tracking-[-0.02em] text-ink-muted">

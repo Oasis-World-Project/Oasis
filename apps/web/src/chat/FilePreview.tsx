@@ -76,7 +76,7 @@ function TextPreview({ url, markdown }: { url: string; markdown: boolean }) {
       });
     return () => controller.abort();
   }, [url]);
-  if (failed) return <p className="m-0 p-6 text-sm text-accent">文件没能打开，请下载后查看。</p>;
+  if (failed) return <p className="m-0 p-6 text-sm text-danger">文件没能打开，请下载后查看。</p>;
   if (text === null) return <p className="m-0 p-6 text-sm text-ink-muted">正在打开…</p>;
   const cut = text.length > TEXT_LIMIT;
   const shown = cut ? text.slice(0, TEXT_LIMIT) : text;

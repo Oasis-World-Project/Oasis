@@ -1,5 +1,5 @@
-// 头像：AI 是珍珠白立体形状 + 各自的光色描边（光色来自模型目录数据），在忙时身后发光；
-// 真人传了头像就是那张图，没传是柔色圆形 + 名字的第一个字。
+// 头像：AI 是浅色圆角方块 + 各自的光色描边（光色来自模型目录数据），在忙时身后发光；
+// 真人传了头像就是那张图，没传是通讯录那样的字母头像（一种颜色 + 白色首字）。
 interface AiAvatarProps {
   mono: string;
   glow: string;
@@ -23,13 +23,15 @@ export function AiAvatar({ mono, glow, size = 36, glowing = false }: AiAvatarPro
         />
       )}
       <span
-        className={`pearl relative flex size-full items-center justify-center font-medium tracking-[-0.03em] text-ink ${
+        className={`relative flex size-full items-center justify-center font-semibold tracking-[-0.03em] text-ink ${
           cjk ? 'font-sans' : 'font-display'
         }`}
         style={{
-          borderRadius: Math.round(size * 0.3),
+          // 圆角方块（像 App 图标）：它的光色从左上往右下淡下去，叠在最上面那层面的底色上，外圈一道同色细线
+          borderRadius: Math.round(size * 0.28),
           fontSize,
-          boxShadow: `var(--oasis-pearl-ring), 0 0 0 1.5px ${glow}`,
+          background: `linear-gradient(145deg, color-mix(in srgb, ${glow} 38%, var(--oasis-glass-active)), color-mix(in srgb, ${glow} 14%, var(--oasis-glass-active)))`,
+          boxShadow: `var(--oasis-pearl-ring), inset 0 0 0 1px color-mix(in srgb, ${glow} 45%, transparent)`,
         }}
       >
         {mono}
@@ -66,8 +68,8 @@ export function PersonAvatar({
   return (
     <span
       aria-hidden="true"
-      className={`flex shrink-0 items-center justify-center rounded-full font-medium text-ink shadow-avatar-ring ${PERSON_TONES[tone % PERSON_TONES.length]}`}
-      style={{ width: size, height: size, fontSize: Math.round(size * 0.4) }}
+      className={`monogram flex shrink-0 items-center justify-center rounded-full font-semibold text-on-accent ${PERSON_TONES[tone % PERSON_TONES.length]}`}
+      style={{ width: size, height: size, fontSize: Math.round(size * 0.42) }}
     >
       {label.slice(0, 1).toUpperCase()}
     </span>

@@ -187,7 +187,7 @@ export function ProfileForm({ me }: { me: MeBody }) {
         {note && (
           <span
             role={note.bad ? 'alert' : 'status'}
-            className={`text-[13px] ${note.bad ? 'text-accent' : 'text-ink-muted'}`}
+            className={`text-[13px] ${note.bad ? 'text-danger' : 'text-ink-muted'}`}
           >
             {note.text}
           </span>

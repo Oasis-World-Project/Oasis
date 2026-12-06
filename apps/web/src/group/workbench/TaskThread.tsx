@@ -28,7 +28,7 @@ function Said({ entry }: { entry: ThreadEntry }) {
   return (
     <div className="flex flex-col items-end gap-1">
       {message.content && (
-        <div className="bubble-out max-w-[78%] whitespace-pre-wrap break-words bg-solid px-4 py-2.5 text-[14px] leading-[1.6] text-on-solid">
+        <div className="bubble-out max-w-[78%] whitespace-pre-wrap break-words bg-accent px-4 py-2.5 text-[14px] leading-[1.6] text-on-accent">
           <MessageText content={message.content} />
         </div>
       )}
@@ -69,7 +69,7 @@ function BoxComposer({ task }: { task: RoomTask }) {
   return (
     <form
       aria-label="在这个任务里说"
-      className="flex flex-none flex-col gap-1 rounded-[28px] bg-bubble px-2 py-1.5 shadow-edge-strong"
+      className="flex flex-none flex-col gap-1 rounded-panel bg-glass-active px-2 py-1.5 shadow-edge-strong"
       onSubmit={(event) => {
         event.preventDefault();
         void send();
@@ -77,7 +77,7 @@ function BoxComposer({ task }: { task: RoomTask }) {
     >
       <PendingFiles files={attachments.files} onRemove={attachments.remove} />
       {attachments.notice && (
-        <p role="alert" className="m-0 px-2 text-xs text-accent-ink">
+        <p role="alert" className="m-0 px-2 text-xs text-danger">
           {attachments.notice}
         </p>
       )}
@@ -165,7 +165,9 @@ export function TaskThread({ task }: { task: RoomTask }) {
                     inTask
                     bubble={{
                       className: 'bubble-in shadow-bubble-edge',
-                      style: { background: `color-mix(in srgb, ${look.glow} 14%, transparent)` },
+                      style: {
+                        background: `color-mix(in srgb, ${look.glow} 16%, var(--oasis-bubble))`,
+                      },
                     }}
                   />
                   <span className="px-1 text-[11.5px] text-ink-muted">
@@ -195,7 +197,9 @@ export function TaskThread({ task }: { task: RoomTask }) {
                     inTask
                     bubble={{
                       className: 'bubble-in shadow-bubble-edge',
-                      style: { background: `color-mix(in srgb, ${look.glow} 14%, transparent)` },
+                      style: {
+                        background: `color-mix(in srgb, ${look.glow} 16%, var(--oasis-bubble))`,
+                      },
                     }}
                   />
                 </ChatActionsContext.Provider>

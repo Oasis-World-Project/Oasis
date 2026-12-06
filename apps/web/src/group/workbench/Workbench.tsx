@@ -11,7 +11,7 @@ import type { BenchTab, Workbench as State } from './use-workbench.ts';
 
 const WINDOW = 'glass-window box-border flex min-w-0 flex-col rounded-window';
 const ROUND =
-  'flex size-10 cursor-pointer items-center justify-center rounded-full border-0 bg-glass-strong text-ink shadow-edge-strong';
+  'flex size-10 cursor-pointer items-center justify-center rounded-full border-0 bg-glass-active hover:bg-nav-on text-ink shadow-edge-strong';
 const TABS: { id: BenchTab; label: string }[] = [
   { id: 'preview', label: '预览' },
   { id: 'files', label: '文件' },
@@ -35,7 +35,7 @@ function Rail({ bench }: { bench: State }) {
         type="button"
         aria-label="展开工作台"
         onClick={() => bench.setMode('open')}
-        className="flex size-11 cursor-pointer items-center justify-center rounded-full border-0 bg-bubble text-ink shadow-edge-bright"
+        className="flex size-11 cursor-pointer items-center justify-center rounded-full border-0 bg-glass-active text-ink shadow-edge-bright"
       >
         <ChevronLeft size={18} strokeWidth={2} aria-hidden="true" />
       </button>
@@ -101,7 +101,7 @@ export function Workbench({ bench }: { bench: State }) {
         <div
           role="tablist"
           aria-label="工作台视图"
-          className="flex gap-0.5 rounded-full bg-well p-1"
+          className="flex gap-0.5 rounded-item bg-well p-[3px]"
         >
           {TABS.map((tab) => {
             const on = bench.tab === tab.id;
@@ -112,8 +112,10 @@ export function Workbench({ bench }: { bench: State }) {
                 role="tab"
                 aria-selected={on}
                 onClick={() => bench.setTab(tab.id)}
-                className={`h-9 cursor-pointer rounded-full border-0 px-4 text-[13.5px] text-ink ${
-                  on ? 'bg-on-solid font-medium shadow-raised' : 'bg-transparent'
+                className={`h-8 cursor-pointer rounded-[7px] border-0 px-3.5 text-[13px] text-ink ${
+                  on
+                    ? 'bg-glass-active font-semibold shadow-raised'
+                    : 'bg-transparent hover:bg-nav-on'
                 }`}
               >
                 {tab.label}

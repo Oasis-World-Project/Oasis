@@ -2,7 +2,7 @@
   "name": "@oasis/design-tokens",
   "version": "0.0.0",
   "private": true,
-  "description": "Oasis 设计令牌：珍珠雾面（应用主体）与午夜蓝金线（广场），纯 CSS 变量 + Tailwind v4 主题映射",
+  "description": "Oasis 设计令牌：苹果设计风的应用主体（浅色、深色两套）、午夜蓝金线（广场）、清晨湖水（官网页），纯 CSS 变量 + Tailwind v4 主题映射",
   "type": "module",
   "exports": {
     "./tokens.css": "./src/tokens.css",

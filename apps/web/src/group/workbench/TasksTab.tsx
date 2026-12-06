@@ -42,7 +42,7 @@ function TaskRow({
       aria-label={`${names}：${task.title}${task.asking ? '，在等人' : ''}`}
       onClick={onOpen}
       onPointerDown={onPress}
-      className={`relative flex min-h-[52px] w-full flex-none cursor-pointer select-none items-center gap-2 overflow-hidden rounded-2xl border-0 bg-bubble px-2.5 py-2 text-left text-ink shadow-edge-bright [font:inherit] ${
+      className={`relative flex min-h-[52px] w-full flex-none cursor-pointer select-none items-center gap-2 overflow-hidden rounded-item border-0 bg-glass-active px-2.5 py-2 text-left text-ink shadow-edge-strong hover:shadow-raised active:scale-[0.98] [font:inherit] ${
         lifted ? 'opacity-40' : ''
       }`}
     >
@@ -168,7 +168,7 @@ export function TasksTab({ bench }: { bench: Workbench }) {
             <section
               key={column.id}
               aria-label={column.title}
-              className="box-border flex min-h-0 min-w-0 flex-col gap-2 rounded-3xl bg-well px-2 pb-2 pt-3"
+              className="box-border flex min-h-0 min-w-0 flex-col gap-2 rounded-card bg-well px-2 pb-2 pt-3"
             >
               <h3 className="m-0 mx-2 flex items-baseline gap-2 text-sm font-medium leading-[1.3]">
                 {column.title}
@@ -199,10 +199,10 @@ export function TasksTab({ bench }: { bench: Workbench }) {
             onPointerEnter={() => drag.setOver(true)}
             onPointerLeave={() => drag.setOver(false)}
             onPointerUp={drag.drop}
-            className={`flex h-14 flex-none items-center justify-center gap-2 rounded-3xl border-2 border-dashed text-[13px] ${
+            className={`flex h-14 flex-none items-center justify-center gap-2 rounded-card border-2 border-dashed text-[13px] ${
               drag.over
-                ? 'border-accent bg-accent text-on-accent'
-                : 'border-accent bg-accent-tint text-accent-ink'
+                ? 'border-danger bg-danger text-on-accent'
+                : 'border-danger bg-danger-tint text-danger'
             }`}
           >
             <Trash2 size={16} aria-hidden="true" />
@@ -210,7 +210,7 @@ export function TasksTab({ bench }: { bench: Workbench }) {
           </div>
           <div
             aria-hidden="true"
-            className="pointer-events-none fixed z-50 max-w-[260px] -translate-x-1/2 -translate-y-1/2 truncate rounded-2xl bg-bubble px-3 py-2 text-[13.5px] font-medium text-ink shadow-dialog"
+            className="pointer-events-none fixed z-50 max-w-[260px] -translate-x-1/2 -translate-y-1/2 truncate rounded-item bg-glass-active px-3 py-2 text-[13.5px] font-medium text-ink shadow-dialog"
             style={{ left: held.x, top: held.y }}
           >
             {held.task.title}

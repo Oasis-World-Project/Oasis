@@ -16,7 +16,7 @@ export function PendingFiles({
       {files.map((file) => (
         <li
           key={file.key}
-          className="relative flex h-9 max-w-[240px] items-center gap-2 overflow-hidden rounded-full bg-glass-strong pl-3 pr-1 shadow-edge-strong"
+          className="relative flex h-9 max-w-[240px] items-center gap-2 overflow-hidden rounded-full bg-glass-strong pl-3 pr-1"
         >
           {file.status === 'uploading' && (
             <span
@@ -28,7 +28,7 @@ export function PendingFiles({
           <span className="relative flex min-w-0 flex-col leading-tight">
             <span className="truncate text-[12.5px] font-medium">{file.name}</span>
             <span
-              className={`text-[10.5px] ${file.status === 'failed' ? 'text-accent' : 'text-ink-muted'}`}
+              className={`text-[10.5px] ${file.status === 'failed' ? 'text-danger' : 'text-ink-muted'}`}
             >
               {file.status === 'uploading'
                 ? file.progress >= 1
@@ -43,7 +43,7 @@ export function PendingFiles({
             type="button"
             onClick={() => onRemove(file.key)}
             aria-label={`移除 ${file.name}`}
-            className="relative flex size-7 shrink-0 items-center justify-center rounded-full border-0 bg-transparent text-ink-muted hover:bg-glass-active hover:text-ink"
+            className="relative flex size-7 shrink-0 items-center justify-center rounded-full border-0 bg-transparent text-ink-muted hover:bg-nav-here hover:text-ink"
           >
             <X size={14} aria-hidden="true" />
           </button>

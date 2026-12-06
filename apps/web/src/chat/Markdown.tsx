@@ -108,9 +108,9 @@ function inline(text: string): ReactNode[] {
 }
 
 const HEADING_CLASS = [
-  'text-[24px] font-light',
-  'text-[19px] font-medium',
-  'text-[16px] font-medium',
+  'text-[22px] font-semibold tracking-[-0.015em]',
+  'text-[18px] font-semibold tracking-[-0.01em]',
+  'text-[15.5px] font-semibold',
 ];
 
 export function Markdown({ source }: { source: string }) {
@@ -146,7 +146,7 @@ export function Markdown({ source }: { source: string }) {
             return (
               <blockquote
                 key={index}
-                className="m-0 whitespace-pre-wrap rounded-item bg-glass-strong px-4 py-2.5 text-ink-muted"
+                className="m-0 whitespace-pre-wrap border-0 border-l-[3px] border-hairline py-0.5 pl-3.5 text-ink-muted"
               >
                 {inline(block.text)}
               </blockquote>
@@ -163,14 +163,14 @@ export function Markdown({ source }: { source: string }) {
           case 'table':
             return (
               <div key={index} className="overflow-x-auto">
-                <table className="w-full border-separate border-spacing-x-0 border-spacing-y-1 text-[13.5px] [font-variant-numeric:tabular-nums]">
+                <table className="w-full border-collapse text-[13.5px] [font-variant-numeric:tabular-nums]">
                   <thead>
                     <tr>
                       {block.head.map((cell, c) => (
                         <th
                           key={c}
                           style={{ textAlign: block.align[c] ?? 'left' }}
-                          className="px-3 py-1.5 text-xs font-normal text-ink-muted"
+                          className="border-0 border-b border-hairline px-3 py-1.5 text-xs font-medium text-ink-muted"
                         >
                           {inline(cell)}
                         </th>
@@ -179,12 +179,12 @@ export function Markdown({ source }: { source: string }) {
                   </thead>
                   <tbody>
                     {block.rows.map((row, r) => (
-                      <tr key={r}>
+                      <tr key={r} className="last:[&>td]:border-b-0">
                         {block.head.map((_, c) => (
                           <td
                             key={c}
                             style={{ textAlign: block.align[c] ?? 'left' }}
-                            className="bg-well px-3 py-2.5 first:rounded-l-2xl last:rounded-r-2xl"
+                            className="border-0 border-b border-hairline px-3 py-2"
                           >
                             {inline(row[c] ?? '')}
                           </td>

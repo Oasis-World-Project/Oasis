@@ -108,7 +108,7 @@ export function LivePreview({
 
   if (state.url !== file.url || (!state.page && !state.error))
     return <p className="m-0 p-6 text-sm text-ink-muted">正在打开…</p>;
-  if (state.error) return <p className="m-0 p-6 text-sm text-accent">{state.error}</p>;
+  if (state.error) return <p className="m-0 p-6 text-sm text-danger">{state.error}</p>;
   const page = state.page!;
   const shown = mode ?? (allowStatic && state.dashboard ? 'static' : 'live');
 
@@ -137,7 +137,7 @@ export function LivePreview({
         )}
       </div>
       {shown === 'live' && page.missing.length > 0 && (
-        <p role="status" className="m-0 border-b border-hairline px-4 py-2 text-[12px] text-accent">
+        <p role="status" className="m-0 border-b border-hairline px-4 py-2 text-[12px] text-danger">
           有 {page.missing.length} 个文件没能在这里加载，画面可能不完整：
           {page.missing.slice(0, 5).join('、')}
           {page.missing.length > 5 ? ' 等' : ''}。
@@ -145,7 +145,7 @@ export function LivePreview({
       )}
       {shown === 'live' && stopped ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 p-10 text-center">
-          <p className="m-0 text-sm text-accent">网页一直试图打开别的地址，已停止运行。</p>
+          <p className="m-0 text-sm text-danger">网页一直试图打开别的地址，已停止运行。</p>
           <button type="button" className={button} onClick={restart}>
             再运行一次
           </button>

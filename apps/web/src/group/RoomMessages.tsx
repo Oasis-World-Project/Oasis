@@ -62,6 +62,10 @@ function Row({
 const queuedFor = (message: TextMessage, group: GroupSnapshot) =>
   group.queue.filter((item) => item.seq === message.seq).map((item) => item.key);
 
+/** 几秒内的新消息：出现时带一个浮上来的动画 */
+const RISE = 'animate-[oasis-rise_420ms_var(--ease-out)]';
+const isFresh = (createdAt: string) => Date.now() - Date.parse(createdAt) < 5_000;
+
 /** 回的那句话：开头一段 */
 const snippet = (text: string) => (text.length > 24 ? `${text.slice(0, 24)}…` : text);
 
@@ -82,12 +86,12 @@ function SaidText({
   const names = mentions.map((mention) => ({ name: mentionText(room, mention), mention }));
   const before = names.filter((item) => !content.includes(`@${item.name}`));
   const tone = mine
-    ? 'font-medium text-accent-soft'
+    ? 'font-semibold text-on-accent underline decoration-on-accent/50 underline-offset-2'
     : 'rounded-full bg-accent-tint px-1.5 text-accent-ink';
   return (
     <>
       {before.length > 0 && (
-        <span className={`font-medium ${mine ? 'text-accent-soft' : 'text-accent-ink'}`}>
+        <span className={`font-semibold ${mine ? 'text-on-accent' : 'text-accent-ink'}`}>
           {before.map((item) => `@${item.name}`).join(' ')}{' '}
         </span>
       )}
@@ -163,7 +167,7 @@ function UserMessage({
       {said && (
         <div
           className={`m-0 max-w-[min(560px,78%)] whitespace-pre-wrap break-words px-4 py-2.5 text-[14.5px] leading-[1.65] ${
-            mine ? 'bubble-out bg-solid text-on-solid' : 'bubble-in bg-bubble shadow-edge-strong'
+            mine ? 'bubble-out bg-accent text-on-accent' : 'bubble-in bg-bubble text-ink'
           }`}
         >
           <SaidText content={message.content} mentions={mentions} mine={mine} />
@@ -224,7 +228,7 @@ function AiSays({
           latest={latest}
           bubble={{
             className: 'bubble-in shadow-bubble-edge',
-            style: { background: `color-mix(in srgb, ${look.glow} 14%, transparent)` },
+            style: { background: `color-mix(in srgb, ${look.glow} 16%, var(--oasis-bubble))` },
           }}
         />
         {/* 不是任务的一轮交的成果（任务的在任务箱里） */}
@@ -267,7 +271,7 @@ function AsideReply({ message }: { message: TextMessage }) {
           latest={false}
           bubble={{
             className: 'bubble-in shadow-bubble-edge',
-            style: { background: `color-mix(in srgb, ${look.glow} 14%, transparent)` },
+            style: { background: `color-mix(in srgb, ${look.glow} 16%, var(--oasis-bubble))` },
           }}
         />
         {task && <TaskRef task={task} onOpen={() => bench.openTasks(task.box)} />}
@@ -416,54 +420,57 @@ export function RoomMessages({ hasOlder, onOlder }: { hasOlder: boolean; onOlder
               {divider && (
                 <div className="text-center text-xs text-ink-muted">{dividerText(at, now)}</div>
               )}
-              {message.kind === 'topic' ? (
-                <div
-                  role="separator"
-                  className="flex items-center gap-3 py-1 text-xs text-ink-muted"
-                >
-                  <span className="h-px flex-1 bg-hairline" />
-                  {/* 「开了新话题」或「换到你的电脑（…）干活，开了新话题」 */}
-                  <span className="max-w-[70%] text-center">
-                    {message.content} · AI 从这里起不记得之前的事
-                  </span>
-                  <span className="h-px flex-1 bg-hairline" />
-                </div>
-              ) : message.kind === 'task' ? (
-                <TaskStrip message={message} />
-              ) : message.kind === 'assign' ? (
-                <AssignProgress
-                  card={message.data}
-                  authorId={message.authorId}
-                  name={message.displayName}
-                />
-              ) : message.role === 'user' ? (
-                <UserMessage
-                  message={message}
-                  retractable={message.id === lastMine}
-                  // AI 看到插话才接着写回它的那一段：还没有回它的那一段、前面那段还在写，就是还没看到
-                  unseen={
-                    !all.some((m) => m.kind === 'text' && m.data.replyTo === message.id) &&
-                    all
-                      .slice(0, all.indexOf(message))
-                      .some((m) => m.role === 'assistant' && m.status === 'streaming') &&
-                    !all
-                      .slice(all.indexOf(message) + 1)
-                      .some((m) => m.role === 'assistant' && m.kind === 'text')
-                  }
-                />
-              ) : asides.has(message.id) ? (
-                <AsideReply message={message} />
-              ) : (
-                <ChatActionsContext.Provider
-                  value={actions.get(message.authorId) ?? actionsFor(room, message.authorId)}
-                >
-                  <AiSays
-                    message={message}
-                    latest={latest.has(message.id)}
-                    replied={repliedOf(message, previous)}
+              {/* 刚发出、刚收到的话从下面轻轻浮上来（打开聊天时已有的不动） */}
+              <div className={isFresh(message.createdAt) ? RISE : undefined}>
+                {message.kind === 'topic' ? (
+                  <div
+                    role="separator"
+                    className="flex items-center gap-3 py-1 text-xs text-ink-muted"
+                  >
+                    <span className="h-px flex-1 bg-hairline" />
+                    {/* 「开了新话题」或「换到你的电脑（…）干活，开了新话题」 */}
+                    <span className="max-w-[70%] text-center">
+                      {message.content} · AI 从这里起不记得之前的事
+                    </span>
+                    <span className="h-px flex-1 bg-hairline" />
+                  </div>
+                ) : message.kind === 'task' ? (
+                  <TaskStrip message={message} />
+                ) : message.kind === 'assign' ? (
+                  <AssignProgress
+                    card={message.data}
+                    authorId={message.authorId}
+                    name={message.displayName}
                   />
-                </ChatActionsContext.Provider>
-              )}
+                ) : message.role === 'user' ? (
+                  <UserMessage
+                    message={message}
+                    retractable={message.id === lastMine}
+                    // AI 看到插话才接着写回它的那一段：还没有回它的那一段、前面那段还在写，就是还没看到
+                    unseen={
+                      !all.some((m) => m.kind === 'text' && m.data.replyTo === message.id) &&
+                      all
+                        .slice(0, all.indexOf(message))
+                        .some((m) => m.role === 'assistant' && m.status === 'streaming') &&
+                      !all
+                        .slice(all.indexOf(message) + 1)
+                        .some((m) => m.role === 'assistant' && m.kind === 'text')
+                    }
+                  />
+                ) : asides.has(message.id) ? (
+                  <AsideReply message={message} />
+                ) : (
+                  <ChatActionsContext.Provider
+                    value={actions.get(message.authorId) ?? actionsFor(room, message.authorId)}
+                  >
+                    <AiSays
+                      message={message}
+                      latest={latest.has(message.id)}
+                      replied={repliedOf(message, previous)}
+                    />
+                  </ChatActionsContext.Provider>
+                )}
+              </div>
             </Fragment>
           );
         })}
