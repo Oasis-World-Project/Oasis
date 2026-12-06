@@ -4,6 +4,7 @@ import { MAX_FILE_REFS } from '@oasis/contracts/group';
 import { useState } from 'react';
 import { DISPATCHES, VIA, ViaBadge } from '../chat/dispatch.tsx';
 import { AiAvatar } from '../ui/Avatar.tsx';
+import { logoOf } from '../ui/ai-logos.ts';
 import { aiLook, working } from './people.ts';
 import { Popover } from '../ui/Popover.tsx';
 import { useRoom } from './room.ts';
@@ -148,7 +149,7 @@ export function BusyLine() {
           const look = aiLook(models, ai.key);
           return (
             <span key={ai.key} className="absolute top-0" style={{ left: index * 14 }}>
-              <AiAvatar mono={look.mono} glow={look.glow} size={20} />
+              <AiAvatar mono={look.mono} glow={look.glow} logo={logoOf(look)} size={20} />
             </span>
           );
         })}

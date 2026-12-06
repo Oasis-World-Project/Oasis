@@ -69,7 +69,6 @@
   --shadow-edge-strong: var(--oasis-glass-edge-strong);
   --shadow-avatar-ring: var(--oasis-avatar-ring);
   --shadow-plaza-edge: var(--oasis-plaza-gold-edge);
-  --shadow-pearl: var(--oasis-pearl-ring);
   --shadow-edge-bright: var(--oasis-glass-edge-bright);
   --shadow-bubble-edge: var(--oasis-bubble-edge);
   --shadow-accent: var(--oasis-shadow-accent);
@@ -80,8 +79,9 @@
 /* 应用底色：浅灰的窗口底（深色外观下是近黑） */
 @utility oasis-ground {
   background:
-    radial-gradient(60% 55% at 0% 0%, var(--oasis-ground-wash-1), transparent 70%),
-    radial-gradient(55% 60% at 100% 100%, var(--oasis-ground-wash-2), transparent 70%),
+    radial-gradient(70% 65% at 0% 0%, var(--oasis-ground-wash-1), transparent 70%),
+    radial-gradient(60% 70% at 100% 100%, var(--oasis-ground-wash-2), transparent 70%),
+    radial-gradient(55% 50% at 45% 105%, var(--oasis-ground-wash-3), transparent 70%),
     var(--oasis-ground);
   color: var(--oasis-ink);
 }
@@ -99,11 +99,27 @@
   box-shadow: var(--oasis-glass-edge), var(--oasis-shadow-panel);
 }
 
-/* 弹层（菜单、卡片、召唤谁）：功能层的磨砂材质 */
+/* 弹层（菜单、卡片、召唤谁）、弹窗：功能层的液态玻璃，比程序坞厚一点（字多，要更好认） */
 @utility glass-pop {
-  background: var(--oasis-glass-pop);
-  backdrop-filter: blur(var(--oasis-glass-pop-blur)) saturate(180%);
-  box-shadow: var(--oasis-shadow-pop);
+  background: var(--oasis-lg-sheen), var(--oasis-lg-fill-pop);
+  backdrop-filter: blur(44px) saturate(190%);
+  box-shadow: var(--oasis-lg-rim), var(--oasis-lg-shadow);
+}
+
+/* 液态玻璃（程序坞、浮动的工具条）：很透、带镜面高光和斜扫的光泽，只用在浮在内容上面的那一层 */
+@utility liquid-glass {
+  background: var(--oasis-lg-sheen), var(--oasis-lg-fill);
+  backdrop-filter: blur(var(--oasis-lg-blur)) saturate(200%) brightness(1.04);
+  box-shadow: var(--oasis-lg-rim), var(--oasis-lg-shadow);
+}
+
+/* App 图标：圆角方块（圆角是边长的 23%，接近苹果图标的样子；没用 corner-shape 的超椭圆——
+   Chromium 画它时会把别处的画面残影留在页面上，2026-12-06 截图查明），渐变底上叠高光和亮边。
+   底色由用的地方给（--icon-fill） */
+@utility app-icon {
+  background-image: var(--oasis-icon-shade), var(--icon-fill, none);
+  box-shadow: var(--oasis-icon-ring);
+  border-radius: 23%;
 }
 
 /* 输入框：最上面的面 + 一圈细线 + 轻投影；在里面打字时外面亮起一圈淡淡的强调蓝 */
@@ -125,11 +141,11 @@
   box-shadow: var(--oasis-avatar-ring);
 }
 
-/* 侧栏：功能层的磨砂材质，浮在窗口底上 */
+/* 侧栏：功能层的液态玻璃，比程序坞厚（上面一列字） */
 @utility material {
-  background: var(--oasis-material);
-  backdrop-filter: blur(var(--oasis-glass-blur)) saturate(180%);
-  box-shadow: var(--oasis-glass-edge), var(--oasis-shadow-panel);
+  background: var(--oasis-lg-sheen), var(--oasis-lg-fill-thick);
+  backdrop-filter: blur(var(--oasis-lg-blur)) saturate(190%);
+  box-shadow: var(--oasis-lg-rim), var(--oasis-lg-shadow);
 }
 
 /* 气泡的圆角：小的那个角朝着头像（头像在话的上角）——别人的话在左上，我的话在右上 */
@@ -176,12 +192,6 @@
     border-radius: 3px;
     background: var(--oasis-dot-idle);
   }
-}
-
-/* AI 头像的底 */
-@utility pearl {
-  background: var(--oasis-pearl);
-  box-shadow: var(--oasis-pearl-ring);
 }
 
 /* 内容层的面（卡片、分区、页面里的窗口）：不透明，一圈细线，很轻的投影。名字沿用旧的 glass */

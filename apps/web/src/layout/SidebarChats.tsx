@@ -28,7 +28,8 @@ import {
 } from '../api/queries.ts';
 import { aiName, dmTitle, useModelMap } from '../api/use-model-map.ts';
 import { CardButton, ConfirmDialog } from '../chat/parts.tsx';
-import { AiAvatar, PersonAvatar } from '../ui/Avatar.tsx';
+import { AiGlyph, PersonAvatar } from '../ui/Avatar.tsx';
+import { logoOf } from '../ui/ai-logos.ts';
 import { Dialog } from '../ui/Dialog.tsx';
 import { Popover } from '../ui/Popover.tsx';
 import type { SidebarSection } from './use-sidebar-state.ts';
@@ -143,7 +144,10 @@ function useChats(section: SidebarSection, open: boolean): Chat[] {
         id: dm.id,
         name,
         avatar: model ? (
-          <AiAvatar mono={model.mono} glow={model.glow} size={26} />
+          // 线条版 logo，和上面一级入口的线条图标一致；放在 26px 宽的位置里，和真人头像对齐
+          <span className="flex size-[26px] shrink-0 items-center justify-center">
+            <AiGlyph mono={model.mono} logo={logoOf(model)} size={18} />
+          </span>
         ) : (
           <PersonAvatar label={name} size={26} />
         ),
@@ -363,6 +367,7 @@ export function ChatSection({
   folded,
   onFold,
   header,
+  action,
 }: {
   section: SidebarSection;
   /** 侧栏展开着没有 */
@@ -371,6 +376,8 @@ export function ChatSection({
   folded: boolean;
   onFold: () => void;
   header: ReactNode;
+  /** 标题行右边、箭头前面的小按钮（群聊的「＋」拉群）：照苹果的做法，往一段里加东西的按钮放在这一段标题的右边 */
+  action?: ReactNode;
 }) {
   const chats = useChats(section, open);
   const { name, empty, back } = SECTIONS[section];
@@ -382,6 +389,7 @@ export function ChatSection({
     >
       <div className={open ? 'flex shrink-0 items-center gap-1' : 'shrink-0'}>
         <span className="flex min-w-0 flex-1 flex-col">{header}</span>
+        {open && action}
         {open && (
           <button
             type="button"

@@ -14,6 +14,8 @@ export function toneOf(userId: string, me: string | undefined): number {
 export function aiLook(models: Map<string, ModelEntry>, key: string, fallback = key) {
   const model = models.get(key);
   return {
+    key,
+    vendor: model?.vendor,
     name: model?.profile.name ?? model?.name ?? fallback,
     mono: model?.mono ?? fallback.slice(0, 2),
     glow: model?.glow ?? 'var(--oasis-hairline)',

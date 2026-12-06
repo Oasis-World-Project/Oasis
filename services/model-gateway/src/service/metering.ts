@@ -5,6 +5,7 @@ import { HoldResult, SettleResult } from '@oasis/contracts/billing';
 import { HttpError, type Logger, type ServiceClient } from '@oasis/service-kit';
 import type { CallKind, CallsRepo } from '../repo/calls-repo.ts';
 import type { CostSource, Usage } from './pricing.ts';
+import { summarizeUsage } from './usage.ts';
 
 /**
  * 谁在调用、钱算在哪：付费人，以及（沙箱里的 agent 调用时）所属的对话和这一轮；
@@ -152,6 +153,9 @@ export function createMeter(deps: {
       repo.runningTools(payerId, tools, since),
     /** 对话里一轮已经结算的花费和用过的工具 */
     runSpend: (runId: string, payerId: string) => repo.runSpend(runId, payerId),
+    /** 一个人从 since 起叫 AI 们花了多少，按 AI 分开（首页的「AI 用量」） */
+    usage: async (payerId: string, since: string) =>
+      summarizeUsage(await repo.usage(payerId, new Date(since)), since),
     /** 各型号最近 30 天的实测（每秒输出、含缓存的实际单价、上游出错的比例） */
     measured: () => repo.measured(new Date(Date.now() - 30 * 24 * 3600_000)),
 

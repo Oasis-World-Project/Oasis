@@ -29,10 +29,12 @@
   --oasis-solid: var(--oasis-accent);
   --oasis-on-solid: #ffffff;
 
-  /* 窗口底色：很浅的系统灰；上面两团几乎看不出的冷光，让浮在上面的磨砂侧栏有东西可透 */
-  --oasis-ground: #f5f5f7;
-  --oasis-ground-wash-1: rgb(0 113 227 / 0.06);
-  --oasis-ground-wash-2: rgb(175 82 222 / 0.045);
+  /* 窗口底色（像 macOS 的桌面壁纸）：很浅的灰上铺三团柔和的冷色光，浮在上面的液态玻璃（侧栏、程序坞）
+     透出来的就是它被高斯模糊后的样子 */
+  --oasis-ground: #eef0f5;
+  --oasis-ground-wash-1: rgb(64 140 255 / 0.22);
+  --oasis-ground-wash-2: rgb(175 110 235 / 0.2);
+  --oasis-ground-wash-3: rgb(60 210 200 / 0.16);
   /* 两种备用的 AI 光色（真正的光色来自模型目录数据 lineup.ts，这两个给测试和没配光色的 AI 用） */
   --oasis-glow-1: #ff8a70;
   --oasis-glow-2: #6fa8ff;
@@ -46,6 +48,25 @@
   --oasis-nav-here: rgb(0 0 0 / 0.085);
   /* 功能层的磨砂材质（侧栏、弹层）：半透明 + 模糊 + 提一点饱和度 */
   --oasis-material: rgb(246 246 248 / 0.78);
+  /* 液态玻璃（程序坞、侧栏、弹层、弹窗）：很透的底，顶边一道镜面高光、底边一道暗线，外面一圈细线和远处的影子；
+     上面再斜着扫一层光泽，像一块有厚度的玻璃在反光 */
+  --oasis-lg-fill: rgb(255 255 255 / 0.16);
+  --oasis-lg-fill-thick: rgb(250 250 252 / 0.55);
+  /* 弹层、菜单：字多、又压在别的字上，要厚一点才好认 */
+  --oasis-lg-fill-pop: rgb(250 250 252 / 0.8);
+  --oasis-lg-blur: 32px;
+  --oasis-lg-rim:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.9), inset 0 -1px 0 0 rgb(0 0 0 / 0.04),
+    inset 0 0 0 1px rgb(255 255 255 / 0.45);
+  --oasis-lg-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.08), 0 8px 32px -6px rgb(0 0 0 / 0.16), 0 2px 6px rgb(0 0 0 / 0.05);
+  --oasis-lg-sheen: linear-gradient(
+    150deg,
+    rgb(255 255 255 / 0.55) 0%,
+    rgb(255 255 255 / 0.08) 32%,
+    rgb(255 255 255 / 0) 55%,
+    rgb(255 255 255 / 0.18) 100%
+  );
   --oasis-glass-blur: 30px;
   /* 描边：面的一圈细线；控件（白底按钮、输入框）的细线加一点点投影，像 macOS 的按钮 */
   --oasis-glass-edge: inset 0 0 0 1px rgb(0 0 0 / 0.06);
@@ -130,9 +151,25 @@
     rgb(255 255 255 / 0) 70%
   );
 
-  /* AI 头像：浅色的圆角方块 + 各自光色描边 */
-  --oasis-pearl: linear-gradient(180deg, #ffffff, #f1f1f4);
-  --oasis-pearl-ring: inset 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 1px 3px rgb(0 0 0 / 0.1);
+  /* App 图标（程序坞、AI 们）：一层上亮下暗的渐变底；顶上一道高光、四周一圈很淡的亮边、下面一点影子 */
+  --oasis-icon-shade: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.28),
+    rgb(255 255 255 / 0) 48%,
+    rgb(0 0 0 / 0.08)
+  );
+  --oasis-icon-ring:
+    inset 0 1px 0 rgb(255 255 255 / 0.4), inset 0 0 0 0.5px rgb(255 255 255 / 0.25),
+    0 1px 2px rgb(0 0 0 / 0.12), 0 4px 10px -2px rgb(0 0 0 / 0.18);
+  --oasis-icon-home: linear-gradient(180deg, #5ac8fa, #007aff);
+  --oasis-icon-ais: linear-gradient(180deg, #da8fff, #7d5cf0);
+  --oasis-icon-plaza: linear-gradient(180deg, #4b4a8f, #16153a);
+  --oasis-icon-canvas: linear-gradient(180deg, #ffc35a, #ff7a3d);
+  --oasis-icon-groups: linear-gradient(180deg, #5fe07c, #1fa85a);
+  --oasis-icon-dms: linear-gradient(180deg, #48dbe8, #0a8ad8);
+  --oasis-icon-glyph-plaza: #f2cf86;
+  /* 把光色往深里调用的那个黑（AI 图标下半截） */
+  --oasis-icon-deepen: #000000;
 }
 
 /* 深色外观：跟着系统走。官网页（site）有自己的一套浅色，广场本来就是深色，都不跟 */
@@ -150,8 +187,9 @@
     --oasis-danger: #ff453a;
     --oasis-danger-tint: rgb(255 69 58 / 0.18);
     --oasis-ground: #161617;
-    --oasis-ground-wash-1: rgb(10 132 255 / 0.08);
-    --oasis-ground-wash-2: rgb(191 90 242 / 0.06);
+    --oasis-ground-wash-1: rgb(10 100 255 / 0.22);
+    --oasis-ground-wash-2: rgb(150 70 230 / 0.2);
+    --oasis-ground-wash-3: rgb(20 170 170 / 0.13);
     --oasis-glow-1: #ff8e75;
     --oasis-glow-2: #6aa6ff;
     --oasis-glass: #1c1c1e;
@@ -160,6 +198,20 @@
     --oasis-nav-on: rgb(255 255 255 / 0.06);
     --oasis-nav-here: rgb(255 255 255 / 0.11);
     --oasis-material: rgb(30 30 32 / 0.74);
+    --oasis-lg-fill: rgb(40 40 46 / 0.2);
+    --oasis-lg-fill-thick: rgb(36 36 40 / 0.58);
+    --oasis-lg-fill-pop: rgb(40 40 44 / 0.82);
+    --oasis-lg-rim:
+      inset 0 1px 0 0 rgb(255 255 255 / 0.18), inset 0 -1px 0 0 rgb(0 0 0 / 0.3),
+      inset 0 0 0 1px rgb(255 255 255 / 0.09);
+    --oasis-lg-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.6), 0 10px 36px -6px rgb(0 0 0 / 0.55);
+    --oasis-lg-sheen: linear-gradient(
+      150deg,
+      rgb(255 255 255 / 0.14) 0%,
+      rgb(255 255 255 / 0.02) 35%,
+      rgb(255 255 255 / 0) 55%,
+      rgb(255 255 255 / 0.06) 100%
+    );
     --oasis-glass-edge: inset 0 0 0 1px rgb(255 255 255 / 0.07);
     --oasis-glass-edge-strong: inset 0 0 0 1px rgb(255 255 255 / 0.1), 0 1px 1.5px rgb(0 0 0 / 0.3);
     --oasis-shadow-panel: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 30px -12px rgb(0 0 0 / 0.5);
@@ -192,8 +244,6 @@
     --oasis-person-4: #579270;
     --oasis-person-me: #b86685;
     --oasis-avatar-ring: 0 0 0 1px rgb(255 255 255 / 0.1);
-    --oasis-pearl: linear-gradient(180deg, #3a3a3c, #2c2c2e);
-    --oasis-pearl-ring: inset 0 0 0 0.5px rgb(255 255 255 / 0.12), 0 1px 3px rgb(0 0 0 / 0.4);
   }
 }
 
@@ -221,6 +271,9 @@
 @media (prefers-reduced-transparency: reduce) {
   :root {
     --oasis-material: var(--oasis-glass);
+    --oasis-lg-fill: var(--oasis-glass-active);
+    --oasis-lg-fill-thick: var(--oasis-glass-active);
+    --oasis-lg-fill-pop: var(--oasis-glass-active);
     --oasis-glass-pop: var(--oasis-glass-active);
   }
 }

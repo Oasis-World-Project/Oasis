@@ -6,6 +6,7 @@ import { artifactContentUrl, groupFileUrl } from '../../api/queries.ts';
 import { badgeOf, baseName } from '../../chat/files.ts';
 import type { PreviewFile } from '../../chat/files.ts';
 import { AiAvatar } from '../../ui/Avatar.tsx';
+import { logoOf } from '../../ui/ai-logos.ts';
 import { MemberAvatar } from '../Members.tsx';
 import { aiLook, runsOf } from '../people.ts';
 import { useRoom, type Room } from '../room.ts';
@@ -28,7 +29,15 @@ export function AuthorAvatar({
   const { group, models } = useRoom();
   if (author.kind === 'ai') {
     const look = aiLook(models, author.id);
-    return <AiAvatar mono={look.mono} glow={look.glow} size={size} glowing={glowing} />;
+    return (
+      <AiAvatar
+        mono={look.mono}
+        glow={look.glow}
+        logo={logoOf(look)}
+        size={size}
+        glowing={glowing}
+      />
+    );
   }
   const member = group.members.find((m) => m.userId === author.id);
   return (

@@ -55,7 +55,7 @@
     - **以桌面端为准（用户 2026-11-07）**：产品面向 Electron 桌面窗口；功能设计、实现和验收都以桌面端为准。用浏览器直接打开只需能用，不为浏览器单独做降级、兼容或专门功能，也不把「浏览器里做不到」当成限制。
     - 颜色、阴影、圆角、字体一律来自 `@oasis/design-tokens`（CSS 变量 + Tailwind 主题），`apps/web/src` 里不写裸色值（`#xxx`、`rgb()` 等）；缺少的令牌先加进 `packages/design-tokens`。不写 `border-solid`（令牌里有 `--color-solid`，Tailwind v4 会把它当成边框颜色，细线就成了蓝色；边框默认就是实线）。`pnpm check:engineering` 的 tokens 检查和 pre-commit 钩子会拦截这两条。
     - 应用主体是苹果设计风（2026-12-06）：系统字体（Windows 上是打包的 Inter + 思源黑体）；内容层（页面、卡片、聊天窗、气泡）是不透明的面，只有功能层（侧栏、弹层、弹窗）用磨砂材质；强调色是系统蓝，危险的事用 `danger` 红，开关打开是 `positive` 绿；浅色、深色跟着系统外观（`prefers-color-scheme`），应用里不另设开关。广场和游戏是「午夜蓝 + 金线」（`data-theme="plaza"`），官网页是「清晨湖水」（`data-theme="site"`），群主题光用 `data-light="coral|mint|sky|honey"`。
-    - 侧栏 7 个入口就是全部一级页面；群聊、私聊不显示未读数字或红点（PRD G-02）。
+    - 侧栏 7 个入口就是全部一级页面；底部的程序坞（`layout/Dock.tsx`）不放页面导航，只放侧栏里没有的：AI 们当 App 一键打开私聊（放哪些、什么顺序由用户拖拽决定，记在本地）、任务和最近成果两个堆栈，两边不重复。侧栏顺序按用得多少排：搜索、发起群聊 → 首页、画布 → 群聊 → 私聊 → 发现（AI 们、广场）→ 我。AI 的图标用各家自己的 logo（`ui/ai-logos.ts`，来自 `@lobehub/icons-static-svg`，MIT），统一画成白色图形压在它的光色方块上，不直接贴各家的彩色原图。液态玻璃（`liquid-glass`、`material`、`glass-pop`）只用在浮在内容上面的那一层（侧栏、程序坞、弹层、弹窗），内容层不用。不用 CSS 的 `corner-shape`（Chromium 画它时会在页面上留下残影）；群聊、私聊不显示未读数字或红点（PRD G-02）。
     - **确认一律弹窗（用户 2026-12-04）**：删除、移出、清空这类要再问一句的事，用 `chat/parts.tsx` 的 `ConfirmDialog`（带按钮的 `ConfirmButton`）弹出确认弹窗，不在原地换成一行说明加「确定」「取消」。所有弹窗都建在 `ui/Dialog.tsx` 这一个外壳上，不另写遮罩。对一段聊天的重命名、清空、删除（解散、退出）在侧栏列表每一行的「⋯」里，不放在聊天页头。
     - 外壳（`layout/AppShell.tsx`）固定一屏高、整页不滚：页面不按窗口高度给自己定高（`100vh`、`h-screen`），不用 `sr-only`（给读屏的说明写 `aria-label`）；占满一屏的页面在路由上标 `fixedHeight`，其余的在外壳右侧那一块里滚。`pnpm check:engineering` 的 layout 检查和 pre-commit 钩子会拦截。
     - 前端只通过 gateway 的 `/api/*` 访问后端；开发时由 Vite 转发。

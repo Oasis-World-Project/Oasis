@@ -2,6 +2,8 @@
 // 一轮进行中说的话是插话；这里跟进每一轮，把 AI 说的话和做的步骤写进消息，结束时成品登记进画布。
 // 群里的每个 AI 有一个席位，它的一轮和私聊的是同一套，消息写进群里。好友和人与人的私聊也在这里。
 import { fileURLToPath } from 'node:url';
+import { OASIS_HEADERS } from '@oasis/contracts/common';
+import { AiUsage } from '@oasis/contracts/model-gateway';
 import { createPostgres, createServiceClient, startService } from '@oasis/service-kit';
 import { registerFriendRoutes } from './api/friend-routes.ts';
 import { registerGroupFileRoutes } from './api/group-file-routes.ts';
@@ -93,6 +95,11 @@ await startService({
       app,
       dms,
       createTaskRemove({ store: repo, groupFiles: groupFilesRepo, canvas, changed: rooms.wake }),
+      (userId, since) =>
+        modelGateway.json('GET', `/internal/v1/usage?since=${encodeURIComponent(since)}`, {
+          headers: { [OASIS_HEADERS.payerId]: userId },
+          schema: AiUsage,
+        }),
     );
     const groupRepo = createGroupRepo(resources.postgres.pool, {
       members: config.GROUP_MAX_MEMBERS,

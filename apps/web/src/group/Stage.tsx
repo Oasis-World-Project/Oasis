@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { addGroupAi, modelsQuery, removeGroupAi, setGroupAiRole, stopRun } from '../api/queries.ts';
 import { ConfirmButton } from '../chat/parts.tsx';
 import { AiAvatar } from '../ui/Avatar.tsx';
+import { logoOf } from '../ui/ai-logos.ts';
 import { aiLook, runsOf, working } from './people.ts';
 import { Popover } from '../ui/Popover.tsx';
 import { useRoom } from './room.ts';
@@ -39,7 +40,7 @@ function AiCard({ ai, onClose }: { ai: GroupAi; onClose: () => void }) {
       className="left-[22px] top-full -mt-2.5 w-[300px] gap-3.5 rounded-pop p-[18px]"
     >
       <div className="flex items-center gap-3.5">
-        <AiAvatar mono={look.mono} glow={look.glow} size={56} glowing />
+        <AiAvatar mono={look.mono} glow={look.glow} logo={logoOf(look)} size={56} glowing />
         <div className="min-w-0 flex-1">
           <div className="text-[18px] font-medium leading-[1.3]">
             {look.name}
@@ -177,7 +178,7 @@ function AddAi({ onClose }: { onClose: () => void }) {
             onClick={() => void act(() => addGroupAi(group.id, model.key)).then(onClose)}
             className="flex h-10 cursor-pointer items-center gap-2 rounded-full border-0 bg-glass-active py-0 pl-[5px] pr-3.5 text-[13px] text-ink shadow-edge-bright disabled:opacity-45"
           >
-            <AiAvatar mono={model.mono} glow={model.glow} size={30} />
+            <AiAvatar mono={model.mono} glow={model.glow} logo={logoOf(model)} size={30} />
             {model.profile.name ?? model.name}
           </button>
         ))}
@@ -210,7 +211,13 @@ export function Stage() {
                 onClick={() => setOpen(open === ai.key ? null : ai.key)}
                 className="flex cursor-pointer flex-col items-center gap-2 border-0 bg-transparent p-0 text-ink"
               >
-                <AiAvatar mono={look.mono} glow={look.glow} size={56} glowing={busy} />
+                <AiAvatar
+                  mono={look.mono}
+                  glow={look.glow}
+                  logo={logoOf(look)}
+                  size={56}
+                  glowing={busy}
+                />
                 <span className="flex items-center gap-[5px] text-xs font-medium">
                   <span
                     aria-hidden="true"

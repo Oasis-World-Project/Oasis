@@ -27,7 +27,7 @@ import {
   VerifyCodeResult,
   type UpdateProfileBody,
 } from '@oasis/contracts/identity';
-import { Confirmation, type ConfirmDecision } from '@oasis/contracts/model-gateway';
+import { AiUsage, Confirmation, type ConfirmDecision } from '@oasis/contracts/model-gateway';
 import { FriendChat, FriendRequestResult, FriendsBody } from '@oasis/contracts/social';
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 import { api, ApiError, apiVoid } from './client.ts';
@@ -323,6 +323,17 @@ export const confirmTurn = (
 
 // ---- 画布----
 /** 私聊里的任务和自己当群主的群里的任务（任务卡）：画布按任务分框；有任务在做时每 3 秒刷新 */
+/** 这个月 1 号零点（本地时间），「AI 用量」从这一刻算起 */
+export const monthStart = (now = new Date()) =>
+  new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+/** 从 since 起叫各个 AI 花了多少（只算自己的钱包；model-gateway 按调用记录算，conversation 转过来） */
+export const aiUsageQuery = (since: string) =>
+  queryOptions({
+    queryKey: ['ai-usage', since],
+    queryFn: () => api(`/conversation/v1/usage?since=${encodeURIComponent(since)}`, AiUsage),
+    staleTime: 60_000,
+  });
+
 export const tasksQuery = queryOptions({
   queryKey: ['tasks'],
   queryFn: async () => (await api('/conversation/v1/tasks', TaskList)).tasks,

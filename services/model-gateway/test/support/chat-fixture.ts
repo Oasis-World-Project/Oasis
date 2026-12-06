@@ -88,6 +88,7 @@ export const repo: CallsRepo = {
   typicalUsage: async () => ({ tools: new Map() }),
   measured: async () => new Map(),
   runSpend: async () => ({ spentMicro: 0, tools: [] }),
+  usage: async () => [],
   runningTools: async () => new Map(),
   promptShortfalls: async () => [],
   finish: async (_id, outcome) => void finished.push(outcome),

@@ -271,3 +271,132 @@
   background-image: radial-gradient(var(--oasis-hairline) 1px, transparent 1.3px);
   background-size: 22px 22px;
 }
+
+/*
+ * 窗口底下那几团柔光（AppShell 的 .oasis-lava）：像熔岩灯，几团颜色各自很慢地飘、转、拉长压扁，
+ * 两两叠在一起时形状一直在变。只动 transform（交给显卡合成，不重排不重画），一圈 30～50 秒，
+ * 几团周期互不整除，看不出循环。系统「减少动态效果」时停在一个样子（上面的 reduced-motion 规则）。
+ */
+.oasis-lava {
+  position: fixed;
+  inset: 0;
+  z-index: -20;
+  overflow: hidden;
+  pointer-events: none;
+}
+.oasis-lava > span {
+  position: absolute;
+  border-radius: 50%;
+  will-change: transform;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+/* 左上：一团蓝，一团青叠在它边上 */
+.oasis-lava > span:nth-child(1) {
+  left: -22vmax;
+  top: -26vmax;
+  width: 72vmax;
+  height: 58vmax;
+  background: radial-gradient(closest-side, var(--oasis-ground-wash-1), transparent);
+  animation-name: oasis-lava-a;
+  animation-duration: 34s;
+}
+.oasis-lava > span:nth-child(2) {
+  left: 4vmax;
+  top: -14vmax;
+  width: 40vmax;
+  height: 34vmax;
+  background: radial-gradient(closest-side, var(--oasis-ground-wash-3), transparent);
+  animation-name: oasis-lava-b;
+  animation-duration: 27s;
+  animation-delay: -9s;
+}
+/* 右下：一团紫，一团蓝叠在它边上 */
+.oasis-lava > span:nth-child(3) {
+  right: -24vmax;
+  bottom: -28vmax;
+  width: 70vmax;
+  height: 64vmax;
+  background: radial-gradient(closest-side, var(--oasis-ground-wash-2), transparent);
+  animation-name: oasis-lava-c;
+  animation-duration: 41s;
+  animation-delay: -14s;
+}
+.oasis-lava > span:nth-child(4) {
+  right: 6vmax;
+  bottom: -18vmax;
+  width: 38vmax;
+  height: 30vmax;
+  background: radial-gradient(closest-side, var(--oasis-ground-wash-1), transparent);
+  animation-name: oasis-lava-b;
+  animation-duration: 31s;
+  animation-delay: -20s;
+}
+/* 底边中间：一团青，从下面慢慢浮上来又沉回去 */
+.oasis-lava > span:nth-child(5) {
+  left: 28vmax;
+  bottom: -30vmax;
+  width: 56vmax;
+  height: 44vmax;
+  background: radial-gradient(closest-side, var(--oasis-ground-wash-3), transparent);
+  animation-name: oasis-lava-a;
+  animation-duration: 47s;
+  animation-delay: -30s;
+}
+@keyframes oasis-lava-a {
+  0% {
+    transform: translate(0, 0) rotate(0deg) scale(1, 1);
+  }
+  30% {
+    transform: translate(7vmax, 4vmax) rotate(22deg) scale(1.18, 0.84);
+  }
+  65% {
+    transform: translate(-3vmax, 8vmax) rotate(-14deg) scale(0.88, 1.2);
+  }
+  100% {
+    transform: translate(5vmax, -3vmax) rotate(12deg) scale(1.08, 0.96);
+  }
+}
+@keyframes oasis-lava-b {
+  0% {
+    transform: translate(0, 0) rotate(0deg) scale(1, 1);
+  }
+  40% {
+    transform: translate(-6vmax, 6vmax) rotate(-30deg) scale(1.3, 0.8);
+  }
+  75% {
+    transform: translate(5vmax, 9vmax) rotate(18deg) scale(0.8, 1.25);
+  }
+  100% {
+    transform: translate(9vmax, 2vmax) rotate(40deg) scale(1.15, 1.05);
+  }
+}
+@keyframes oasis-lava-c {
+  0% {
+    transform: translate(0, 0) rotate(0deg) scale(1, 1);
+  }
+  35% {
+    transform: translate(-8vmax, -5vmax) rotate(-20deg) scale(0.85, 1.2);
+  }
+  70% {
+    transform: translate(-2vmax, -9vmax) rotate(16deg) scale(1.22, 0.86);
+  }
+  100% {
+    transform: translate(-6vmax, 2vmax) rotate(-8deg) scale(1, 1.12);
+  }
+}
+
+/* 程序坞里空出来的那一格从 0 宽长出来（Dock.tsx 的 DropGap） */
+@keyframes oasis-dock-gap {
+  0% {
+    width: 0;
+    margin-right: -8px;
+    opacity: 0;
+  }
+  100% {
+    width: 46px;
+    margin-right: 0;
+    opacity: 1;
+  }
+}

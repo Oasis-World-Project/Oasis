@@ -6,6 +6,7 @@ import {
   SendMessageBody,
   SetupBody,
 } from '@oasis/contracts/conversation';
+import { type AiUsage, UsageQuery } from '@oasis/contracts/model-gateway';
 import { parseWith, requireUserId, type ServiceApp } from '@oasis/service-kit';
 import { z } from 'zod';
 import type { DmService } from '../service/dm-service.ts';
@@ -24,7 +25,17 @@ const RunFileParams = z.object({
   '*': z.string().min(1).max(1000),
 });
 
-export function registerRoutes(app: ServiceApp, dms: DmService, removeTask: TaskRemove): void {
+export function registerRoutes(
+  app: ServiceApp,
+  dms: DmService,
+  removeTask: TaskRemove,
+  /** 一个人从 since 起叫 AI 们花了多少（model-gateway 按调用记录算，只算他自己的钱包） */
+  usage: (userId: string, since: string) => Promise<AiUsage>,
+): void {
+  /** 首页的「AI 用量」：这个月每个 AI 花了多少 */
+  app.get('/v1/usage', async (request) =>
+    usage(requireUserId(request), parseWith(UsageQuery, request.query).since),
+  );
   app.get('/v1/dms', async (request) => ({
     conversations: await dms.listDms(requireUserId(request)),
   }));

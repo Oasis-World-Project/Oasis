@@ -1,6 +1,7 @@
 // 「召唤谁来回答」：全体 AI、每个 AI（在忙 / 有空）、也可以叫人。照原型 ③。
 import type { Mention } from '@oasis/contracts/conversation';
 import { AiAvatar } from '../ui/Avatar.tsx';
+import { logoOf } from '../ui/ai-logos.ts';
 import { MemberAvatar } from './Members.tsx';
 import { aiLook, working } from './people.ts';
 import { Popover } from '../ui/Popover.tsx';
@@ -52,7 +53,13 @@ export function MentionPicker({
                 onClick={() => onPick({ kind: 'ai', key: ai.key })}
                 className="flex w-[86px] cursor-pointer flex-col items-center gap-1.5 rounded-card border-0 bg-glass-active pb-2.5 pt-3 text-ink shadow-edge-bright"
               >
-                <AiAvatar mono={look.mono} glow={look.glow} size={40} glowing={working(ai)} />
+                <AiAvatar
+                  mono={look.mono}
+                  glow={look.glow}
+                  logo={logoOf(look)}
+                  size={40}
+                  glowing={working(ai)}
+                />
                 <span className="max-w-full truncate px-1 text-[13px] font-medium">
                   {look.name}
                 </span>

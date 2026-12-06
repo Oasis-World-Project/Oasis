@@ -18,7 +18,7 @@ describe('壳的指纹', () => {
     const copy = mkdtempSync(path.join(ROOT as string, '..', '.fingerprint-test-'));
     try {
       // tsconfig 也要：esbuild 按它决定要不要加 "use strict" 这些
-      for (const item of ['src', 'scripts', 'tsconfig.json'])
+      for (const item of ['src', 'scripts', 'assets', 'tsconfig.json'])
         cpSync(path.join(ROOT as string, item), path.join(copy, item), { recursive: true });
       symlinkSync(
         path.join(ROOT as string, 'node_modules'),

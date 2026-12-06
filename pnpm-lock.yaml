@@ -165,6 +165,9 @@ importers:
       '@fontsource/noto-sans-sc':
         specifier: 5.3.1
         version: 5.3.1
+      '@lobehub/icons-static-svg':
+        specifier: 1.107.0
+        version: 1.107.0
       '@oasis/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -1727,6 +1730,9 @@ packages:
 
   '@livekit/protocol@1.52.1':
     resolution: {integrity: sha512-X8DxKlNbzk6Lh+v630+mjdFHSotdAFwIyzxSRSUql2DbTxCnlpa7JsvFGc6Na3mXiex2OFh0iiQtWwOBP0rIYA==}
+
+  '@lobehub/icons-static-svg@1.107.0':
+    resolution: {integrity: sha512-eCcev8PGmtOMm67S/bzLHM/XH9XOMbdv5PW8h2gfpT7O81DbD+dz+91+I5P9YPS1HdLXViXFsHZH/jUBBvJNcA==}
 
   '@malept/cross-spawn-promise@2.0.0':
     resolution: {integrity: sha512-1DpKU0Z5ThltBwjNySMC14g0CkbyhCaz9FkhxqNsZI6uAPJXFS8cMXlBKo26FJ8ZuW6S9GCMcR9IO5k2X5/9Fg==}
@@ -6111,6 +6117,8 @@ snapshots:
   '@livekit/protocol@1.52.1':
     dependencies:
       '@bufbuild/protobuf': 1.10.1
+
+  '@lobehub/icons-static-svg@1.107.0': {}
 
   '@malept/cross-spawn-promise@2.0.0':
     dependencies:

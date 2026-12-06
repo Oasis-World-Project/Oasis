@@ -281,6 +281,7 @@ await startService({
       compute,
       scope,
       runSpend: meter.runSpend,
+      usage: meter.usage,
       refusedModels: meter.refusedModels,
       probe,
       executionModels: async () => {

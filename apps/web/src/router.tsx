@@ -174,6 +174,9 @@ const homeRoute = createRoute({
       q.ensureQueryData(dmsQuery),
       q.ensureQueryData(walletQuery),
       q.ensureQueryData(modelsQuery),
+      q.ensureQueryData(tasksQuery),
+      q.ensureQueryData(groupsQuery),
+      q.ensureQueryData(artifactsQuery()),
     ),
   component: HomePage,
 });

@@ -147,6 +147,7 @@ const repo: CallsRepo = {
       tools: [...new Set(mine.flatMap((row) => (row.tool ? [row.tool] : [])))],
     };
   },
+  usage: async () => [],
   computeForRun: async (runId, payerId) =>
     [...rows.values()].filter(
       (r) =>

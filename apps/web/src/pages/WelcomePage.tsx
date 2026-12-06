@@ -4,6 +4,7 @@ import { CHAT_AIS } from '@oasis/contracts/lineup';
 import { Link } from '@tanstack/react-router';
 import { FolderOpen, FolderSync, Package } from 'lucide-react';
 import { AiAvatar } from '../ui/Avatar.tsx';
+import { logoOf } from '../ui/ai-logos.ts';
 import { GroupPreview } from '../welcome/GroupPreview.tsx';
 
 /** 安装包由线上的入口容器发（infra/images/entry/Caddyfile 的 /download）；本地开发时没有这个地址 */
@@ -133,7 +134,7 @@ export function WelcomePage() {
         <ul className="m-0 flex list-none flex-wrap justify-center gap-x-2 gap-y-5 lg:justify-between border-t border-site-line p-0 pt-8">
           {CHAT_AIS.map((a) => (
             <li key={a.key} className="flex w-[64px] flex-col items-center gap-2">
-              <AiAvatar mono={a.mono} glow={a.glow} size={40} />
+              <AiAvatar mono={a.mono} glow={a.glow} logo={logoOf(a)} size={40} />
               <span className="text-center text-[12px] text-site-muted">{a.name}</span>
             </li>
           ))}

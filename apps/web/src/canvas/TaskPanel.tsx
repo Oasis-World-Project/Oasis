@@ -15,12 +15,15 @@ import { ConfirmButton, StatusTag } from '../chat/parts.tsx';
 import { elapsedText, taskStatus } from '../chat/task-status.ts';
 import { aiLook } from '../group/people.ts';
 import { AiAvatar } from '../ui/Avatar.tsx';
+import { logoOf } from '../ui/ai-logos.ts';
 import { formatCost } from '../ui/format.ts';
 import { ArtifactCard } from './ArtifactCard.tsx';
 import type { TaskGroup } from './task-groups.ts';
 
 /** 做这个任务的 AI：头像字母、光色和名字 */
 export interface Maker {
+  key?: string;
+  vendor?: string | undefined;
   mono: string;
   glow: string;
   name: string;
@@ -36,7 +39,13 @@ export function useMakerOf(): (group: TaskGroup) => Maker | undefined {
     const dm = dms.find((d) => d.id === group.room);
     const model = dm?.modelKey ? models.get(dm.modelKey) : undefined;
     return dm && model
-      ? { mono: model.mono, glow: model.glow, name: aiName(models, dm) }
+      ? {
+          key: model.key,
+          vendor: model.vendor,
+          mono: model.mono,
+          glow: model.glow,
+          name: aiName(models, dm),
+        }
       : undefined;
   };
 }
@@ -106,7 +115,14 @@ export function TaskPanel({ group, maker, now }: { group: TaskGroup; maker?: Mak
             )}
             {maker && (
               <span className="inline-flex items-center gap-1.5">
-                · <AiAvatar mono={maker.mono} glow={maker.glow} size={20} glowing={running} />
+                ·{' '}
+                <AiAvatar
+                  mono={maker.mono}
+                  glow={maker.glow}
+                  logo={logoOf(maker)}
+                  size={20}
+                  glowing={running}
+                />
                 <span>{maker.name}</span>
               </span>
             )}

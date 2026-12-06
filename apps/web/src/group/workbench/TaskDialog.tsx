@@ -11,6 +11,7 @@ import { ConfirmButton } from '../../chat/parts.tsx';
 import { ViaTag } from '../../chat/dispatch.tsx';
 import { elapsedText, useNow } from '../../chat/task-status.ts';
 import { AiAvatar } from '../../ui/Avatar.tsx';
+import { logoOf } from '../../ui/ai-logos.ts';
 import { Dialog } from '../../ui/Dialog.tsx';
 import { formatCost } from '../../ui/format.ts';
 import { actionsFor } from '../ai-actions.ts';
@@ -89,7 +90,7 @@ function PlanActions({ plan }: { plan: NonNullable<RoomTask['plan']> }) {
                   onClick={() => edit({ op: 'reassign', item: plan.item.id, key: ai.key })}
                   className="flex h-9 cursor-pointer items-center gap-2 rounded-full border-0 bg-well pl-1 pr-3.5 text-[12.5px] text-ink disabled:opacity-45"
                 >
-                  <AiAvatar mono={look.mono} glow={look.glow} size={26} />
+                  <AiAvatar mono={look.mono} glow={look.glow} logo={logoOf(look)} size={26} />
                   {look.name}
                 </button>
               </li>

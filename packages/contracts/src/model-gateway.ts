@@ -351,6 +351,23 @@ export const RunActivity = z.object({
 });
 export type RunActivity = z.infer<typeof RunActivity>;
 
+/** 从哪天起算用量（带时区的时刻，比如这个月 1 号的零点） */
+export const UsageQuery = z.object({ since: z.iso.datetime({ offset: true }) });
+const Spent = z.number().int().nonnegative();
+/**
+ * 一个人从 since 起叫 AI 们花了多少（只算他自己的钱包，群金库的不算）：聊天按 AI 分开（上游型号对回型号清单里的 AI），
+ * 工具（生图、视频、配音……）、算力（干活的机器）和其他（幕后做判断的 Jev、清单里已经没有的型号）各一笔
+ */
+export const AiUsage = z.object({
+  since: z.iso.datetime({ offset: true }),
+  totalMicro: Spent,
+  ais: z.array(z.object({ key: z.string(), spentMicro: Spent, calls: Spent })),
+  toolsMicro: Spent,
+  computeMicro: Spent,
+  otherMicro: Spent,
+});
+export type AiUsage = z.infer<typeof AiUsage>;
+
 /** 长任务的进度：还在做 / 做好了（带结果）/ 失败了（带原因） */
 export const ToolJobBody = z.object({
   status: z.enum(['pending', 'completed', 'failed', 'uncertain']),

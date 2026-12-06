@@ -6,6 +6,7 @@ import { X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { avatarUrl, createGroup, friendsQuery, modelsQuery } from '../api/queries.ts';
 import { AiAvatar, PersonAvatar } from '../ui/Avatar.tsx';
+import { logoOf } from '../ui/ai-logos.ts';
 import { Dialog } from '../ui/Dialog.tsx';
 
 const LIGHTS: { id: GroupLight; label: string }[] = [
@@ -16,8 +17,15 @@ const LIGHTS: { id: GroupLight; label: string }[] = [
 ];
 const FIELD =
   'h-[46px] min-w-0 rounded-full border-0 bg-glass-active px-[18px] text-[15px] text-ink shadow-[inset_0_0_0_1px_var(--oasis-track)]';
-const CHIP =
-  'flex h-10 cursor-pointer items-center gap-2 rounded-full border-0 py-0 pl-[5px] pr-3.5 text-[13px] text-ink';
+const CHIP_BASE =
+  'flex h-10 cursor-pointer items-center gap-2 border-0 py-0 pl-[5px] pr-3.5 text-[13px] text-ink';
+/** 好友的选项：圆头像，外面是胶囊（同心） */
+const CHIP = `${CHIP_BASE} rounded-full`;
+/**
+ * AI 的选项：头像是圆角方块（App 图标），外面那层也得是同心的圆角方块，不能是胶囊——
+ * 外圆角 = 图标圆角（30px 的 23% ≈ 7px）+ 留白 5px ≈ 12px
+ */
+const AI_CHIP = `${CHIP_BASE} rounded-[12px]`;
 
 export function NewGroupDialog({ onClose }: { onClose: () => void }) {
   const { data: models } = useQuery(modelsQuery);
@@ -86,7 +94,14 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
 
         <div aria-hidden="true" className="flex h-[92px] items-center justify-center gap-[18px]">
           {perch.map((model) => (
-            <AiAvatar key={model.key} mono={model.mono} glow={model.glow} size={54} glowing />
+            <AiAvatar
+              key={model.key}
+              mono={model.mono}
+              glow={model.glow}
+              logo={logoOf(model)}
+              size={54}
+              glowing
+            />
           ))}
           {!perch.length && <span className="text-[13px] text-ink-muted">还没叫 AI</span>}
         </div>
@@ -146,13 +161,13 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
                         on ? picked.filter((key) => key !== model.key) : [...picked, model.key],
                       )
                     }
-                    className={`${CHIP} disabled:cursor-not-allowed disabled:opacity-45 ${
+                    className={`${AI_CHIP} disabled:cursor-not-allowed disabled:opacity-45 ${
                       on
                         ? 'bg-glass-active font-medium shadow-[0_0_0_1.5px_var(--oasis-ink)]'
                         : 'bg-glass shadow-[inset_0_0_0_1px_var(--oasis-well)]'
                     }`}
                   >
-                    <AiAvatar mono={model.mono} glow={model.glow} size={30} />
+                    <AiAvatar mono={model.mono} glow={model.glow} logo={logoOf(model)} size={30} />
                     {model.profile.name ?? model.name}
                   </button>
                 );

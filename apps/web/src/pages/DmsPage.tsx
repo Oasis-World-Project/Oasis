@@ -6,6 +6,7 @@ import { dmTitle, useModelMap } from '../api/use-model-map.ts';
 import { AddFriendDialog } from '../friends/AddFriendDialog.tsx';
 import { FriendsPanel } from '../friends/FriendsPanel.tsx';
 import { AiAvatar } from '../ui/Avatar.tsx';
+import { logoOf } from '../ui/ai-logos.ts';
 import { PageHeader } from '../ui/PageHeader.tsx';
 import { EmptyHint, Panel } from '../ui/Panel.tsx';
 
@@ -51,7 +52,9 @@ export function DmsPage() {
                   params={{ conversationId: dm.id }}
                   className="flex min-h-14 items-center gap-3 rounded-card px-3 text-ink no-underline hover:bg-glass-strong"
                 >
-                  {model && <AiAvatar mono={model.mono} glow={model.glow} size={36} />}
+                  {model && (
+                    <AiAvatar mono={model.mono} glow={model.glow} logo={logoOf(model)} size={36} />
+                  )}
                   <span className="flex flex-col">
                     <span className="text-[15px] font-medium">{dmTitle(models, dm)}</span>
                     <span className="text-xs text-ink-muted">{model?.versionLabel ?? ''}</span>

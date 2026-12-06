@@ -11,6 +11,7 @@ import { ApiError } from '../api/client.ts';
 import { dmsQuery, sendGroupMessage, sendMessage } from '../api/queries.ts';
 import { useModelMap } from '../api/use-model-map.ts';
 import { AiAvatar } from '../ui/Avatar.tsx';
+import { logoOf } from '../ui/ai-logos.ts';
 import { reviewName, revisionText, whereOf } from './edits.ts';
 import { ParameterFields } from './ParameterFields.tsx';
 import { toParameters, type Field, type Values } from './parameters.ts';
@@ -178,6 +179,7 @@ export function EditPanel({
         <AiAvatar
           mono={model?.mono ?? 'AI'}
           glow={model?.glow ?? 'var(--oasis-hairline)'}
+          logo={logoOf(model)}
           size={30}
         />
         <span className="flex min-w-0 flex-col">

@@ -5,6 +5,7 @@ import { CHAT_AIS } from '@oasis/contracts/lineup';
 import { ArrowUp, FileText } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { AiAvatar } from '../ui/Avatar.tsx';
+import { logoOf } from '../ui/ai-logos.ts';
 
 const ai = (key: string) => {
   const found = CHAT_AIS.find((a) => a.key === key);
@@ -56,7 +57,7 @@ function Message({ line, index }: { line: Line; index: number }) {
   const who = ai(line.from);
   return (
     <div className={`flex items-end gap-2.5 ${RISE}`} style={delay(index)}>
-      <AiAvatar mono={who.mono} glow={who.glow} size={32} />
+      <AiAvatar mono={who.mono} glow={who.glow} logo={logoOf(who)} size={32} />
       <div className="flex max-w-[78%] flex-col gap-1">
         <span className="pl-1 text-[11.5px] text-ink-muted">{who.name}</span>
         <div className="bubble-in flex flex-col gap-2 bg-bubble px-4 py-2.5 text-[14px] leading-[1.6] text-ink shadow-bubble-edge">

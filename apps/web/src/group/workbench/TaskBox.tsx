@@ -4,6 +4,7 @@
 import { STATE_TONE, TASK_STATE, type TaskState } from '../../chat/task-status.ts';
 import { VIA, ViaBadge } from '../../chat/dispatch.tsx';
 import { AiAvatar } from '../../ui/Avatar.tsx';
+import { logoOf } from '../../ui/ai-logos.ts';
 import { formatCost } from '../../ui/format.ts';
 import { aiLook } from '../people.ts';
 import { useRoom } from '../room.ts';
@@ -42,7 +43,13 @@ export function AiStack({
             className="flex"
             style={index ? { marginLeft: -Math.round(size * 0.3) } : undefined}
           >
-            <AiAvatar mono={look.mono} glow={look.glow} size={size} glowing={glowing} />
+            <AiAvatar
+              mono={look.mono}
+              glow={look.glow}
+              logo={logoOf(look)}
+              size={size}
+              glowing={glowing}
+            />
           </span>
         );
       })}

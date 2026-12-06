@@ -239,6 +239,7 @@ export const repo: CallsRepo = {
   typicalUsage: async () => knobs.typical,
   measured: async () => knobs.measured,
   runSpend: async () => ({ spentMicro: 0, tools: [] }),
+  usage: async () => [],
   // 登记了、还没写结局的就是还在做
   async runningTools(payerId, tools) {
     const running = new Map<string, number>();

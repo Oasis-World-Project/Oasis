@@ -2,6 +2,7 @@
 // 预览（打开的群文件）、文件（群文件）、任务（每个 AI 的任务，过程在这里看），还能拉宽。照原型 ②⑥。
 import { ChevronLeft, ChevronRight, Maximize2, Minimize2 } from 'lucide-react';
 import { AiAvatar } from '../../ui/Avatar.tsx';
+import { logoOf } from '../../ui/ai-logos.ts';
 import { aiLook, working } from '../people.ts';
 import { useRoom } from '../room.ts';
 import { FilesTab } from './FilesTab.tsx';
@@ -76,7 +77,16 @@ function Rail({ bench }: { bench: State }) {
       <span className="flex-1" />
       {busy.map((ai) => {
         const look = aiLook(models, ai.key);
-        return <AiAvatar key={ai.key} mono={look.mono} glow={look.glow} size={40} glowing />;
+        return (
+          <AiAvatar
+            key={ai.key}
+            mono={look.mono}
+            glow={look.glow}
+            logo={logoOf(look)}
+            size={40}
+            glowing
+          />
+        );
       })}
       {busy.length > 0 && (
         <span className="text-center text-[11.5px] leading-[1.4] text-ink-muted">

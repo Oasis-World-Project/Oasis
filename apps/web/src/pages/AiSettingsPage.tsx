@@ -9,6 +9,7 @@ import { useState, type ReactNode } from 'react';
 import { ApiError } from '../api/client.ts';
 import { createDm, dmsQuery, modelsQuery, saveAi } from '../api/queries.ts';
 import { AiAvatar } from '../ui/Avatar.tsx';
+import { logoOf } from '../ui/ai-logos.ts';
 import { EmptyHint } from '../ui/Panel.tsx';
 
 const route = getRouteApi('/shell/ais/$key');
@@ -138,7 +139,7 @@ function Form({ model }: { model: ModelEntry }) {
           aria-label="它现在的样子"
           className="glass sticky top-4 flex min-w-[260px] flex-[0_1_320px] flex-col items-center gap-3.5 rounded-panel px-5 pb-5 pt-6 text-center"
         >
-          <AiAvatar mono={model.mono} glow={model.glow} size={96} glowing />
+          <AiAvatar mono={model.mono} glow={model.glow} logo={logoOf(model)} size={96} glowing />
           <div>
             <div className="text-[24px] font-semibold leading-tight tracking-[-0.018em]">
               {shownName}

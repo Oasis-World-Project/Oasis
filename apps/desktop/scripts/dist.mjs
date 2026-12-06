@@ -136,7 +136,11 @@ await pack({
         ],
       },
     ],
-    win: { target: [{ target: 'nsis', arch: ['x64'] }] },
+    // 安装包、程序、任务栏和开始菜单里的图标（源文件是 apps/web/public/oasis.svg，16–256 像素各一张）
+    win: {
+      target: [{ target: 'nsis', arch: ['x64'] }],
+      icon: path.join(root, 'assets', 'icon.ico'),
+    },
     nsis: {
       // 带向导的安装：可以改安装位置（默认还是当前用户的 %LOCALAPPDATA%\Programs\Oasis）
       oneClick: false,

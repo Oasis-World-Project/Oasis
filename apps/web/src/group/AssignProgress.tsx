@@ -2,6 +2,7 @@
 // （里面是负责它的 AI），「看分工」去工作台的任务。照原型 ② 的「任务进度」。
 import type { AssignCard } from '@oasis/contracts/conversation';
 import { AiAvatar } from '../ui/Avatar.tsx';
+import { logoOf } from '../ui/ai-logos.ts';
 import { aiLook } from './people.ts';
 import { useRoom } from './room.ts';
 import { itemNote } from './workbench/tasks.ts';
@@ -86,7 +87,7 @@ export function AssignProgress({
                   />
                 )}
               </svg>
-              <AiAvatar mono={look.mono} glow={look.glow} size={30} />
+              <AiAvatar mono={look.mono} glow={look.glow} logo={logoOf(look)} size={30} />
             </li>
           );
         })}

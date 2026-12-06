@@ -5,6 +5,7 @@ import { FolderOpen } from 'lucide-react';
 import { StatusTag } from '../chat/parts.tsx';
 import { elapsedText, taskStatus } from '../chat/task-status.ts';
 import { AiAvatar } from '../ui/Avatar.tsx';
+import { logoOf } from '../ui/ai-logos.ts';
 import { formatCost } from '../ui/format.ts';
 import { Thumb } from './ArtifactCard.tsx';
 import type { TaskGroup } from './task-groups.ts';
@@ -69,7 +70,13 @@ export function TaskTile({ group, maker, now }: { group: TaskGroup; maker?: Make
         <span className="flex items-center gap-1.5 text-[12px] text-ink-muted">
           {maker && (
             <>
-              <AiAvatar mono={maker.mono} glow={maker.glow} size={18} glowing={running} />
+              <AiAvatar
+                mono={maker.mono}
+                glow={maker.glow}
+                logo={logoOf(maker)}
+                size={18}
+                glowing={running}
+              />
               <span className="truncate">{maker.name}</span>
               <span>·</span>
             </>

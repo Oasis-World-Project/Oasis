@@ -10,8 +10,10 @@ import {
   DecideConfirmationBody,
   DecisionRequest,
   type ModelCapabilities,
+  type AiUsage,
   type RunActivity,
   ToolCallBody,
+  UsageQuery,
 } from '@oasis/contracts/model-gateway';
 import {
   fileResponseHeaders,
@@ -135,6 +137,8 @@ export function registerRoutes(
     scope: ModelScope;
     /** 对话里一轮已经结算的花费和用过的工具 */
     runSpend: (runId: string, payerId: string) => Promise<Omit<RunActivity, 'confirmations'>>;
+    /** 一个人从 since 起叫 AI 们花了多少，按 AI 分开 */
+    usage: (payerId: string, since: string) => Promise<AiUsage>;
     executionModels: () => Promise<ModelCapabilities[]>;
     /** 最近一次调用被模型服务拒绝了的型号 */
     refusedModels: () => Promise<string[]>;
@@ -205,6 +209,11 @@ export function registerRoutes(
       runKeys.pending(runId),
     ]);
     return { ...spend, confirmations };
+  });
+  /** 一个人（付费人）从 since 起叫 AI 们花了多少：conversation 转给网页首页的「AI 用量」 */
+  app.get('/internal/v1/usage', async (request): Promise<AiUsage> => {
+    const { since } = parseWith(UsageQuery, request.query);
+    return services.usage(requirePayerId(request), since);
   });
   /** 用户点确认卡（conversation 核对过是这个私聊正在进行的这一轮） */
   app.post('/internal/v1/confirmations/:confirmationId/decide', async (request) => {

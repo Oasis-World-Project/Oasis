@@ -8,6 +8,7 @@ import { removeGroupMember, setGroupOptions } from '../api/queries.ts';
 import { placeLabel } from '../chat/HomeBar.tsx';
 import { ConfirmButton } from '../chat/parts.tsx';
 import { AiAvatar } from '../ui/Avatar.tsx';
+import { logoOf } from '../ui/ai-logos.ts';
 import { Popover } from '../ui/Popover.tsx';
 import { MemberAvatar, MyNickname, PullFriends } from './Members.tsx';
 import { aiLook, headcount } from './people.ts';
@@ -135,7 +136,7 @@ function DmHeader() {
     : '';
   return (
     <header className="flex items-center gap-3.5 px-7 pb-3 pt-6">
-      <AiAvatar mono={look.mono} glow={look.glow} size={46} glowing={working} />
+      <AiAvatar mono={look.mono} glow={look.glow} logo={logoOf(look)} size={46} glowing={working} />
       <div className="min-w-0 flex-1">
         <h1 className="m-0 truncate text-[20px] font-semibold leading-[1.25] tracking-[-0.012em]">
           {group.customTitle ?? look.name}

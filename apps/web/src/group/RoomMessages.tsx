@@ -15,6 +15,7 @@ import { splitBlocks } from '../chat/blocks.ts';
 import { ChatActionsContext } from '../chat/use-chat-actions.ts';
 import { useStickToBottom } from '../chat/use-stick-to-bottom.ts';
 import { AiAvatar } from '../ui/Avatar.tsx';
+import { logoOf } from '../ui/ai-logos.ts';
 import { actionsFor } from './ai-actions.ts';
 import { AssignProgress } from './AssignProgress.tsx';
 import { MemberAvatar } from './Members.tsx';
@@ -217,6 +218,7 @@ function AiSays({
         <AiAvatar
           mono={look.mono}
           glow={look.glow}
+          logo={logoOf(look)}
           size={30}
           glowing={message.status === 'streaming'}
         />
@@ -264,7 +266,10 @@ function AsideReply({ message }: { message: TextMessage }) {
   const task = bench.tasks.find((item) => item.box === message.data.box);
   const reply = { ...message, status: 'complete' as const, data: { parts: leadText(message) } };
   return (
-    <Row name={look.name} avatar={<AiAvatar mono={look.mono} glow={look.glow} size={30} />}>
+    <Row
+      name={look.name}
+      avatar={<AiAvatar mono={look.mono} glow={look.glow} logo={logoOf(look)} size={30} />}
+    >
       <div className="flex min-w-0 max-w-[min(640px,100%)] flex-col items-start gap-2 text-[14.5px] leading-[1.65]">
         <AiBody
           message={reply}

@@ -71,6 +71,7 @@ const finished: CallOutcome[] = [];
 const repo: CallsRepo = {
   start: async (call) => void started.push(call),
   runSpend: async () => ({ spentMicro: 0, tools: [] }),
+  usage: async () => [],
   get: async () => undefined,
   computeForRun: async () => [],
   refusedModels: async () => blockedModels,

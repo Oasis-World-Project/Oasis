@@ -51,6 +51,13 @@ export interface TypicalUsage {
   tools: Map<string, Typical>;
 }
 
+export interface UsageRow {
+  kind: CallKind;
+  model: string;
+  calls: number;
+  spentMicro: number;
+}
+
 export interface CallsRepo {
   start(call: NewCall): Promise<void>;
   get(id: string): Promise<Call | undefined>;
@@ -58,6 +65,8 @@ export interface CallsRepo {
   finish(id: string, outcome: CallOutcome): Promise<void>;
   /** 对话里一轮已经结算的花费（模型、工具、沙箱算力合计，微美元）和用过的工具 */
   runSpend(runId: string, payerId: string): Promise<{ spentMicro: number; tools: string[] }>;
+  /** 一个付费人从 since 起的花费，按调用种类和型号汇总（还在做的不算） */
+  usage(payerId: string, since: Date): Promise<UsageRow[]>;
   /** 最近一次聊天、工具或决策调用被模型服务拒绝了的型号（地区、账号、下架；之后没再成功过） */
   refusedModels(): Promise<string[]>;
   typicalUsage(): Promise<TypicalUsage>;
@@ -185,6 +194,21 @@ export function createCallsRepo(pool: pg.Pool): CallsRepo {
         .from(calls)
         .where(and(eq(calls.runId, runId), eq(calls.payerId, payerId)));
       return { spentMicro: Number(row?.spent ?? 0), tools: row?.tools ?? [] };
+    },
+
+    async usage(payerId, since) {
+      const { rows } = await db.execute<Record<string, string | null>>(sql`
+        select kind, model, count(*) as calls, coalesce(sum(charged_micro), 0) as spent
+        from calls
+        where payer_id = ${payerId} and created_at >= ${since} and status <> 'running'
+        group by kind, model
+      `);
+      return rows.map((row) => ({
+        kind: row.kind as CallKind,
+        model: row.model ?? '',
+        calls: Number(row.calls),
+        spentMicro: Number(row.spent),
+      }));
     },
 
     async measured(since) {
